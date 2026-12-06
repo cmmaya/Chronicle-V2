@@ -190,7 +190,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU176 | Lighter Screenshots | In Progress (Codex agent) | BU171 | BU177 |
 | BU177 | Transcription Engine Interface | Done | BU105 | BU178 |
 | BU178 | Cloud Transcription Engines | Done (owner check pending) | BU177 | BU179 |
-| BU179 | Transcription Settings And Privacy Notice | Pending | BU171, BU178 | BU180 |
+| BU179 | Transcription Settings And Privacy Notice | In Progress (Codex agent) | BU171, BU178 | BU180 |
 | BU180 | Processing Modes: Live, Light, Or After The Meeting | Pending | BU173, BU179 | BU181 |
 | BU181 | Hardware Check And Recommended Setup | Pending | BU180 | BU182 |
 | BU182 | Low-Resource Tuning | Pending | BU181 | BU183 |
@@ -201,14 +201,14 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU187 | MCP Server: Let Coding Agents Read Your Sessions | Done | BU185 | BU188 |
 | BU188 | Connect To Claude Code / Codex Settings Page | Done (owner check pending) | BU186, BU187 | BU189 |
 | BU189 | Folders And Tags (Data Model) | Done | BU105 | BU190 |
-| BU190 | Folders In The Interface And Folder-Wide Questions | Pending | BU189 | BU191 |
+| BU190 | Folders In The Interface And Folder-Wide Questions | In Progress (Claude subagent) | BU189 | BU191 |
 | BU191 | Live Notepad | Done (owner check pending) | BU157 | BU192 |
-| BU192 | Enhance My Notes | Pending | BU185, BU191 | BU193 |
+| BU192 | Enhance My Notes | In Progress (Claude subagent) | BU185, BU191 | BU193 |
 | BU193 | Custom Templates | Done (owner check pending) | BU189 | BU194 |
 | BU194 | Export Sessions | Done (owner check pending) | BU157 | BU195 |
 | BU195 | Send To Notion | Pending | BU194 | BU196 |
 | BU196 | Name The Speakers | Done | BU169 | BU197 |
-| BU197 | Remember Voices Across Sessions | Pending | BU196 | BU198 |
+| BU197 | Remember Voices Across Sessions | In Progress (Claude subagent) | BU196 | BU198 |
 | BU198 | Action Items | Pending | BU185 | BU199 |
 | BU199 | Study Mode | Pending | BU190, BU193 | BU200 |
 | BU200 | Read The Calendar To Prepare Sessions | Pending | BU189 | BU201 |
