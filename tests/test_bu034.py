@@ -1,12 +1,10 @@
 """Test assistant conversation storage for BU034."""
 import os
-import sys
 import tempfile
 
-# Add src to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
+import pytest
 
-from storage.database import Database
+from src.storage.database import Database, DatabaseError
 
 
 def test_conversation_with_session_id():
@@ -169,11 +167,8 @@ def test_delete_conversation():
         db.delete_conversation(conv_id)
         
         # Verify conversation deleted
-        try:
+        with pytest.raises(DatabaseError, match="not found"):
             db.get_conversation(conv_id)
-            assert False, "Should have raised error"
-        except Exception:
-            pass  # Expected
         
         db.disconnect()
         print("[PASS] Test delete conversation passed")

@@ -9,15 +9,15 @@ import time
 import logging
 from pathlib import Path
 
-# Add src to path so we can import our modules
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+import pytest
 
-from audio.recorder import AudioRecorder
+from src.audio.recorder import AudioRecorder
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger(__name__)
 
+@pytest.mark.skip(reason="Requires a working microphone and a real recording")
 def test_audio_recorder():
     """Test the AudioRecorder with the new configuration."""
     
@@ -26,7 +26,7 @@ def test_audio_recorder():
     test_dir.mkdir(exist_ok=True)
     
     # Create recorder instance
-    recorder = AudioRecorder()
+    recorder = AudioRecorder(session_path=str(test_dir))
     
     # Verify default configuration
     print("AudioRecorder Configuration:")
@@ -36,7 +36,7 @@ def test_audio_recorder():
     print(f"  Data Type: float32")
     
     # Test file path
-    test_file = test_dir / f"test_recording_{int(time.time())}.wav"
+    label = f"test_recording_{time.time_ns()}"
     
     try:
         print(f"\nStarting 3-second test recording...")
@@ -49,12 +49,13 @@ def test_audio_recorder():
         time.sleep(3)
         
         # Stop and save recording
-        recorder.stop_recording(str(test_file))
+        recorder.stop_recording(label)
+        test_file = next(recorder.audio_path.glob(f"*_{label}.wav"), None)
         
         print(f"✓ Recording saved successfully to: {test_file}")
         
         # Check file exists and has reasonable size
-        if test_file.exists():
+        if test_file is not None:
             file_size = test_file.stat().st_size
             print(f"✓ File size: {file_size} bytes")
             

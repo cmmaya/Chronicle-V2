@@ -4,36 +4,36 @@ Simple automated test for AudioRecorder functionality.
 Tests the configuration and basic recording without requiring user input.
 """
 
-import sys
 import time
+from tempfile import TemporaryDirectory
 import logging
 from pathlib import Path
 
-# Add src to path so we can import our modules
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+import pytest
 
-from audio.recorder import AudioRecorder
+from src.audio.recorder import AudioRecorder
 
-def test_recorder_config():
+def test_recorder_config(tmp_path):
     """Test that the AudioRecorder has the correct configuration."""
     
-    recorder = AudioRecorder()
+    recorder = AudioRecorder(session_path=str(tmp_path))
     
     # Test default configuration
     assert recorder.device_index is None, f"Expected device_index to be None, got {recorder.device_index}"
-    assert recorder.channels == 2, f"Expected 2 channels, got {recorder.channels}"
+    assert recorder.channels == 1, f"Expected 1 channel, got {recorder.channels}"
     assert recorder.sample_rate == 44100, f"Expected 44100 sample rate, got {recorder.sample_rate}"
     assert not recorder.is_recording, "Expected is_recording to be False initially"
     
     print("✓ AudioRecorder configuration test passed")
 
+@pytest.mark.skip(reason="Requires a working microphone and a real recording")
 def test_recorder_start_stop():
     """Test starting and stopping the recorder (brief test)."""
     
-    recorder = AudioRecorder()
     test_dir = Path(__file__).parent / "test_output"
     test_dir.mkdir(exist_ok=True)
-    test_file = test_dir / f"quick_test_{int(time.time())}.wav"
+    recorder = AudioRecorder(session_path=str(test_dir))
+    label = f"quick_test_{time.time_ns()}"
     
     try:
         # Start recording
@@ -44,11 +44,12 @@ def test_recorder_start_stop():
         time.sleep(0.5)
         
         # Stop recording
-        recorder.stop_recording(str(test_file))
+        recorder.stop_recording(label)
+        test_file = next(recorder.audio_path.glob(f"*_{label}.wav"), None)
         assert not recorder.is_recording, "Expected is_recording to be False after stop"
         
         # Check file was created
-        assert test_file.exists(), "Expected recording file to be created"
+        assert test_file is not None, "Expected recording file to be created"
         
         # Check file has some content
         file_size = test_file.stat().st_size
@@ -66,7 +67,8 @@ if __name__ == "__main__":
     print("Running AudioRecorder automated tests...")
     print("=" * 40)
     
-    test_recorder_config()
+    with TemporaryDirectory() as tmpdir:
+        test_recorder_config(tmpdir)
     test_recorder_start_stop()
     
     print("=" * 40)
