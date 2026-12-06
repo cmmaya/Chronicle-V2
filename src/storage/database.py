@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -733,6 +733,10 @@ class Database:
             """)
             cursor.execute(
                 'CREATE INDEX IF NOT EXISTS idx_action_items_session ON action_items(session_id)')
+            conn.commit()
+
+        if from_version < 13:
+            self._add_column(cursor, 'transcripts', "language TEXT NOT NULL DEFAULT 'und'")
             conn.commit()
 
     # -- action items (BU198) ---------------------------------------------------
@@ -1708,7 +1712,7 @@ class Database:
 
     def add_transcript(self, session_id: int, timestamp: datetime, text: str, source: str,
                        end_timestamp: Optional[datetime] = None,
-                       audio_file: Optional[str] = None) -> int:
+                       audio_file: Optional[str] = None, language: Optional[str] = None) -> int:
         """Add a transcript entry to the database.
 
         Args:
@@ -1726,11 +1730,14 @@ class Database:
         Raises:
             DatabaseError: If insertion fails
         """
+        from ..transcription.engines import detect_transcript_language
+
+        language = language or getattr(text, "detected_language", None) or detect_transcript_language(text)
         try:
             cursor = self.connection.cursor()
             cursor.execute('''
-                INSERT INTO transcripts (session_id, timestamp, text, source, end_timestamp, audio_file)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO transcripts (session_id, timestamp, text, source, end_timestamp, audio_file, language)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             ''', (
                 session_id,
                 int(timestamp.timestamp()),
@@ -1738,6 +1745,7 @@ class Database:
                 source,
                 int(end_timestamp.timestamp()) if end_timestamp else None,
                 audio_file,
+                language,
             ))
             self.connection.commit()
             return cursor.lastrowid

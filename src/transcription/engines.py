@@ -9,16 +9,85 @@ are exactly what the model produced before.
 """
 from __future__ import annotations
 
+import json
 import logging
+import re
 from typing import Any, Mapping, Optional, Protocol, runtime_checkable
 
 import numpy as np
 
 from . import parakeet as _parakeet
+from .. import paths
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_ENGINE = "parakeet"
+
+
+LANGUAGES = {
+    "en": "English", "es": "Spanish", "bg": "Bulgarian", "hr": "Croatian",
+    "cs": "Czech", "da": "Danish", "nl": "Dutch", "et": "Estonian",
+    "fi": "Finnish", "fr": "French", "de": "German", "el": "Greek",
+    "hu": "Hungarian", "it": "Italian", "lv": "Latvian", "lt": "Lithuanian",
+    "mt": "Maltese", "pl": "Polish", "pt": "Portuguese", "ro": "Romanian",
+    "sk": "Slovak", "sl": "Slovenian", "sv": "Swedish", "ru": "Russian",
+    "uk": "Ukrainian", "ja": "Japanese", "ko": "Korean", "zh": "Chinese",
+}
+
+_LANGUAGE_WORDS = {
+    "en": frozenset("the and with from this that these those have they were will would should could about because for our their your is are we".split()),
+    "es": frozenset("las los una con para del este esta estos estas usted ustedes nosotros tienen hemos sobre porque pero nuestro nuestra sus son que por más también".split()),
+}
+
+
+def detect_transcript_language(text: str) -> str:
+    """Estimate English/Spanish from distinct common words; abstain on short or ambiguous text."""
+    words = set(re.findall(r"[^\W\d_]+", text.casefold()))
+    english = len(words & _LANGUAGE_WORDS["en"])
+    spanish = len(words & _LANGUAGE_WORDS["es"])
+    if min(english, spanish) >= 3:
+        return "mul"
+    if english >= 2 and spanish == 0:
+        return "en"
+    if spanish >= 2 and english == 0:
+        return "es"
+    return "und"
+
+
+def language_preference(key: str):
+    try:
+        return json.loads(paths.preferences_path().read_text(encoding="utf-8")).get(key)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+class TranscriptText(str):
+    """Text with a language reported by the recognizer, compatible with text callers."""
+
+    def __new__(cls, text, language):
+        value = super().__new__(cls, text)
+        value.detected_language = language
+        return value
+
+    def strip(self, chars=None):
+        return TranscriptText(super().strip(chars), self.detected_language)
+
+
+class LanguageHintEngine:
+    """Bind a session's hint to file and array calls through the engine interface."""
+
+    def __init__(self, engine, language):
+        self.engine = engine
+        self.language = language if language in LANGUAGES else None
+
+    def __getattr__(self, name):
+        return getattr(self.engine, name)
+
+    def transcribe(self, samples, sample_rate, language=None, prompt=None):
+        return self.engine.transcribe(samples, sample_rate, language or self.language, prompt)
+
+    def transcribe_file(self, path, language=None, prompt=None):
+        return self.engine.transcribe_file(path, language or self.language, prompt)
 
 
 @runtime_checkable
@@ -154,7 +223,30 @@ def get_engine(
         if on_status is not None:
             on_status(CLOUD_UNAVAILABLE, True)
 
-    engine_type = {"groq": GroqEngine, "openai": OpenAIEngine, "deepgram": DeepgramEngine}[choice]
+    class DetectedLanguage:
+        def _response_text(self, payload):
+            text = super()._response_text(payload)
+            language = payload.get("language")
+            if self.name == "deepgram":
+                language = payload["results"]["channels"][0].get("detected_language")
+            if not isinstance(language, str):
+                return text
+            language = language.lower()
+            code = next((code for code, label in LANGUAGES.items()
+                         if label.lower() == language), language.split("-")[0])
+            return TranscriptText(text, code) if isinstance(text, str) and code in LANGUAGES else text
+
+    class LanguageGroq(DetectedLanguage, GroqEngine):
+        pass
+
+    class LanguageOpenAI(DetectedLanguage, OpenAIEngine):
+        pass
+
+    class LanguageDeepgram(DetectedLanguage, DeepgramEngine):
+        pass
+
+    engine_type = {"groq": LanguageGroq, "openai": LanguageOpenAI,
+                   "deepgram": LanguageDeepgram}[choice]
     return engine_type(
         model=preferences.get("transcription_model"),
         on_unavailable=defer_session if db is not None else None,

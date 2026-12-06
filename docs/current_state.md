@@ -78,6 +78,11 @@
   `action_items_my_name`, `action_items_due_time`. MCP `get_action_items` and the export Action items
   section read the table first and fall back to the old summary text.
 
+- BU205 done (owner check pending). Settings → General offers transcription, AI output, and interface
+  languages. The start pop-up overrides the cloud hint for one session. Schema v13 stores the detected
+  language on original transcript rows, with provider metadata where available and a conservative local
+  estimate for English and Spanish. Spanish interface changes apply after restart.
+
 ## Target Architecture
 
 Chronicle is a local-first desktop app for developers and students (see docs/project_brief.md).

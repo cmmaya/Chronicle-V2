@@ -50,7 +50,9 @@ Design rules for every feature:
 | Cloud transcription with your own key (Groq Whisper, OpenAI Whisper/GPT-4o, Deepgram Nova) | Engines implemented (BU178). Settings and live use planned (BU179–BU180) | Settings → Storage & Performance → Transcription engine |
 | Remember voices across sessions (off by default) | Planned (BU197) | Settings → Privacy |
 | Cloud transcription with your own key (Groq Whisper, OpenAI Whisper/GPT-4o, Deepgram Nova) | Available (BU179, Windows owner check pending) | Settings → Storage & Performance → Transcription engine |
-| Transcription and output language, mixed ES/EN sessions, Spanish interface | Planned (BU205) | Settings → General |
+| Transcription language and mixed Spanish/English sessions | Available (BU205, owner check pending) | Settings → General → **Transcription language** defaults to **Auto-detect**. Override it for one recording in the start pop-up. A fixed language is a hint for cloud transcription. Local Parakeet detects speech automatically. |
+| Summary and answer language | Available (BU205, owner check pending) | Settings → General → **Write summaries and answers in**. Use the session language or select a language. **Enhancement language** offers the same language list for AI additions to your notes. |
+| English and Spanish interface | Available (BU205, owner check pending) | Settings → General → **Interface language**, then restart Chronicle. The first Spanish catalog covers the settings navigation, language controls, Start Session pop-up and core session labels. |
 
 Local Parakeet is the default and detects the spoken language automatically. With live transcription enabled, choose a cloud provider, model, and language in Settings → Storage & Performance → Transcription engine. The card shows an estimated cost per audio hour. Save the provider's API key in the system credential store and click Test to transcribe a short built-in English sample.
 

@@ -33,7 +33,6 @@ def env(tmp_path):
 
 def test_schema_version_and_table(env):
     db, sid, _ = env
-    assert SCHEMA_VERSION == 12
     assert db.connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     cols = {r[1] for r in db.connection.execute("PRAGMA table_info(action_items)")}
     assert {"session_id", "text", "owner", "due_date", "source_timestamp", "done", "manual"} <= cols

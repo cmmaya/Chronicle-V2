@@ -99,6 +99,8 @@ class AssistantAnswerService:
         self,
         db: Database,
         openrouter_client: Optional[OpenRouterClient] = None,
+        *,
+        follow_session_language: bool = False,
     ):
         """
         Initialize the answer service.
@@ -106,11 +108,14 @@ class AssistantAnswerService:
         Args:
             db: Database instance for conversation persistence and retrieval.
             openrouter_client: Optional OpenRouter client (created if not provided).
+            follow_session_language: Apply the desktop session-language default
+                when no fixed output language is set.
         """
         self._db = db
         self._resolver = AssistantSessionResolver(db)
         self._tools = AssistantRetrievalTools(db)
         self._openrouter_client = openrouter_client
+        self._follow_session_language = follow_session_language
         self._agents = ASSISTANT_AGENTS.get("agents", {})
         # Populated by _get_all_sessions_context; surfaced on AnswerResponse.
         self._last_routed_sessions: List[Dict[str, Any]] = []
@@ -936,7 +941,13 @@ class AssistantAnswerService:
         # never reads them.
         documents = {} if is_any_session else self._last_documents
 
-        system_content = agent['system_instruction']
+        from ..summarization.generator import output_language_instruction
+
+        system_content = agent["system_instruction"]
+        language_instruction = output_language_instruction(
+            "the answer", follow_session=getattr(self, "_follow_session_language", False))
+        if language_instruction:
+            system_content += "\n\n" + language_instruction
         if documents and not full_transcript:
             system_content = self._with_document_prompt(system_content, documents)
         if background:

@@ -6,6 +6,7 @@ from enum import Enum
 from .. import config
 from ..ai.providers import provider_api_key
 from ..secrets import redact
+from ..transcription.engines import LANGUAGES, language_preference
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,21 @@ class ModelType(Enum):
             ModelType.GEMINI_3_8_FLASH: "Gemini 3.8 Flash",
         }
         return names.get(self, self.value)
+
+
+def output_language_instruction(kind: str, *, follow_session: bool = True) -> str:
+    language = LANGUAGES.get(language_preference("output_language") or "")
+    if language:
+        return f"Write {kind} in {language}. Preserve original-language direct quotes."
+    if not follow_session:
+        return ""
+    if kind == "the answer":
+        return ("Write the answer in the predominant language of the session transcript. "
+                "If several languages are equally represented or there is no transcript, "
+                "use the language of the user's question. Preserve original-language direct quotes.")
+    return ("Write the summary in the predominant language of the session transcript. "
+            "If no language predominates, use the language of the opening substantive discussion. "
+            "Preserve original-language direct quotes.")
 
 
 class SummaryGenerator:
@@ -187,6 +203,8 @@ class SummaryGenerator:
         if self.custom_instructions:
             system_prompt = f"{self.custom_instructions}\n\n{system_prompt}"
         
+        system_prompt += "\n\n" + output_language_instruction("the summary")
+
         # Format messages
         messages = [
             {"role": "system", "content": system_prompt},

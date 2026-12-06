@@ -1870,3 +1870,28 @@ while any session records is queued and starts after recording stops. No schema 
   defaults. Tests mock hardware and models (21 passed). Full suite: only the known failures remain.
 - Owner checks: measured RAM/CPU before and after on a real Windows call (numbers not recorded here),
   and the int8 check on an AVX-VNNI CPU once a sample clip is added.
+
+## BU205
+
+### Summary
+
+Added General language preferences, a session-specific transcription hint, shared languages for Enhance notes, and a Spanish Qt catalog. Summary and assistant prompts apply the chosen output language. Schema v13 stores a language on each original transcript row.
+
+### Files Changed
+
+- `src/app/settings_dialog.py`, `src/app/start_session_popover.py`, and `src/app/window.py` wire the controls, per-session preference, and Spanish catalog.
+- `src/transcription/engines.py` and `src/storage/database.py` capture engine metadata and store transcript languages.
+- `src/summarization/generator.py` and `src/assistant/service.py` add the output-language instructions.
+- `assets/translations/chronicle_es.ts` and `chronicle_es.qm` contain the Spanish catalog.
+- `tests/test_bu205.py` covers a mocked cloud request, migration, mixed text, prompts, and the Spanish pop-up. `tests/test_bu198.py` checks against the current schema constant.
+
+### Important Decisions
+
+- Parakeet always auto-detects. Cloud engines receive the optional session hint. Older and uncertain transcript rows use `und`. When an engine omits metadata, a conservative English/Spanish text estimate can return `en`, `es` or `mul`.
+- The desktop assistant enables the session-language default. Explicit output language choices also apply to direct assistant service calls.
+- The recording's choice is saved in `transcription_language.json` beside its audio and processing mode. Spanish is loaded at startup, and the first catalog covers the main session and settings controls.
+
+### Recovery Notes
+
+- Rebuild the catalog with `pyside6-lrelease assets/translations/chronicle_es.ts -qm assets/translations/chronicle_es.qm`.
+- Owner check pending. Record a mixed Spanish/English session using Parakeet and Auto-detect, confirm the transcript retains both languages, then generate a Spanish summary and ask for an assistant answer. Switch the interface to Spanish, restart, and review Settings and the Start Session pop-up.

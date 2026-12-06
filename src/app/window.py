@@ -10,12 +10,13 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout,
                                 QProgressBar, QSpinBox, QKeySequenceEdit)
 from PySide6.QtCore import (Qt, QTimer, Slot, QThread, Signal,
                              QStringListModel, QSize, QPoint, QStandardPaths,
-                             QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData)
+                             QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData, QTranslator)
 from PySide6.QtGui import (QAction, QPixmap, QColor, QIcon, QShortcut, QKeySequence, QFont)
 from typing import Optional, Callable
 from dataclasses import dataclass
 from functools import partial
 import hashlib
+import json
 import logging
 import os
 import re
@@ -46,7 +47,8 @@ from .pixel_widgets import (
 from ..audio_capture.core import ChunkedAudioRecorder
 from ..audio.importer import SUPPORTED_EXTENSIONS as UPLOAD_AUDIO_EXTENSIONS
 from ..audio.session_audio import AUDIO_REMOVED
-from ..transcription.engines import get_engine
+from ..transcription.engines import LanguageHintEngine, TranscriptText, get_engine
+from .settings_dialog import interface_text
 from ..transcription.worker import TranscriptionWorker
 from ..transcription.text_import import SUPPORTED_EXTENSIONS as UPLOAD_TRANSCRIPT_EXTENSIONS
 from .session import Session
@@ -878,7 +880,8 @@ class _CloudLiveEngine:
 
     def __init__(self, engine, preferences):
         self._engine = engine
-        self._language = preferences.get("transcription_language")
+        self._language = preferences.get("transcription_language") or None
+        self.detected_language = None
         self._battery_only = preferences.get("transcription_battery_only", False)
 
     def __getattr__(self, name):
@@ -887,7 +890,9 @@ class _CloudLiveEngine:
     def transcribe_file(self, path, language=None, prompt=None):
         if self._battery_only and on_battery() is not True:
             return ""  # The local finalization pass will pick up this chunk.
-        return self._engine.transcribe_file(path, language=self._language)
+        text = self._engine.transcribe_file(path, language=self._language)
+        self.detected_language = getattr(text, "detected_language", None)
+        return text
 
 
 class _RecordingTranscriptionWorkers:
@@ -910,8 +915,13 @@ class _RecordingTranscriptionWorkers:
                             on_status=self._manager._update_status)
         if not engine.is_local:
             live_engine = _CloudLiveEngine(engine, preferences)
+            def on_result(result_session, source, chunk, result):
+                if live_engine.detected_language:
+                    result["text"] = TranscriptText(result["text"], live_engine.detected_language)
+                self._manager._on_live_result(result_session, source, chunk, result)
+
             worker = TranscriptionWorker(
-                None, on_result=self._manager._on_live_result,
+                None, on_result=on_result,
                 on_status=self._manager._update_status, engine=live_engine,
             )
             self._cloud[session_id] = (worker, live_engine)
@@ -965,13 +975,53 @@ class _RecordingSessionManager(TemplateSessionManager):
     def __init__(self, *args, read_preferences, **kwargs):
         self._read_transcription_preferences = read_preferences
         self._finalizing_cloud_sessions = set()
+        self._starting_language = None
         super().__init__(*args, **kwargs)
         self._worker = _RecordingTranscriptionWorkers(self, self._worker)
+        processor_factory = self.transcription_processor_factory
+
+        def make_processor(session_path, db):
+            session_path = Path(session_path)
+            language = self._session_language(session_path)
+            return processor_factory(str(session_path), db=db,
+                                     engine=LanguageHintEngine(get_engine(), language))
+
+        self.transcription_processor_factory = make_processor
+
+    def _session_language(self, session_path):
+        try:
+            return json.loads((session_path / "transcription_language.json").read_text()) or None
+        except (OSError, ValueError):
+            return self._read_transcription_preferences().get("transcription_language")
+
+    def start_session(self, *args, transcription_language=None, **kwargs):
+        self._starting_language = (
+            transcription_language if transcription_language is not None
+            else self._read_transcription_preferences().get("transcription_language") or "")
+        try:
+            return super().start_session(*args, **kwargs)
+        finally:
+            self._starting_language = None
+
+    def create_session(self, *args, **kwargs):
+        session = super().create_session(*args, **kwargs)
+        if self._starting_language is not None:
+            file = session.session_path / "transcription_language.json"
+            language = self._starting_language or None
+            temporary = file.with_suffix(".tmp")
+            temporary.write_text(json.dumps(language), encoding="utf-8")
+            temporary.replace(file)
+            session.transcription_processor.engine.language = language
+        return session
 
     def _live_callback_for(self, session_id):
         # BU180: Live forces this computer, Live (cloud) the cloud service.
-        self._worker.bind(session_id, live_engine_preferences(
-            self.session_processing_mode(session_id), self._read_transcription_preferences()))
+        preferences = live_engine_preferences(
+            self.session_processing_mode(session_id), self._read_transcription_preferences())
+        preferences["transcription_language"] = (
+            self._starting_language if self._starting_language is not None
+            else self._session_language(self._get_session_path(session_id)))
+        self._worker.bind(session_id, preferences)
         return super()._live_callback_for(session_id)
 
     def cloud_transcription_providers(self):
@@ -1208,6 +1258,13 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
+        if self._get_preference("interface_language", "en") == "es":
+            app = QApplication.instance()
+            if getattr(app, "_chronicle_translator", None) is None:
+                translator = QTranslator(app)
+                if translator.load(str(paths.asset_path("translations", "chronicle_es.qm"))):
+                    app.installTranslator(translator)
+                    app._chronicle_translator = translator
         self.setWindowTitle('Chronicle')
         # Builds its own title bar (_create_central_widget). Must be flagged
         # before showMaximized() below polishes the window, or the app-wide
@@ -1586,7 +1643,7 @@ class MainWindow(QMainWindow):
 
             # Initialize Assistant Answer Service
             self.assistant_service = NotesAssistantService(
-                db=self.session_manager.db
+                db=self.session_manager.db, follow_session_language=True
             )
 
             self._notepad = SessionNotepad(self.session_manager.db, self)
@@ -3395,7 +3452,7 @@ class MainWindow(QMainWindow):
         controls.setSpacing(8)
         self.sidebar_controls_layout = controls
 
-        self.play_stop_button = self._create_icon_tool_button("icon_play.svg", "▶", "Start Session", self._on_play_stop_clicked)
+        self.play_stop_button = self._create_icon_tool_button("icon_play.svg", "▶", interface_text("Start Session"), self._on_play_stop_clicked)
         controls.addWidget(self.play_stop_button)
 
         self.stop_visual_button = self._create_icon_tool_button("icon_stop.svg", "■", "Stop Session", self._on_stop_session)
@@ -3546,8 +3603,8 @@ class MainWindow(QMainWindow):
 
         self.scope_combo = QComboBox()
         self.scope_combo.setObjectName("ScopeCombo")
-        self.scope_combo.addItem("Specific Session", "current")
-        self.scope_combo.addItem("Any Session", "any")
+        self.scope_combo.addItem(interface_text("Specific Session"), "current")
+        self.scope_combo.addItem(interface_text("Any Session"), "any")
         self.scope_combo.setCurrentIndex(1)
         self._refresh_folder_scope_items()  # BU190: one "Folder:" item per folder
         self.scope_combo.currentIndexChanged.connect(self._on_scope_changed)
@@ -7007,7 +7064,7 @@ class MainWindow(QMainWindow):
             # Update icon row
             self.play_stop_button.setIcon(self._make_icon("icon_play.svg"))
             self.play_stop_button.setText("▶")
-            self.play_stop_button.setToolTip("Start Session")
+            self.play_stop_button.setToolTip(interface_text("Start Session"))
             self.screenshot_icon_button.setEnabled(False)
             
         else:
@@ -7018,7 +7075,7 @@ class MainWindow(QMainWindow):
             # Update icon row
             self.play_stop_button.setIcon(self._make_icon("icon_play.svg"))
             self.play_stop_button.setText("▶")
-            self.play_stop_button.setToolTip("Start Session")
+            self.play_stop_button.setToolTip(interface_text("Start Session"))
             self.screenshot_icon_button.setEnabled(False)
         
         # Update summary icon button based on selected session
@@ -7038,7 +7095,7 @@ class MainWindow(QMainWindow):
                 Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
         ))
 
-    def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None):
+    def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None, transcription_language=None):
         """Start a session, attaching ``documents`` (already extracted
         ``ExtractedDocument``s from the Start Session popover) in the
         popover's processing ``mode`` (BU180)."""
@@ -7051,7 +7108,8 @@ class MainWindow(QMainWindow):
             # Start session via manager (auto-starts recording)
             enable_live = self.live_transcription_action.isChecked() and mode != PROCESSING_LIGHT
             self.session_manager.start_session(session_name, auto_record=True, enable_live_transcription=enable_live,
-                                               processing_mode=mode)
+                                               processing_mode=mode,
+                                               transcription_language=transcription_language)
             
             # Update UI
             self._update_ui_state()
@@ -7324,8 +7382,11 @@ class MainWindow(QMainWindow):
             self, self.play_stop_button, self._run_document_job,
             folders=[(f["id"], folder_label(f)) for f in self._list_folders()],
             folder_id=self._new_session_folder_id(),
-            mode=default_processing_mode(self._read_preferences()))
-        popover.start_requested.connect(self._on_start_session)
+            mode=default_processing_mode(self._read_preferences()),
+            language=self._get_preference("transcription_language"))
+        popover.start_requested.connect(
+            lambda name, documents, mode: self._on_start_session(
+                name, documents, mode, popover.selected_language()))
         # BU190: after the session exists, file it in the chosen folder.
         popover.start_requested.connect(
             lambda *_args, p=popover: self._file_new_session(p.selected_folder_id()))
@@ -8542,7 +8603,7 @@ class MainWindow(QMainWindow):
 
         dialog = QDialog(self)
         dialog.setObjectName("AllSessionsDialog")
-        dialog.setWindowTitle("All Sessions")
+        dialog.setWindowTitle(interface_text("All Sessions"))
         dialog.setStyleSheet(self._ALL_SESSIONS_DIALOG_QSS)
         if not theme.is_pixel():
             # BU158: uploads are the white primary pills, Close a dark one.

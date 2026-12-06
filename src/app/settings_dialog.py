@@ -19,8 +19,8 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF, QSignalBlocker,
-    Qt, QThread, QTimer, QVariantAnimation, Signal, Slot,
+    QCoreApplication, QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF,
+    QSignalBlocker, Qt, QThread, QTimer, QVariantAnimation, Signal, Slot,
 )
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from .. import config, paths
 from ..export import exporter
+from ..transcription.engines import LANGUAGES
 from ..config import ALLOWED_MODELS, APP_VERSION, get_selected_model
 from . import theme
 from .pixel_theme import asset_path
@@ -495,6 +496,16 @@ def on_battery():
     return None
 
 
+def interface_text(source):
+    return QCoreApplication.translate("Chronicle", source)
+
+
+def fill_language_combo(combo, first, default=None, *, names=False):
+    combo.addItem(interface_text(first), default)
+    for code, name in LANGUAGES.items():
+        combo.addItem(interface_text(name), name if names else code)
+
+
 class _TranscriptionCard(_SettingCard):
     _operation_done = Signal(str)
 
@@ -522,11 +533,7 @@ class _TranscriptionCard(_SettingCard):
         self.provider.setCurrentIndex(max(self.provider.findData(provider), 0))
         self.model = QComboBox()
         self.language = QComboBox()
-        for label, code in (("Auto", None), ("English", "en"), ("French", "fr"),
-                            ("Spanish", "es"), ("German", "de"), ("Italian", "it"),
-                            ("Portuguese", "pt"), ("Japanese", "ja"), ("Korean", "ko"),
-                            ("Chinese", "zh")):
-            self.language.addItem(label, code)
+        fill_language_combo(self.language, "Auto-detect")
         self.language.setCurrentIndex(max(self.language.findData(
             window._get_preference("transcription_language")), 0))
         for label, widget in (("Provider", self.provider), ("Speech recognition model", self.model),
@@ -1119,7 +1126,7 @@ class SettingsDialog(QDialog):
         self._scrim = None
         self._pop = None
         self.setObjectName("SettingsDialog")
-        self.setWindowTitle("Settings")
+        self.setWindowTitle(interface_text("Settings"))
         self.setModal(True)
         self.resize(780, 560)
         self.setMinimumSize(640, 460)
@@ -1142,7 +1149,7 @@ class SettingsDialog(QDialog):
             rail.set_flat(True)  # BU159: the nav sits flush, like the sidebar
             rail_layout.setContentsMargins(4, 8, 4, 4)
             rail_layout.setSpacing(2)
-        rail_layout.addWidget(PixelSectionTitle("SETTINGS"))
+        rail_layout.addWidget(PixelSectionTitle(interface_text("SETTINGS")))
         rail_layout.addSpacing(8)
 
         self.stack = QStackedWidget()
@@ -1160,14 +1167,14 @@ class SettingsDialog(QDialog):
             button.setCursor(Qt.PointingHandCursor)
             button.setFocusPolicy(Qt.NoFocus)  # arrow keys / Ctrl+Tab would fight the pages' fields
             button.setStyleSheet(_NAV_QSS)
-            button.setText("  " + name if theme.is_pixel() else name)
+            button.setText("  " + interface_text(name) if theme.is_pixel() else interface_text(name))
             button.setProperty("pageName", name)
             self.nav_group.addButton(button, index)
             self.nav_buttons.append(button)
             rail_layout.addWidget(button)
             self.stack.addWidget(self._page(name, build))
         rail_layout.addStretch(1)
-        rail_layout.addWidget(_label("Esc to close", MUTED, 8.5))
+        rail_layout.addWidget(_label(interface_text("Esc to close"), MUTED, 8.5))
         self.nav_group.idToggled.connect(self._on_nav_toggled)
         body.addWidget(rail)
         if not theme.is_pixel():
@@ -1185,9 +1192,9 @@ class SettingsDialog(QDialog):
         dot.setStyleSheet(f"QLabel {{ background: {GOLD}; border: none; }}")
         dot.setVisible(theme.is_pixel())
         footer.addWidget(dot, 0, Qt.AlignVCenter)
-        footer.addWidget(_label("Changes save automatically", MUTED, 9.5), 0, Qt.AlignVCenter)
+        footer.addWidget(_label(interface_text("Changes save automatically"), MUTED, 9.5), 0, Qt.AlignVCenter)
         footer.addStretch(1)
-        self.done_button = _centered_button("Done", 120)
+        self.done_button = _centered_button(interface_text("Done"), 120)
         if not theme.is_pixel():
             set_accent(self.done_button, "primary")
         self.done_button.clicked.connect(self.accept)
@@ -1208,7 +1215,7 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(6, 4, 10, 4)
         layout.setSpacing(10)
-        layout.addWidget(_label(name, CREAM, 17, bold=True))
+        layout.addWidget(_label(interface_text(name), CREAM, 17, bold=True))
         subtitle = _label("", MUTED, 9.5, wrap=True)
         layout.addWidget(subtitle)
         rule = QFrame()
@@ -1233,7 +1240,7 @@ class SettingsDialog(QDialog):
 
     def _on_nav_toggled(self, index: int, checked: bool):
         button = self.nav_buttons[index]
-        name = button.property("pageName")
+        name = interface_text(button.property("pageName"))
         if theme.is_pixel():
             button.setText(("▶ " if checked else "  ") + name)
         else:
@@ -1261,20 +1268,69 @@ class SettingsDialog(QDialog):
         self.summary_toggle = self._action_toggle(w.auto_summary_action)
         self.logs_toggle = self._action_toggle(w.show_app_logs_action)
         layout.addWidget(_SettingCard(
-            "Live transcription",
-            "Transcribe audio chunks while the session is recording.",
+            interface_text("Live transcription"),
+            interface_text("Transcribe audio chunks while the session is recording."),
             self.live_toggle))
         layout.addWidget(_SettingCard(
-            "Auto-generate summary",
-            "Write a summary as soon as a session stops.",
+            interface_text("Auto-generate summary"),
+            interface_text("Write a summary as soon as a session stops."),
             self.summary_toggle))
         layout.addWidget(_SettingCard(
-            "Show log messages",
-            "Keep the one-line app log under the chat input.",
+            interface_text("Show log messages"),
+            interface_text("Keep the one-line app log under the chat input."),
             self.logs_toggle))
+        self._add_language_settings(layout)
         layout.addWidget(self._build_export_card())
         layout.addWidget(self._build_action_items_card())
-        return "Recording, interface and export preferences."
+        return interface_text("Recording, interface and export preferences.")
+
+    def _add_language_settings(self, layout):
+        window = self._window
+        self.transcription_language = QComboBox()
+        fill_language_combo(self.transcription_language, "Auto-detect")
+        output = QComboBox()
+        fill_language_combo(output, "Same as the session")
+        interface = QComboBox()
+        for code in ("en", "es"):
+            interface.addItem(interface_text(LANGUAGES[code]), code)
+
+        controls = [
+            (self.transcription_language, "transcription_language", None, "Transcription language",
+             "Hint for cloud transcription. Parakeet always detects the spoken language."),
+            (output, "output_language", None, "Write summaries and answers in",
+             "Choose the language Chronicle uses for summaries and assistant answers."),
+            (interface, "interface_language", "en", "Interface language",
+             "Restart Chronicle to apply the interface language."),
+        ]
+        if getattr(window, "session_manager", None) is not None:
+            from ..summarization.enhance import STYLES
+            style = QComboBox()
+            for label, value in STYLES:
+                style.addItem(interface_text(label), value)
+            template = QComboBox()
+            template.addItem(interface_text("Session's summary template"), None)
+            try:
+                for record in window.session_manager.db.list_templates():
+                    template.addItem(record["name"], record["id"])
+            except Exception:
+                logger.exception("Could not list templates for Enhance notes")
+            enhancement = QComboBox()
+            fill_language_combo(enhancement, "Same as my notes", "", names=True)
+            controls.extend((
+                (style, "enhance_style", "concise", "Enhancement style",
+                 "Concise adds only what your notes miss; Detailed adds full explanations."),
+                (template, "enhance_template_id", None, "Enhancement template",
+                 "Which template's sections to cover when filling gaps in your notes."),
+                (enhancement, "enhance_language", "", "Enhancement language",
+                 "The language of the paragraphs the AI adds to your notes."),
+            ))
+
+        for control, key, default, title, detail in controls:
+            control.setCurrentIndex(max(0, control.findData(window._get_preference(key, default))))
+            control.currentIndexChanged.connect(
+                lambda _index, c=control, k=key: window._set_preference(k, c.currentData()))
+            control.setAccessibleName(interface_text(title))
+            layout.addWidget(_SettingCard(interface_text(title), interface_text(detail), control))
 
     def _build_action_items_card(self):
         """BU198: automatic extraction, "assigned to me" name and default due time."""
@@ -1498,6 +1554,8 @@ class SettingsDialog(QDialog):
         self._build_audio_retention_card(layout)
         self._build_screenshot_card(layout)
         engine_card = _TranscriptionCard(self._window)
+        self.transcription_language.currentIndexChanged.connect(engine_card.language.setCurrentIndex)
+        engine_card.language.currentIndexChanged.connect(self.transcription_language.setCurrentIndex)
         layout.addWidget(engine_card)
         layout.addWidget(_ProcessingModeCard(self._window, engine_card))
         layout.addWidget(_HardwareCard())

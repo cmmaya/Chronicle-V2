@@ -35,6 +35,7 @@ from ..assistant.session_documents import (
 )
 from ..config import SESSION_DOCUMENTS
 from . import theme
+from .settings_dialog import fill_language_combo, interface_text
 from .session_manager import PROCESSING_LIVE, PROCESSING_MODES
 from .pixel_widgets import (
     ATTACH_ERROR, ATTACH_OK, BORDER_BLUE_ACTIVE, FILE_ROW_QSS, NAVY_INNER,
@@ -226,12 +227,14 @@ class StartSessionPopover(QWidget):
     def __init__(self, window: QWidget, anchor: QWidget, run_job: Callable,
                  default_name: Optional[str] = None,
                  folders: Optional[List[tuple]] = None,
-                 folder_id: Optional[int] = None, mode: Optional[str] = None):
+                 folder_id: Optional[int] = None, mode: Optional[str] = None,
+                 language: Optional[str] = None):
         super().__init__(window)
         self._anchor = anchor
         # BU190: [(folder_id, label)] for the Folder picker; empty hides it.
         self._folders = list(folders or [])
         self._initial_folder_id = folder_id
+        self._initial_language = language
         self._initial_mode = mode if mode in PROCESSING_MODES else PROCESSING_LIVE
         self._run_job = run_job
         self._default_name = default_name or default_session_name()
@@ -274,10 +277,10 @@ class StartSessionPopover(QWidget):
         dot.setFixedSize(8, 8)
         dot.setStyleSheet(f"background: {ERROR}; border: none;")
         header.addWidget(dot, 0, Qt.AlignVCenter)
-        title = pixel_caption("NEW SESSION", theme.role("section_title"), 9.5, True, 2.5)
+        title = pixel_caption(interface_text("NEW SESSION"), theme.role("section_title"), 9.5, True, 2.5)
         header.addWidget(title)
         header.addStretch(1)
-        close = pixel_flat_glyph("✕", "Cancel (Esc)", quiet=True)
+        close = pixel_flat_glyph("✕", interface_text("Cancel (Esc)"), quiet=True)
         close.clicked.connect(self.dismiss)
         header.addWidget(close)
         root.addLayout(header)
@@ -290,19 +293,32 @@ class StartSessionPopover(QWidget):
         self.name_input.returnPressed.connect(self._request_start)
         root.addWidget(self.name_input)
         self._build_folder_picker(root)
+        language_row = QHBoxLayout()
+        label = QLabel(interface_text("Transcription language"))
+        self.language_combo = QComboBox()
+        fill_language_combo(self.language_combo, "Auto-detect", "")
+        self.language_combo.setCurrentIndex(
+            max(0, self.language_combo.findData(self._initial_language)))
+        self.language_combo.setAccessibleName(label.text())
+        self.language_combo.setToolTip(interface_text(
+            "Hint for cloud transcription. Parakeet always detects the spoken language."))
+        label.setBuddy(self.language_combo)
+        language_row.addWidget(label)
+        language_row.addWidget(self.language_combo, 1)
+        root.addLayout(language_row)
 
         context = QHBoxLayout()
         context.setContentsMargins(0, 3, 0, 0)
-        context.addWidget(pixel_caption("CONTEXT", MUTED, 8.5, True, 2))
+        context.addWidget(pixel_caption(interface_text("CONTEXT"), MUTED, 8.5, True, 2))
         context.addStretch(1)
-        self.count_label = pixel_caption("optional", MUTED, 8)
+        self.count_label = pixel_caption(interface_text("optional"), MUTED, 8)
         context.addWidget(self.count_label)
         root.addLayout(context)
 
         self._build_mode_row(root)
 
         hint = "  ".join(e.lstrip(".") for e in attachment_extensions() if e != ".jpeg")
-        self.drop_zone = PixelDropZone("+  Drop files or browse", hint)
+        self.drop_zone = PixelDropZone(interface_text("+  Drop files or browse"), hint)
         self.drop_zone.clicked.connect(self._pick_files)
         root.addWidget(self.drop_zone)
 
@@ -335,20 +351,23 @@ class StartSessionPopover(QWidget):
         self.folder_combo.setAccessibleName("Folder")
         self.folder_combo.setToolTip(
             "Folder the new session is filed in. Manage folders in All Sessions.")
-        self.folder_combo.addItem("Unfiled", None)
+        self.folder_combo.addItem(interface_text("Unfiled"), None)
         for folder_id, label in self._folders:
             self.folder_combo.addItem(label, folder_id)
         index = self.folder_combo.findData(self._initial_folder_id)
         self.folder_combo.setCurrentIndex(max(0, index))
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(pixel_caption("FOLDER", MUTED, 8.5, True, 2))
+        row.addWidget(pixel_caption(interface_text("FOLDER"), MUTED, 8.5, True, 2))
         row.addWidget(self.folder_combo, 1)
         self._folder_row = QWidget()
         self._folder_row.setLayout(row)
         row.setContentsMargins(0, 0, 0, 0)
         self._folder_row.setVisible(bool(self._folders))
         root.addWidget(self._folder_row)
+
+    def selected_language(self) -> str:
+        return self.language_combo.currentData()
 
     def selected_folder_id(self) -> Optional[int]:
         """Folder chosen for the new session, or None for Unfiled (BU190)."""
@@ -358,7 +377,7 @@ class StartSessionPopover(QWidget):
         """Live / Light / Live (cloud), with the chosen one explained below (BU180)."""
         header = QHBoxLayout()
         header.setContentsMargins(0, 3, 0, 0)
-        header.addWidget(pixel_caption("MODE", MUTED, 8.5, True, 2))
+        header.addWidget(pixel_caption(interface_text("MODE"), MUTED, 8.5, True, 2))
         header.addStretch(1)
         root.addLayout(header)
         row = QHBoxLayout()
@@ -366,12 +385,12 @@ class StartSessionPopover(QWidget):
         self.mode_group = QButtonGroup(self)
         self.mode_buttons: Dict[str, QPushButton] = {}
         for mode, (label, explanation) in PROCESSING_MODES.items():
-            button = QPushButton(label)
+            button = QPushButton(interface_text(label))
             button.setObjectName("ProcessingMode")
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
             button.setStyleSheet(_MODE_QSS)
-            button.setToolTip(explanation)
+            button.setToolTip(interface_text(explanation))
             button.setAccessibleName(f"{label} mode")
             button.setChecked(mode == self._initial_mode)
             button.toggled.connect(self._show_mode_hint)
@@ -389,7 +408,7 @@ class StartSessionPopover(QWidget):
         return next((m for m, b in self.mode_buttons.items() if b.isChecked()), PROCESSING_LIVE)
 
     def _show_mode_hint(self, *_args):
-        self.mode_hint.setText(PROCESSING_MODES[self.mode][1])
+        self.mode_hint.setText(interface_text(PROCESSING_MODES[self.mode][1]))
         if self.isVisible():
             self._fit()
 
@@ -605,15 +624,15 @@ class StartSessionPopover(QWidget):
             if not self._dot_timer.isActive():
                 self._dot_timer.start()
         else:
-            self.start_button.setText("▶  START SESSION" if theme.is_pixel() else "Start session")
+            self.start_button.setText(interface_text("▶  START SESSION") if theme.is_pixel() else interface_text("Start session"))
             self.start_button.setEnabled(True)
             self._dot_timer.stop()
         limit = SESSION_DOCUMENTS["max_per_session"]
-        self.count_label.setText(f"{len(self._usable())} / {limit}" if self._items else "optional")
+        self.count_label.setText(f"{len(self._usable())} / {limit}" if self._items else interface_text("optional"))
         self.drop_zone.setVisible(self._free_slots() > 0)
         self.start_button.setToolTip(
             f"Start recording with {ready} file{'s' if ready != 1 else ''} attached"
-            if ready else "Start recording (Enter)")
+            if ready else interface_text("Start recording (Enter)"))
         if self.isVisible():
             self._fit()
 
