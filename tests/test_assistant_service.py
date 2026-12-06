@@ -131,8 +131,7 @@ class TestAssistantAnswerService:
             result = self.service.ask("What did we discuss?")
 
             assert result.needs_clarification is True
-            assert result.clarification_question is not None
-            assert "Which session" in result.clarification_question
+            assert result.clarification_question == "Please set the scope to a specific session."
             assert result.success is False
             # Should NOT call OpenRouter
             assert len(self.mock_client.calls) == 0
@@ -341,10 +340,7 @@ class TestAllSessionsContext:
         """Set up test fixtures."""
         self.db = MockDatabase()
         self.mock_client = MockOpenRouterClient()
-        self.service = AssistantAnswerService(
-            db=self.db,
-            openrouter_client=self.mock_client,
-        )
+        self.service = AssistantAnswerService(db=self.db)
 
     @patch('src.assistant.service.get_selected_model')
     @patch('src.assistant.service.OpenRouterClient')
@@ -472,7 +468,7 @@ class TestAnswerContractAndHandoff:
     def setup_method(self):
         self.db = MockDatabase()
         self.mock_client = MockOpenRouterClient()
-        self.service = AssistantAnswerService(db=self.db, openrouter_client=self.mock_client)
+        self.service = AssistantAnswerService(db=self.db)
 
     def _run(self, mock_client_class, mock_get_model, scope, chat_result):
         from src.assistant.session_resolver import ScopeResolution, ResolutionResult
@@ -574,7 +570,7 @@ class TestScopeOffer:
     def setup_method(self):
         self.db = MockDatabase()
         self.mock_client = MockOpenRouterClient()
-        self.service = AssistantAnswerService(db=self.db, openrouter_client=self.mock_client)
+        self.service = AssistantAnswerService(db=self.db)
 
     @staticmethod
     def _routed(*specs):

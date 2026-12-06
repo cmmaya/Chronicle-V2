@@ -1,6 +1,7 @@
 """BU152: Any Session context for unsummarized (uploaded audio) sessions."""
 import os
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -27,7 +28,10 @@ CONTEXT = '## [S1] x\n[transcript]: y'
 
 
 @pytest.fixture
-def db(tmp_path):
+def db(tmp_path, monkeypatch):
+    # These tests exercise lexical retrieval and transcript fallback.
+    monkeypatch.setattr("src.rag.embeddings.get_embedding_service",
+                        lambda: SimpleNamespace(is_available=False))
     database = Database(str(tmp_path / 'c.db'))
     database.connect()
     yield database
@@ -168,10 +172,15 @@ def test_service_searches_a_full_question_alone(monkeypatch):
     seen = {}
     monkeypatch.setattr('src.assistant.service.route_sessions',
                         lambda _db, query, k=5: seen.setdefault('route', query) and [_routed(1)])
-    monkeypatch.setattr('src.assistant.service.build_routed_session_context',
-                        lambda _db, query, routed: CONTEXT)
-    service._get_all_sessions_context('what did the professor say about grading rubric deadlines', 5)
-    assert 'earlier' not in seen['route']
+
+    def fake_build(_db, query, routed, *, archive, terms):
+        seen['build'] = query
+        return CONTEXT
+
+    monkeypatch.setattr('src.assistant.service.build_routed_session_context', fake_build)
+    question = 'what did the professor say about grading rubric deadlines'
+    assert service._get_all_sessions_context(question, 5) == CONTEXT
+    assert seen == {'route': question, 'build': question}
 
 
 # --- Tier-2 opening-chunks fallback -------------------------------------------

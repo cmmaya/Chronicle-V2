@@ -133,7 +133,7 @@ def test_any_session_never_reads_or_renders_documents(monkeypatch):
     db = _db_with(DOCS)
     service = _service(db, monkeypatch)
     service._resolver.resolve.return_value.scope = ScopeResolution.ALL_SESSIONS
-    service._get_all_sessions_context = lambda question: 'ANY CONTEXT'
+    service._get_all_sessions_context = lambda question, conversation_id: 'ANY CONTEXT'
     sent = {}
 
     async def fake_call(messages, **kwargs):

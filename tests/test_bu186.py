@@ -266,7 +266,7 @@ def test_assistant_service_passes_task_temperature_and_instructions(monkeypatch)
 
     monkeypatch.setattr(svc, "OpenRouterClient", FakeClient)
     config.AI_TEMPERATURE = 0.7
-    instance = svc.AssistantAnswerService.__new__(svc.AssistantAnswerService)
+    instance = svc.AssistantAnswerService(db=mock.Mock())
     assert instance._answer_temperature(False) == 0.7
     config.AI_TEMPERATURE = None
     assert instance._answer_temperature(False) == config.ANSWER_TEMPERATURE

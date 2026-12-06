@@ -1031,6 +1031,11 @@ class AssistantAnswerService:
         paths pass ``ANY_SESSION_TEMPERATURE`` (reliable contract compliance)
         or ``ANSWER_TEMPERATURE`` (stay on the evidence).
         """
+        if self._openrouter_client is not None:
+            return self._openrouter_client.chat(
+                messages, model=model, temperature=temperature,
+            )
+
         # Always use fresh selected model - don't cache the client with a fixed model
         # This ensures model changes in settings are immediately applied
         selected_model = get_selected_model()
@@ -1058,22 +1063,21 @@ class AssistantAnswerService:
         With ``on_delta``, ``reasoning_effort`` or ``max_tokens`` the answer
         is streamed.
         """
-        # Always use fresh selected model - don't cache the client with a fixed model
-        # This ensures model changes in settings are immediately applied
-        selected_model = get_selected_model()
-        effective_model = model or selected_model
-
-        # Create new client each time to ensure fresh model selection
-        openrouter_client = OpenRouterClient(
-            model=effective_model, temperature=temperature, task=task
-        )
+        openrouter_client = self._openrouter_client
+        chat_options = {}
+        if openrouter_client is None:
+            openrouter_client = OpenRouterClient(
+                model=model or get_selected_model(), temperature=temperature, task=task,
+            )
+        else:
+            chat_options = dict(model=model, temperature=temperature)
 
         if on_delta is not None or reasoning_effort or max_tokens:
             return await openrouter_client.chat_stream_async(
                 messages, on_delta=on_delta, reasoning_effort=reasoning_effort,
-                max_tokens=max_tokens,
+                max_tokens=max_tokens, **chat_options,
             )
-        return await openrouter_client.chat_async(messages)
+        return await openrouter_client.chat_async(messages, **chat_options)
 
     def _persist_conversation(
         self,
