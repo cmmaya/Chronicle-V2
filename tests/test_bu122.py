@@ -96,14 +96,14 @@ class MissingKeyMessageTests(_Base):
         from src.assistant.openrouter_client import MissingAPIKeyError, OpenRouterClient
         with self.assertRaises(MissingAPIKeyError) as ctx:
             OpenRouterClient()
-        self.assertIn("Settings > API Key", str(ctx.exception))
+        self.assertIn("Settings > AI", str(ctx.exception))
         self.assertNotIn("environment variable", str(ctx.exception))
 
     def test_summary_generator_points_to_settings(self):
         from src.summarization.generator import SummaryError, SummaryGenerator
         with self.assertRaises(SummaryError) as ctx:
             SummaryGenerator().generate("some transcript", mock.Mock())
-        self.assertIn("Settings > API Key", str(ctx.exception))
+        self.assertIn("Settings > AI", str(ctx.exception))
 
     def test_both_clients_use_the_keyring_key(self):
         from src.assistant.openrouter_client import OpenRouterClient
@@ -185,11 +185,11 @@ class NeverLoggedTests(_Base):
         self.assertIn(KEY[-4:], str(ctx.exception))
 
     def test_summary_request_errors_are_redacted(self):
-        import requests
+        # BU186: summaries go through the provider layer (httpx), not requests.
         from src.summarization.generator import SummaryError, SummaryGenerator
         gen = SummaryGenerator(api_key=KEY)
-        leaking = requests.exceptions.ConnectionError(f"Bearer {KEY}")
-        with mock.patch("requests.post", side_effect=leaking), \
+        leaking = httpx.ConnectError(f"Bearer {KEY}")
+        with mock.patch("httpx.Client.post", side_effect=leaking), \
                 self.assertLogs("src.summarization.generator", level="WARNING") as logs:
             with self.assertRaises(SummaryError) as ctx:
                 gen._call_api([{"role": "user", "content": "hi"}])

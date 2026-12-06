@@ -86,7 +86,7 @@ Local Parakeet is the default. Cloud transcription sends recorded audio to the p
 | Smart search: rare words, stems, stop words, follow-up questions, EN/ES accents | Available | |
 | Live answers: detects questions during the call and suggests answers from the transcript and documents | Available | Transcript window settings menu: mode, auto-answer, models |
 | Speaker-aware answers ("what did Speaker 2 ask?") | Available | |
-| Choose the AI service: OpenRouter, OpenAI, Anthropic, local (Ollama / LM Studio), custom URL; a model per feature | Planned (BU185, BU186) | Settings → AI. Currently: OpenRouter + model picker |
+| Choose the AI service: OpenRouter, OpenAI, Anthropic, local (Ollama / LM Studio), custom URL; a model per feature | Available (BU185, BU186) | Settings → AI: 1) pick the service, 2) key or server address + "Test connection" (green tick or a plain error such as "Key rejected" / "Ollama is not running"), 3) the model (lists load from the service). Advanced: a model for Summaries, Assistant, Live answers and Screenshot descriptions, temperature, assistant instructions. "OFFLINE" badge when everything runs locally. Your OpenRouter key and model are kept on upgrade |
 | Enhance my notes (merge your notes with the transcript) | Planned (BU192) | Style, template, language |
 | Custom summary templates (BU193) | Available (owner check pending) | Settings → Templates to create, edit, duplicate built-ins, import or export JSON, and set global or folder defaults. Try on a session sends its transcript to your configured AI service for a preview. In a session Summary, choose a template and click Regenerate to save a new summary. |
 | Action items with owner, due date and transcript link; cross-session list | Planned (BU198) | Auto-extract, your name |
@@ -107,7 +107,7 @@ Local Parakeet is the default. Cloud transcription sends recorded audio to the p
 |---|---|---|
 | One shared transcription model, unloaded after 5 min idle | Available | |
 | Background processing (stop/close never freeze the window) | Available | |
-| API keys in the system credential store | Available | Settings → API Key |
+| API keys in the system credential store (one per AI service) | Available | Settings → AI |
 | Data folder separate from the install folder | Available | Chosen in the setup wizard |
 | Storage & Performance page with disk usage | Available (BU171) | Settings → Storage & Performance: total disk used, split into audio, screenshots, documents, database and models; data folder path with an Open folder button. Measured in the background |
 | Compress audio after each session (~10× smaller) | Available (BU172); reading it back everywhere in BU173 | Settings → Storage & Performance → Audio files: a "Compress audio after each session" switch (on by default), a quality choice (Small 16 kbps, Balanced 24 kbps, High 32 kbps) and a "Compact now" button for older sessions. When a session finishes, its 5-second chunks are merged into one small file per source (mic, system) in the background; the status bar shows "Compacting audio…" then the space saved. The original audio is deleted only after the new file is checked |

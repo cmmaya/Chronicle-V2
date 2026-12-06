@@ -411,7 +411,7 @@ class ApiKeyPage(QWizardPage):
     def skip(self):
         self._skipped = True
         _set_message(self.status_label,
-                     "Skipped. Chat and summaries need a key (Settings > API Key).",
+                     "Skipped. Chat and summaries need a key (Settings > AI).",
                      "SetupError")
         self.completeChanged.emit()
 

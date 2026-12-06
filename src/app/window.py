@@ -92,7 +92,7 @@ _MUTE_ROW_SPACING = 6
 # bar so the bar stays centred in the column.
 _MUTE_ROW_WIDTH = len(_MUTE_TOGGLES) * _MUTE_BUTTON_SIZE + _MUTE_ROW_SPACING
 from .screenshot_viewer import ScreenshotViewer
-from .settings_dialog import PixelToggle, SettingsDialog, _SettingCard
+from .settings_dialog import PixelToggle, SettingsDialog, _SettingCard, apply_ai_preferences
 from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
 from .global_hotkey import GlobalHotkey
@@ -518,8 +518,9 @@ class AssistantQueryThread(QThread):
     error_signal = Signal(str)  # Emits error message
     delta_signal = Signal(str)  # Emits the answer so far, while it streams
 
-    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None):
+    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None, task="assistant"):
         super().__init__()
+        self.task = task  # BU186: per-feature model from Settings > AI
         self.max_tokens = max_tokens or None
         self.model = model or None
         self.stream = stream
@@ -590,6 +591,7 @@ class AssistantQueryThread(QThread):
                 on_delta=on_delta if self.stream else None,
                 reasoning_effort=self.reasoning_effort,
                 max_tokens=self.max_tokens,
+                task=self.task,
             )
 
         try:
@@ -2306,6 +2308,7 @@ class MainWindow(QMainWindow):
         # BU119: restored even with an otherwise empty file, so a hand-written
         # preferences.json holding only one of these still takes effect.
         self._restore_selected_model(prefs)
+        apply_ai_preferences(prefs)  # BU186: AI service, URLs, per-feature models
         self._restore_transcription_filter(prefs)
         if not prefs:
             return {'enable_live_transcription': True, 'auto_summary_after_stop': True}
@@ -5331,7 +5334,11 @@ class MainWindow(QMainWindow):
             return self._question_detector
         try:
             from ..assistant.openrouter_client import OpenRouterClient
-            client = OpenRouterClient(model=self._live_qa_detector_model, temperature=0)
+            from .. import config as _config
+            client = OpenRouterClient(model=self._live_qa_detector_model, temperature=0,
+                                      task="live_detector")
+            # BU186: a model chosen in Settings > AI wins over the menu's.
+            detector_model = _config.TASK_MODELS.get('live_detector') or self._live_qa_detector_model
         except Exception as e:  # noqa: BLE001 - missing key, bad config
             logger.error(f"Question detector unavailable: {e}")
             self._on_status_update(f"Detection unavailable: {e}", is_error=True)
@@ -5343,7 +5350,7 @@ class MainWindow(QMainWindow):
             client,
             self._detected_ready.emit,  # hops to the UI thread, queued
             config={
-                'detector_model': self._live_qa_detector_model,
+                'detector_model': detector_model,
                 'window_chunks': self._live_qa_window_chunks,
             },
         )
@@ -5869,6 +5876,7 @@ class MainWindow(QMainWindow):
             stream=True,
             reasoning_effort=LIVE_QA.get('answer_reasoning_effort'),
             max_tokens=LIVE_QA.get('answer_max_tokens'),
+            task="live_answer",
         )
         self._detached_answer_threads[card_id] = thread
         # card_id is bound into every handler, so a late response can only ever

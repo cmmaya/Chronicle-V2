@@ -386,15 +386,9 @@ class AnthropicProvider(_HTTPProvider):
 def provider_api_key(name: Optional[str] = None) -> Optional[str]:
     """The key for provider ``name`` (default: the active one), or None."""
     from .. import config
-    from ..secrets import get_api_key, register_secret
-    name = name or config.get_ai_provider()
-    spec = config.AI_PROVIDERS[name]
-    if name == "openrouter":
-        return get_api_key()
-    key = (os.getenv(spec["key_env"]) or "").strip() if spec.get("key_env") else ""
-    if key:
-        register_secret(key)
-    return key or None
+    from ..secrets import get_provider_key
+    # BU186: environment variable first, then the credential store (Settings > AI).
+    return get_provider_key(name or config.get_ai_provider())
 
 
 def get_provider(name: Optional[str] = None, api_key: Optional[str] = None,
@@ -412,9 +406,9 @@ def get_provider(name: Optional[str] = None, api_key: Optional[str] = None,
         if name == "openrouter":
             raise MissingAPIKeyError(MISSING_KEY_MESSAGE)
         raise MissingAPIKeyError(
-            f"No API key for {spec.get('label', name)}. Set {spec.get('key_env')} "
-            "or choose another AI provider.")
-    base_url = os.getenv(spec["url_env"], spec["base_url"]) if spec.get("url_env") else spec["base_url"]
+            f"No API key for {spec.get('label', name)}. Add it in Settings > AI "
+            "or choose another AI service.")
+    base_url = config.get_ai_base_url(name)
     if spec["kind"] == "anthropic":
         return AnthropicProvider(api_key, base_url=base_url, name=name, client=client)
     if name == "openrouter":

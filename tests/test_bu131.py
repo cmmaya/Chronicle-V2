@@ -81,7 +81,7 @@ class CalendarPageTests(unittest.TestCase):
 
     def test_page_sits_between_api_key_and_maintenance(self):
         pages = sd.SettingsDialog.PAGES
-        self.assertEqual(pages.index("Calendar"), pages.index("API Key") + 1)
+        self.assertEqual(pages.index("Calendar"), pages.index("AI") + 1)
         self.assertEqual(pages.index("Maintenance"), pages.index("Calendar") + 1)
 
     def test_reflects_connection_state_on_open(self):

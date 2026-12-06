@@ -187,7 +187,7 @@ def test_openrouter_is_default_and_client_delegates(monkeypatch):
 
 def test_missing_keys_and_errors(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    with pytest.raises(providers.MissingAPIKeyError, match="ANTHROPIC_API_KEY"):
+    with pytest.raises(providers.MissingAPIKeyError, match="Settings > AI"):  # BU186
         providers.get_provider("anthropic")
     providers.get_provider("ollama")  # local: no key needed
     with pytest.raises(providers.ProviderError):
