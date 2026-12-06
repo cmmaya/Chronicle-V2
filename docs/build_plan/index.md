@@ -184,7 +184,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU170 | Diarization Visual And Real-Session QA | In Progress | BU166, BU167, BU168, BU169 | none |
 | BU171 | Storage & Performance Settings Page | Done | BU160 | BU172 |
 | BU172 | Compress Session Audio After Recording | Done | BU171 | BU173 |
-| BU173 | Use Compressed Audio Everywhere | Pending | BU172 | BU174 |
+| BU173 | Use Compressed Audio Everywhere | In Progress (Codex agent) | BU172 | BU174 |
 | BU174 | Audio Retention Setting | Pending | BU173 | BU175 |
 | BU175 | Storage Breakdown And Clean-Up Actions | Pending | BU174 | BU176 |
 | BU176 | Lighter Screenshots | Pending | BU171 | BU177 |
