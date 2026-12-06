@@ -105,6 +105,12 @@ def load_session(db, session_id, selected):
             sections["summary"] = summary
         if "action_items" in selected:
             sections["action_items"] = action_items
+    if "action_items" in selected and _table_exists(db, "action_items"):  # BU198
+        rows = [dict(row) for row in db.list_action_items(session_id)]
+        if rows:
+            from ..summarization.action_items import items_markdown
+
+            sections["action_items"] = items_markdown(rows, session["start_time"])
 
     if "notes" in selected and _table_exists(db, "session_notes"):
         notes = db.connection.execute(

@@ -1074,7 +1074,38 @@ class SettingsDialog(QDialog):
             "Keep the one-line app log under the chat input.",
             self.logs_toggle))
         layout.addWidget(self._build_export_card())
+        layout.addWidget(self._build_action_items_card())
         return "Recording, interface and export preferences."
+
+    def _build_action_items_card(self):
+        """BU198: automatic extraction, "assigned to me" name and default due time."""
+        window = self._window
+        card = _SettingCard("Action items",
+                            "Tasks, owners and due dates Chronicle finds in your sessions.")
+        auto = PixelToggle(bool(window._get_preference("action_items_auto", True)))
+        auto.toggled.connect(lambda on: window._set_preference("action_items_auto", on))
+        card.body.addWidget(_SettingCard(
+            "Find action items after each summary",
+            "Uses your AI service once per summary. Off means only when you ask.", auto))
+        card.body.addWidget(_label("Your name, for “Assigned to me”", CREAM, 10))
+        name = QLineEdit(window._get_preference("action_items_my_name", "")
+                         or window._get_preference("speaker_display_name", ""))
+        name.setPlaceholderText("Same as your speaker name")
+        name.editingFinished.connect(
+            lambda: window._set_preference("action_items_my_name", name.text().strip()))
+        card.body.addWidget(name)
+        card.body.addWidget(_label("Time used when you send an item with a date to your calendar",
+                                   CREAM, 10))
+        times = QComboBox()
+        for label, value in (("All day", "all_day"), ("9:00", "09:00"), ("12:00", "12:00"),
+                             ("17:00", "17:00")):
+            times.addItem(label, value)
+        times.setCurrentIndex(max(0, times.findData(
+            window._get_preference("action_items_due_time", "17:00"))))
+        times.currentIndexChanged.connect(
+            lambda: window._set_preference("action_items_due_time", times.currentData()))
+        card.body.addWidget(times)
+        return card
 
     def _build_export_card(self):
         window = self._window

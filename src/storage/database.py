@@ -735,6 +735,112 @@ class Database:
                 'CREATE INDEX IF NOT EXISTS idx_action_items_session ON action_items(session_id)')
             conn.commit()
 
+    # -- action items (BU198) ---------------------------------------------------
+
+    _ACTION_ITEM_EDITABLE = ('text', 'owner', 'due_date', 'source_timestamp', 'done')
+
+    def list_action_items(self, session_id: Optional[int] = None, *, include_done: bool = True,
+                          folder_id: Optional[int] = None, owner: Optional[str] = None,
+                          due_before: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Action items, each with its session's ``session_name`` and ``session_start``.
+
+        Open items come first, then by due date (undated last), then newest."""
+        where, args = [], []
+        if session_id is not None:
+            where.append('a.session_id = ?'); args.append(session_id)
+        if not include_done:
+            where.append('a.done = 0')
+        if folder_id is not None:
+            where.append('s.folder_id = ?'); args.append(folder_id)
+        if owner:
+            where.append('LOWER(COALESCE(a.owner, \'\')) LIKE ?'); args.append(f'%{owner.lower()}%')
+        if due_before:
+            where.append('a.due_date IS NOT NULL AND a.due_date <= ?'); args.append(due_before)
+        try:
+            rows = self.connection.execute(
+                'SELECT a.*, s.name AS session_name, s.start_time AS session_start '
+                'FROM action_items a JOIN sessions s ON s.id = a.session_id'
+                + (' WHERE ' + ' AND '.join(where) if where else '')
+                + " ORDER BY a.done, (a.due_date IS NULL OR a.due_date = ''), a.due_date, a.id",
+                args)
+            return [dict(row) for row in rows]
+        except sqlite3.Error as e:
+            raise DatabaseError(f'Action item listing failed: {str(e)}')
+
+    def add_action_item(self, session_id: int, text: str, owner: Optional[str] = None,
+                        due_date: Optional[str] = None, source_timestamp: Optional[int] = None,
+                        manual: bool = True, done: bool = False) -> int:
+        text = (text or '').strip()
+        if not text:
+            raise ValueError('Enter what needs to be done.')
+        now = int(datetime.now().timestamp())
+        try:
+            with self.connection:
+                cursor = self.connection.execute(
+                    'INSERT INTO action_items (session_id, text, owner, due_date, source_timestamp,'
+                    ' done, manual, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (session_id, text, (owner or '').strip() or None, due_date or None,
+                     source_timestamp, int(bool(done)), int(bool(manual)), now, now))
+            return cursor.lastrowid
+        except sqlite3.Error as e:
+            raise DatabaseError(f'Action item could not be saved: {str(e)}')
+
+    def update_action_item(self, item_id: int, **fields) -> None:
+        unknown = set(fields) - set(self._ACTION_ITEM_EDITABLE)
+        if unknown:
+            raise ValueError(f'Cannot edit: {", ".join(sorted(unknown))}')
+        if 'text' in fields:
+            fields['text'] = (fields['text'] or '').strip()
+            if not fields['text']:
+                raise ValueError('Enter what needs to be done.')
+        if 'done' in fields:
+            fields['done'] = int(bool(fields['done']))
+        for key in ('owner', 'due_date'):
+            if key in fields:
+                fields[key] = (fields[key] or '').strip() or None
+        if not fields:
+            return
+        try:
+            with self.connection:
+                self.connection.execute(
+                    'UPDATE action_items SET ' + ', '.join(f'{k} = ?' for k in fields)
+                    + ', updated_at = ? WHERE id = ?',
+                    (*fields.values(), int(datetime.now().timestamp()), item_id))
+        except sqlite3.Error as e:
+            raise DatabaseError(f'Action item could not be saved: {str(e)}')
+
+    def delete_action_item(self, item_id: int) -> None:
+        try:
+            with self.connection:
+                self.connection.execute('DELETE FROM action_items WHERE id = ?', (item_id,))
+        except sqlite3.Error as e:
+            raise DatabaseError(f'Action item could not be deleted: {str(e)}')
+
+    def replace_extracted_action_items(self, session_id: int, items: List[Dict[str, Any]]) -> int:
+        """Swap a session's AI-extracted items for ``items`` in one transaction.
+
+        Items added by hand stay. A new item whose text matches an old one
+        keeps its ticked state, so re-extracting never un-ticks finished work."""
+        now = int(datetime.now().timestamp())
+        try:
+            with self.connection:
+                old = self.connection.execute(
+                    'SELECT text, done FROM action_items WHERE session_id = ? AND manual = 0',
+                    (session_id,)).fetchall()
+                done_before = {' '.join(r['text'].lower().split()) for r in old if r['done']}
+                self.connection.execute(
+                    'DELETE FROM action_items WHERE session_id = ? AND manual = 0', (session_id,))
+                self.connection.executemany(
+                    'INSERT INTO action_items (session_id, text, owner, due_date, source_timestamp,'
+                    ' done, manual, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)',
+                    [(session_id, i['text'], i.get('owner'), i.get('due_date'),
+                      i.get('source_timestamp'),
+                      int(' '.join(i['text'].lower().split()) in done_before), now, now)
+                     for i in items])
+            return len(items)
+        except sqlite3.Error as e:
+            raise DatabaseError(f'Action items could not be saved: {str(e)}')
+
     def get_session_notes(self, session_id: int) -> List[Dict[str, Any]]:
         rows = self.connection.execute("""
             SELECT block_id, text, timestamp, updated_at FROM session_notes
@@ -1071,7 +1177,6 @@ class Database:
             ('summaries', 'DELETE FROM summaries WHERE session_id NOT IN (SELECT id FROM sessions)'),
             ('calendar_events', 'DELETE FROM calendar_events WHERE session_id NOT IN (SELECT id FROM sessions)'),
             ('session_documents', 'DELETE FROM session_documents WHERE session_id NOT IN (SELECT id FROM sessions)'),
-            ('action_items', 'DELETE FROM action_items WHERE session_id NOT IN (SELECT id FROM sessions)'),
         )
         removed = {}
         for table, sql in statements:

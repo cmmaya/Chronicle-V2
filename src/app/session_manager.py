@@ -1053,6 +1053,8 @@ class SessionManager:
             index_session_content(self.db, session_id)
         except Exception as e:  # noqa: BLE001
             self._update_status(f'RAG indexing failed for session {session_id}: {str(e)}', is_error=True)
+        from ..summarization.action_items import extract_after_summary  # BU198
+        extract_after_summary(self.db, session_id)
         return summary
 
     # -- diarization (BU165) ---------------------------------------------------
