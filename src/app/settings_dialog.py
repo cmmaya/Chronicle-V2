@@ -17,12 +17,13 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import config, paths
+from ..export import exporter
 from ..config import ALLOWED_MODELS, APP_VERSION, get_selected_model
 from . import theme
 from .pixel_theme import asset_path
@@ -817,7 +818,70 @@ class SettingsDialog(QDialog):
             "Show log messages",
             "Keep the one-line app log under the chat input.",
             self.logs_toggle))
-        return "Recording and interface behaviour."
+        layout.addWidget(self._build_export_card())
+        return "Recording, interface and export preferences."
+
+    def _build_export_card(self):
+        window = self._window
+        card = _SettingCard("Export defaults", "Start each session export with these choices.")
+
+        formats = QComboBox()
+        for key, label in exporter.FORMATS.items():
+            formats.addItem(label, key)
+        formats.setCurrentIndex(max(0, formats.findData(window._get_preference("export_format", "md"))))
+        formats.currentIndexChanged.connect(
+            lambda: window._set_preference("export_format", formats.currentData()))
+        card.body.addWidget(_label("Default format", CREAM, 10))
+        card.body.addWidget(formats)
+
+        card.body.addWidget(_label("Sections selected when the export dialog opens", CREAM, 10))
+        checks = {}
+        defaults = window._get_preference("export_sections", exporter.DEFAULT_SECTIONS)
+
+        def save_sections():
+            window._set_preference("export_sections",
+                                   [key for key, check in checks.items() if check.isChecked()])
+
+        for key, label in exporter.SECTIONS.items():
+            check = QCheckBox(label)
+            check.setChecked(key in defaults)
+            check.toggled.connect(save_sections)
+            checks[key] = check
+            card.body.addWidget(check)
+
+        pattern = QLineEdit(window._get_preference("export_pattern", exporter.DEFAULT_PATTERN))
+        card.body.addWidget(_label("Filename pattern. Use {date}, {title} or {id}.", CREAM, 10))
+        card.body.addWidget(pattern)
+
+        def save_pattern():
+            try:
+                exporter.filename_stem(pattern.text(), "Session", "2000-01-01", 1)
+            except ValueError as error:
+                pattern.setText(window._get_preference("export_pattern", exporter.DEFAULT_PATTERN))
+                QMessageBox.warning(self, "Export filename pattern", str(error))
+                return
+            window._set_preference("export_pattern", pattern.text())
+
+        pattern.editingFinished.connect(save_pattern)
+
+        card.body.addWidget(_label("Export folder. Leave blank to use Downloads.", CREAM, 10))
+        row = QHBoxLayout()
+        folder = QLineEdit(window._get_preference("export_folder", ""))
+        browse = QPushButton("Browse…")
+        row.addWidget(folder, 1)
+        row.addWidget(browse)
+        card.body.addLayout(row)
+        folder.editingFinished.connect(
+            lambda: window._set_preference("export_folder", folder.text().strip()))
+
+        def browse_folder():
+            path = QFileDialog.getExistingDirectory(self, "Export Folder", folder.text())
+            if path:
+                folder.setText(path)
+                window._set_preference("export_folder", path)
+
+        browse.clicked.connect(browse_folder)
+        return card
 
     def _build_appearance(self, layout) -> str:
         card = _SettingCard(

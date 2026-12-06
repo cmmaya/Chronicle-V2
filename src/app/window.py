@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout,
                                 QProgressBar)
 from PySide6.QtCore import (Qt, QTimer, Slot, QThread, Signal,
                              QStringListModel, QSize, QPoint, QStandardPaths,
-                             QPropertyAnimation, QEasingCurve, QObject, QEvent)
+                             QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData)
 from PySide6.QtGui import (QAction, QPixmap, QColor, QIcon, QShortcut, QKeySequence, QFont)
 from typing import Optional, Callable
 from dataclasses import dataclass
@@ -20,6 +20,7 @@ import logging
 import os
 import re
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from .templates_dialog import TemplateSessionManager, fill_template_combo, show_template_error
 from .documents_dialog import SessionDocumentsDialog
@@ -93,6 +94,7 @@ _MUTE_ROW_SPACING = 6
 _MUTE_ROW_WIDTH = len(_MUTE_TOGGLES) * _MUTE_BUTTON_SIZE + _MUTE_ROW_SPACING
 from .screenshot_viewer import ScreenshotViewer
 from .settings_dialog import PixelToggle, SettingsDialog, _SettingCard, apply_ai_preferences
+from ..export import exporter
 from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
 from .global_hotkey import GlobalHotkey
@@ -7910,6 +7912,10 @@ class MainWindow(QMainWindow):
         count_label.setObjectName("AllSessionsMuted")
         count_label.setTextFormat(Qt.RichText)
         title_row.addWidget(count_label, 0)
+        export_folder_btn = QPushButton("Export Folder…")
+        export_folder_btn.setToolTip("Save a folder’s sessions as a ZIP of Markdown files")
+        export_folder_btn.clicked.connect(lambda: self._export_folder(dialog))
+        title_row.addWidget(export_folder_btn, 0)
         layout.addLayout(title_row)
 
         # Filter row: free-text search plus the segmented status filter.
@@ -8291,6 +8297,7 @@ class MainWindow(QMainWindow):
         menu.addAction(
             f"Documents ({document_count})…" if document_count else "Documents…",
             lambda: self._open_session_documents(session_id, session_name, dialog))
+        menu.addAction("Export…", lambda: self._export_session(session, dialog))
         menu.addAction("Rename…",
                        lambda: self._rename_session_from_dialog(session_id, session_name, dialog))
         # STATUS_PROCESSING: startup repair (SessionManager._recover_after_restart)
@@ -8353,6 +8360,152 @@ class MainWindow(QMainWindow):
         box, button = self._diarization_popup(parent, title, text, primary)
         box.exec()
         return box.clickedButton() is button
+
+    def _export_session(self, session, parent):
+        options = self._choose_export_options(parent)
+        if options is None:
+            return
+        format_key, selected = options
+        target = None
+        if format_key != "clipboard":
+            date = datetime.fromtimestamp(session["start_time"]).date().isoformat()
+            stem = exporter.filename_stem(self._export_pattern(), session["name"], date, session["id"])
+            target = self._choose_export_file(parent, stem, format_key)
+            if not target:
+                return
+
+        def export():
+            model = exporter.load_session(self.session_manager.db, session["id"], selected)
+            if format_key == "clipboard":
+                return exporter.clipboard_content(model)
+            exporter.write_session(model, target, format_key)
+
+        self._submit_export(export, target)
+
+    def _export_folder(self, parent):
+        try:
+            folders = exporter.list_export_folders(self.session_manager.db)
+        except Exception:
+            logger.exception("Could not list folders for export")
+            QMessageBox.warning(parent, "Export Folder", "Could not load folders. Try again.")
+            return
+        if not folders:
+            QMessageBox.information(parent, "Export Folder",
+                                    "No session folders are available to export.")
+            return
+        labels = [f"{name} (#{folder_id})" for folder_id, name in folders]
+        label, accepted = QInputDialog.getItem(parent, "Export Folder", "Folder", labels, 0, False)
+        if not accepted:
+            return
+        folder_id, name = folders[labels.index(label)]
+        options = self._choose_export_options(parent, folder=True)
+        if options is None:
+            return
+        _, selected = options
+        stem = exporter.filename_stem("{title}", name, "", folder_id)
+        target = self._choose_export_file(parent, stem, "zip")
+        if target:
+            pattern = self._export_pattern()
+            self._submit_export(
+                lambda: exporter.write_folder(self.session_manager.db, folder_id,
+                                              selected, pattern, target),
+                target,
+            )
+
+    def _choose_export_options(self, parent, folder=False):
+        dialog = QDialog(parent)
+        dialog.setWindowTitle("Export Folder" if folder else "Export Session")
+        layout = QVBoxLayout(dialog)
+        formats = QComboBox(dialog)
+        if folder:
+            layout.addWidget(QLabel("Save sessions as Markdown in a ZIP archive."))
+        else:
+            layout.addWidget(QLabel("Format"))
+            for key, label in exporter.FORMATS.items():
+                formats.addItem(label, key)
+            index = formats.findData(self._get_preference("export_format", "md"))
+            formats.setCurrentIndex(max(0, index))
+            layout.addWidget(formats)
+        layout.addWidget(QLabel("Include"))
+        defaults = self._get_preference("export_sections", exporter.DEFAULT_SECTIONS)
+        checks = {}
+        for key, label in exporter.SECTIONS.items():
+            check = QCheckBox(label, dialog)
+            check.setChecked(key in defaults)
+            layout.addWidget(check)
+            checks[key] = check
+        buttons = QHBoxLayout()
+        cancel = QPushButton("Cancel", dialog)
+        proceed = QPushButton(dialog)
+        buttons.addStretch()
+        buttons.addWidget(cancel)
+        buttons.addWidget(proceed)
+        layout.addLayout(buttons)
+
+        def update():
+            copy = formats.currentData() == "clipboard"
+            proceed.setText("Copy" if copy else "Choose file…")
+            proceed.setEnabled(any(check.isChecked() for check in checks.values()))
+
+        formats.currentIndexChanged.connect(update)
+        for check in checks.values():
+            check.toggled.connect(update)
+        update()
+        cancel.clicked.connect(dialog.reject)
+        proceed.clicked.connect(dialog.accept)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return formats.currentData(), tuple(key for key, check in checks.items() if check.isChecked())
+
+    def _export_pattern(self):
+        pattern = self._get_preference("export_pattern", exporter.DEFAULT_PATTERN)
+        try:
+            exporter.filename_stem(pattern, "Session", "2000-01-01", 1)
+        except ValueError:
+            return exporter.DEFAULT_PATTERN
+        return pattern
+
+    def _choose_export_file(self, parent, stem, extension):
+        folder = self._get_preference("export_folder", "") or QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DownloadLocation
+        )
+        if not folder or not Path(folder).is_dir():
+            folder = str(Path.home())
+        dialog = QFileDialog(parent, "Save Export", folder)
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setNameFilter(f"{exporter.FORMATS.get(extension, 'ZIP archive')} (*.{extension})")
+        dialog.setDefaultSuffix(extension)
+        dialog.selectFile(f"{stem}.{extension}")
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            return dialog.selectedFiles()[0]
+        return None
+
+    def _submit_export(self, work, target):
+        self._on_status_update("Export queued…")
+
+        def done(result, error):
+            def apply():
+                if error is not None:
+                    logger.error("Export failed: %s", error)
+                    message = (str(error) if isinstance(error, ValueError) else
+                               "Could not finish exporting. Check the export folder and its "
+                               "permissions, then try again.")
+                    parent = QApplication.activeModalWidget() or self
+                    self._on_status_update("Export failed", is_error=True)
+                    QMessageBox.warning(parent, "Export", message)
+                elif target is None:
+                    plain, html = result
+                    mime = QMimeData()
+                    mime.setText(plain)
+                    mime.setHtml(html)
+                    QApplication.clipboard().setMimeData(mime)
+                    self._on_status_update("Session copied to clipboard")
+                else:
+                    self._on_status_update(f"Export saved to {target}")
+
+            self._post_to_ui(apply)
+
+        self.session_manager.submit_job("export", work, done)
 
     def _add_diarization_action(self, menu: QMenu, session: dict, dialog, is_live: bool,
                                 trans_ready: bool):

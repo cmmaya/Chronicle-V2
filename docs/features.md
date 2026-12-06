@@ -97,9 +97,14 @@ Local Parakeet is the default. Cloud transcription sends recorded audio to the p
 | Feature | Status | Notes / Settings |
 |---|---|---|
 | Google Calendar: send due dates and events | Available | Settings → Calendar (account, target calendar, OAuth client) |
-| Export to Markdown, PDF, Word, text, clipboard; folder export for Obsidian/Git | Planned (BU194) | Default format, sections, naming pattern |
+| Session export to Markdown, PDF, Word, plain text or clipboard. Markdown ZIP export for session folders | All Sessions → session menu → Export… or Export Folder… (BU194) | Settings → General → Export defaults (format, sections, filename pattern and save folder) |
 | Send to Notion (summary, notes, action items; never transcripts/screenshots unless chosen) | Planned (BU195) | Settings → Integrations → Notion |
 | MCP server: let Claude Code, Codex or Claude Desktop read your sessions (read-only, off by default) | Available (BU187: server; BU188 adds the Settings page) | Agent runs `chronicle --mcp` (stdio). Off by default; until BU188, turn it on with `mcp_enabled`, `mcp_tools`, `mcp_allow_transcripts` in preferences.json. Tools: search_sessions, list_sessions, get_summary, get_transcript (only if transcripts allowed), ask_session, list_screenshots, get_action_items. Read-only, local, results size-capped, works while Chronicle is open |
+
+The export dialog lets you include the summary, personal notes when available, action items from
+saved summaries, the transcript with speaker labels or saved names, and screenshots. Markdown keeps
+screenshots in a companion folder, so keep it beside the exported file. Folder ZIPs contain their own
+screenshot assets. Plain text includes screenshot captions.
 
 ## 7. Storage, performance and privacy
 

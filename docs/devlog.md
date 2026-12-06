@@ -1247,3 +1247,36 @@ Recovery Notes:
 - A running live question detector picks up a changed AI service from the next session.
 - Pre-existing failures unchanged: test_assistant_service, test_openrouter_client, test_bu114/116/117/147/149/152 (live OpenRouter), 6 legacy files that fail to collect.
 
+## BU194
+
+### Summary
+
+Added local session export to Markdown, PDF, Word, plain text and clipboard, plus folder export to a
+ZIP of Markdown files. The All Sessions menu exposes export, and Settings → General stores the
+default format, sections, filename pattern and destination.
+
+### Files Changed
+
+- `src/export/exporter.py` builds the Markdown and renders it in each format.
+- `src/app/window.py` adds export actions, dialogs and background job submission.
+- `src/app/settings_dialog.py` adds the Export defaults card.
+- `tests/test_bu194.py` covers section selection, naming, output formats and folder archives.
+- `docs/build_plan/BU194.md`, `docs/build_plan/index.md`, `docs/features.md` and
+  `docs/current_state.md` record the feature and owner check.
+
+### Important Decisions
+
+Read folder membership, personal notes and saved speaker names when their tables exist. Existing
+sessions export using saved summaries and transcript labels. Action items come from saved summaries.
+Markdown and ZIP exports use relative paths for screenshot assets. Plain text includes captions.
+
+### Recovery Notes
+
+Open an exported Word file in Word, a PDF in a PDF viewer and a Markdown export in Obsidian.
+Check that selected sections, speaker labels and screenshots appear. For folder export, extract the
+ZIP as a unit before opening it in Obsidian.
+
+Validation passed 10 BU194 tests and 40 related tests. The full offscreen suite passed 1,358 tests,
+with 41 failures and 7 collection errors. The same failures and errors reproduced with the starting
+revision's app modules. The headless run disabled audio-server discovery after PortAudio stalled
+during collection.

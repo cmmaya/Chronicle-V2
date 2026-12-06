@@ -15,6 +15,9 @@
 - BU193 done, owner check pending. Schema v9 adds summary templates and global and folder defaults.
   Manage templates in Settings → Templates, preview against a transcribed session, or apply a template
   from the Summary dropdown. Full is the default for a fresh setup.
+- BU194 done (owner check pending): All Sessions exports a session to Markdown, PDF, Word, plain
+  text or clipboard, or a session folder to a Markdown ZIP. Defaults live in Settings → General.
+  Folder export uses BU189 data, personal notes use BU191 data, and renamed speakers use BU196 data.
 
 ## Target Architecture
 

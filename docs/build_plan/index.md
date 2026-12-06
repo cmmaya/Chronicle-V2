@@ -205,7 +205,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU191 | Live Notepad | In Progress (Codex agent) | BU157 | BU192 |
 | BU192 | Enhance My Notes | Pending | BU185, BU191 | BU193 |
 | BU193 | Custom Templates | Done (owner check pending) | BU189 | BU194 |
-| BU194 | Export Sessions | In Progress (Codex agent) | BU157 | BU195 |
+| BU194 | Export Sessions | Done (owner check pending) | BU157 | BU195 |
 | BU195 | Send To Notion | Pending | BU194 | BU196 |
 | BU196 | Name The Speakers | Done | BU169 | BU197 |
 | BU197 | Remember Voices Across Sessions | Pending | BU196 | BU198 |
