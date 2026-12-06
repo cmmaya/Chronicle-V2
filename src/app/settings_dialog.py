@@ -493,10 +493,30 @@ class _Scrim(QWidget):
 # Dialog
 # =========================
 
+class UsageThread(QThread):
+    """Measures the data folder off the UI thread (BU171)."""
+    measured = Signal(object)  # storage.usage.Usage, or None on failure
+
+    _running = set()  # keeps threads alive if the dialog closes first
+
+    def __init__(self, folder):
+        super().__init__()
+        self._folder = folder
+        UsageThread._running.add(self)
+        self.finished.connect(lambda: UsageThread._running.discard(self))
+
+    def run(self):
+        from ..storage.usage import total_usage
+        try:
+            self.measured.emit(total_usage(self._folder))
+        except Exception:
+            self.measured.emit(None)
+
+
 class SettingsDialog(QDialog):
     """The Settings pop-up. ``window`` is the ``MainWindow`` whose state it edits."""
 
-    PAGES = ("General", "Appearance", "Audio", "Model", "API Key", "Calendar",
+    PAGES = ("General", "Appearance", "Audio", "Storage & Performance", "Model", "API Key", "Calendar",
              "Maintenance", "About")
 
     def __init__(self, window):
@@ -536,7 +556,7 @@ class SettingsDialog(QDialog):
         self.nav_group.setExclusive(True)
         self.nav_buttons = []
         builders = (self._build_general, self._build_appearance, self._build_audio,
-                    self._build_model,
+                    self._build_storage, self._build_model,
                     self._build_api_key, self._build_calendar,
                     self._build_maintenance, self._build_about)
         for index, (name, build) in enumerate(zip(self.PAGES, builders)):
@@ -773,6 +793,47 @@ class SettingsDialog(QDialog):
         w = self._window
         if (threshold, agg) != (w._vad_threshold, w._vad_aggressiveness):
             w._apply_vad_settings(threshold, agg)
+
+    def _build_storage(self, layout) -> str:
+        folder = paths.data_dir()
+        self.storage_total_label = _label("Measuring disk usage...", CREAM, 11.5, bold=True)
+        self.storage_open_button = _centered_button("Open folder", 140)
+        self.storage_open_button.setToolTip(str(folder))
+        self.storage_open_button.clicked.connect(lambda: self._open_data_folder(folder))
+        card = _SettingCard("Data folder", str(folder), self.storage_open_button)
+        card.body.addWidget(self.storage_total_label)
+        self.storage_breakdown_label = _label("", MUTED, 9.5, wrap=True)
+        card.body.addWidget(self.storage_breakdown_label)
+        layout.addWidget(card)
+        # Sections filled in by later optimisation BUs (BU172-BU183).
+        for title, text in (
+                ("Audio files", "Choices for how recorded audio is kept will appear here."),
+                ("Screenshots", "Choices for screenshot size and retention will appear here."),
+                ("Transcription engine", "Choices for the speech-to-text engine will appear here."),
+                ("Background work", "Limits for memory and CPU used by background jobs will appear here.")):
+            layout.addWidget(_SettingCard(title, text))
+        self._usage_thread = UsageThread(folder)
+        self._usage_thread.measured.connect(self._on_usage_measured)
+        self._usage_thread.start()
+        return "How much disk, memory and CPU Chronicle uses."
+
+    def _on_usage_measured(self, usage):
+        from ..storage.usage import format_bytes
+        if usage is None:
+            self.storage_total_label.setText(
+                "Could not measure disk usage. Check that the data folder is readable.")
+            return
+        self.storage_total_label.setText(f"Chronicle is using {format_bytes(usage.total)} on disk")
+        self.storage_breakdown_label.setText(
+            f"Audio {format_bytes(usage.audio)} · Screenshots {format_bytes(usage.screenshots)}"
+            f" · Documents {format_bytes(usage.documents)} · Database {format_bytes(usage.database)}"
+            f" · Models {format_bytes(usage.models)}")
+
+    @staticmethod
+    def _open_data_folder(folder):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def _build_model(self, layout) -> str:
         self.model_combo = QComboBox()
