@@ -2,7 +2,7 @@
 
 The run stopped at about 03:05 EST because both usage limits were reached. Codex is limited until 06:15 and Claude was at 88% of its 5-hour window, which resets at 06:20. Nothing can restart the coordinator automatically, because creating the hourly check-in task was refused by the permission check.
 
-## Merged and pushed to parakeet-migration (12 BUs)
+## Merged and pushed to parakeet-migration (11 BUs)
 | BU | Commit | Notes |
 |---|---|---|
 | BU189 Folders and tags (data model) | 29127a7 | Schema v7 |
