@@ -29,6 +29,10 @@
 - BU174 done. Schema v11 adds audio retention timestamps and per-session pins. Settings → Storage &
   Performance → Audio files controls retention, defaulting to Forever. Shorter policies require
   confirmation after an estimate. Cleanup runs in the background and keeps partially transcribed audio.
+- BU175 done (owner check pending). Settings → Storage & Performance lists per-session sizes and
+  downloaded models. It remembers sorting and visible columns. Confirmed audio cleanup runs in the
+  background with progress. Removal preserves session content and skips pinned or partially transcribed
+  recordings. Model removal is blocked while the model is in use.
 
 - BU193 done, owner check pending. Schema v9 adds summary templates and global and folder defaults.
   Manage templates in Settings → Templates, preview against a transcribed session, or apply a template

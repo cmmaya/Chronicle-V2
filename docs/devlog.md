@@ -1686,3 +1686,52 @@ notification announces the transcript.
   1537 passed, 30 failed, 5 collection errors, all in the known list (assistant service,
   OpenRouter client, BU114/116/117/147/149/152; BU034, fetch_transcripts, process_session12,
   recorder, recorder_simple).
+
+## BU175
+
+### Summary
+
+Settings → Storage & Performance shows sortable per-session audio, screenshot and total sizes,
+with remembered sort order and visible columns. Select one or more rows to open their folders,
+compress WAV audio, or remove audio while retaining the session's text and screenshots. Cleanup
+previews the affected sessions, asks for confirmation, and shows background progress. The page
+also lists downloaded model sizes and confirms removal of idle model caches.
+
+### Files Changed
+
+- `src/app/settings_dialog.py` adds the session and model controls, confirmations, and progress.
+- `src/storage/usage.py` measures session files and runs confirmed audio actions with the existing
+  compactor and retention checks.
+- `src/model_manager.py` measures and removes known model repositories in the local cache.
+- `tests/test_bu175.py` covers usage, cancellation and confirmed multi-session cleanup, eligibility
+  rechecks, preservation of session content, and the in-use model guard.
+- Updated the BU spec, build-plan index, features and current state.
+
+### Important Decisions
+
+- Sessions default to largest total first. Session totals include files in the session folder.
+  SQLite space remains in the database total.
+- Manual audio removal works with the Forever policy. It shares retention's transcript coverage,
+  pin and activity checks, as well as the existing staged audio recovery path. Compression uses
+  the configured quality. Manual **Compact now** also requires confirmation.
+- Model sizes cover each known model's local repository cache, including cached revisions and
+  partial downloads. Removal checks for running work or a loaded model and coordinates with
+  downloads before detaching the repository. This BU uses the existing database schema.
+
+### Recovery Notes
+
+- Audio already reclaimed requires an independent backup. If removal fails after detaching audio,
+  the existing retention reclaimer can retry the staged directory when a retention policy is enabled.
+  Model Manager can download removed weights again.
+- On Windows, open Storage & Performance with several sessions and at least one downloaded model.
+  Verify the layout, numeric sorting and saved column choices after reopening Settings. Use single
+  and multi-selection to open session folders. Cancel a cleanup, then compress two sessions with WAVs
+  and check progress and playback. Remove audio from a fully transcribed, unpinned test session and
+  confirm its transcript, summary, notes and screenshots are still available. Try removing a model
+  while it is loaded, then confirm removal of an idle test model.
+- Offscreen verification used a temporary ALSA null device. All five BU175 tests passed.
+  Related tests reported 105 passed, one skipped and seven subtests passed. The full suite with
+  `--continue-on-collection-errors` reported 1,520 passed, 41 failed, one skipped, seven collection
+  errors and 85 subtests passed. Failures were in the known assistant, OpenRouter, decoding,
+  configuration and socket groups. Collection errors included the legacy summary script's
+  missing database table and SoundCard's headless PulseAudio initialization.

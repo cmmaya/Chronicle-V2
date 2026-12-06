@@ -186,7 +186,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU172 | Compress Session Audio After Recording | Done | BU171 | BU173 |
 | BU173 | Use Compressed Audio Everywhere | Done | BU172 | BU174 |
 | BU174 | Audio Retention Setting | Done | BU173 | BU175 |
-| BU175 | Storage Breakdown And Clean-Up Actions | In Progress (Codex agent) | BU174 | BU176 |
+| BU175 | Storage Breakdown And Clean-Up Actions | Done (owner check pending) | BU174 | BU176 |
 | BU176 | Lighter Screenshots | Done | BU171 | BU177 |
 | BU177 | Transcription Engine Interface | Done | BU105 | BU178 |
 | BU178 | Cloud Transcription Engines | Done (owner check pending) | BU177 | BU179 |

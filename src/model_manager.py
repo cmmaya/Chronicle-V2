@@ -26,6 +26,8 @@ import os
 import shutil
 import sys
 import threading
+from contextlib import ExitStack
+from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
@@ -191,6 +193,75 @@ def hub_cache() -> Path:
 def snapshot_dir(model: RequiredModel, cache_dir: Optional[Path] = None) -> Path:
     cache = Path(cache_dir) if cache_dir else hub_cache()
     return cache / f"models--{model.repo_id.replace('/', '--')}" / "snapshots" / model.revision
+
+
+@dataclass(frozen=True)
+class CachedModel:
+    name: str
+    label: str
+    size: int
+
+
+_cache_lock = threading.Lock()
+
+
+def cached_models(cache_dir: Optional[Path] = None) -> list[CachedModel]:
+    """List Chronicle model caches, including partial downloads and old revisions."""
+    models = []
+    for model in required_models() + DIARIZATION_MODELS:
+        root = snapshot_dir(model, cache_dir).parent.parent
+        if root.is_symlink() or not root.is_dir():
+            continue
+        size = 0
+        seen = set()
+        for directory, _, files in os.walk(root):
+            for filename in files:
+                try:
+                    entry = (Path(directory) / filename).lstat()
+                except OSError:
+                    continue
+                key = entry.st_dev, entry.st_ino
+                if entry.st_ino and key in seen:
+                    continue
+                seen.add(key)
+                size += entry.st_size
+        if size:
+            models.append(CachedModel(model.name, _LABELS[model.name].capitalize(), size))
+    return models
+
+
+def remove_cached_model(name: str, cache_dir: Optional[Path] = None, *,
+                        session_manager=None) -> bool:
+    """Remove a model repository, refusing removal while it is loaded or in use."""
+    model = _get(name)
+    root = snapshot_dir(model, cache_dir).parent.parent
+    busy = "This model is in use. Finish recording or processing and try again later."
+    if root.is_symlink() or not root.is_dir():
+        return False
+    with _cache_lock, TemporaryDirectory(prefix=".model-removal-", dir=root.parent) as holding:
+        staged = Path(holding) / root.name
+        with ExitStack() as guards:
+            if name == PARAKEET:
+                from .transcription.parakeet import get_shared_engine
+                engine = get_shared_engine()
+                guards.enter_context(engine._load_lock)
+                current = session_manager and session_manager.current_session
+                if current or engine.is_loaded():
+                    raise ModelManagerError(busy)
+            elif name == EMBEDDINGS:
+                from .rag.embeddings import get_embedding_service
+                service = get_embedding_service()
+                guards.enter_context(service._lock)
+                if service.is_loaded:
+                    raise ModelManagerError(busy)
+            elif session_manager is not None:
+                guards.enter_context(session_manager._retention_lock)
+                if not session_manager._diarization.wait(timeout=0):
+                    raise ModelManagerError(busy)
+            if root.is_symlink() or not root.is_dir():
+                return False
+            root.rename(staged)
+        return True
 
 
 def _get(name: str, models: Optional[List[RequiredModel]] = None) -> RequiredModel:
@@ -395,24 +466,25 @@ def download(progress_cb: Optional[ProgressCallback] = None,
 
     models = models or required_models()
     cache = Path(cache_dir) if cache_dir else hub_cache()
-    check_disk_space(bytes_to_download(cache, models), cache)
+    with _cache_lock:
+        check_disk_space(bytes_to_download(cache, models), cache)
 
-    # Plain HTTP instead of Xet: a Xet transfer ignores the cancel raised from
-    # the progress callback until the whole file is done (minutes for the
-    # 2.4 GB encoder), while HTTP stops at the next chunk and resumes the
-    # .incomplete file with a Range request. Read per call by huggingface_hub.
-    xet_was_disabled = hf_constants.HF_HUB_DISABLE_XET
-    hf_constants.HF_HUB_DISABLE_XET = True
-    # An explicit download is a request to go online, also once
-    # enable_offline_if_installed() has turned offline mode on (the optional
-    # diarization models are fetched while the app runs offline).
-    was_offline = hf_constants.HF_HUB_OFFLINE
-    hf_constants.HF_HUB_OFFLINE = False
-    try:
-        _download(models, cache, progress_cb, cancel_event)
-    finally:
-        hf_constants.HF_HUB_DISABLE_XET = xet_was_disabled
-        hf_constants.HF_HUB_OFFLINE = was_offline
+        # Plain HTTP instead of Xet: a Xet transfer ignores the cancel raised from
+        # the progress callback until the whole file is done (minutes for the
+        # 2.4 GB encoder), while HTTP stops at the next chunk and resumes the
+        # .incomplete file with a Range request. Read per call by huggingface_hub.
+        xet_was_disabled = hf_constants.HF_HUB_DISABLE_XET
+        hf_constants.HF_HUB_DISABLE_XET = True
+        # An explicit download is a request to go online, also once
+        # enable_offline_if_installed() has turned offline mode on (the optional
+        # diarization models are fetched while the app runs offline).
+        was_offline = hf_constants.HF_HUB_OFFLINE
+        hf_constants.HF_HUB_OFFLINE = False
+        try:
+            _download(models, cache, progress_cb, cancel_event)
+        finally:
+            hf_constants.HF_HUB_DISABLE_XET = xet_was_disabled
+            hf_constants.HF_HUB_OFFLINE = was_offline
 
 
 def download_diarization(progress_cb: Optional[ProgressCallback] = None,
