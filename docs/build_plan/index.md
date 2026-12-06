@@ -195,7 +195,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU181 | Hardware Check And Recommended Setup | Done (owner check pending) | BU180 | BU182 |
 | BU182 | Low-Resource Tuning | Done (owner check pending) | BU181 | BU183 |
 | BU183 | GPU Acceleration | Pending | BU177, BU181 | BU184 |
-| BU184 | Resource Benchmark | In Progress (Claude subagent) | BU182 | BU185 |
+| BU184 | Resource Benchmark | Done | BU182 | BU185 |
 | BU185 | AI Provider Layer | Done (owner check pending) | BU122 | BU186 |
 | BU186 | AI Provider Settings | Done (owner check pending) | BU185 | BU187 |
 | BU187 | MCP Server: Let Coding Agents Read Your Sessions | Done | BU185 | BU188 |

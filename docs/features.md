@@ -133,6 +133,7 @@ screenshot assets. Plain text includes screenshot captions.
 | Hardware check and recommended setup | Available (BU181, owner check pending) | First-run setup recommends Live or Light using your computer’s memory and CPU. Accept the recommendation or choose a mode. Settings → Storage & Performance → **Check my computer again** shows a fresh suggestion. **Processing mode** and **Transcription engine** let you change your defaults. |
 | Lower priority during calls, thread count, idle unload, compact model when accurate | Available (BU182, owner check pending) | Settings → Storage & Performance → **Background work**: CPU threads for transcription (Auto or 1–N), Lower priority during meetings (on), unload the speech model after 1 / 5 / 15 minutes or never, Use compact model when accurate on this CPU (Auto), and an optional memory and CPU readout in the status bar (off). Speaker detection you request during a recording waits and starts after you stop. |
 | GPU acceleration | Planned (BU183) | Auto / Off |
+| Resource benchmark (developer tool) | Available (BU184) | Not in the app. Run `python -m tools.benchmark <session_folder> --mode live\|light\|cloud` to replay a stored session and print peak memory, CPU, time and disk use (also saved as JSON). Local modes need no network; cloud mode sends audio only with `--allow-cloud-upload` and a saved key. See docs/setup.md |
 
 ## 8. Appearance and app
 

@@ -157,3 +157,18 @@ The command uses the current Python environment and an absolute source path when
 a checkout. Packaged builds use the Chronicle executable path. The current windowed Windows
 package may lack usable standard streams for MCP. Use the source launch if the packaged
 client cannot connect.
+
+10) Resource benchmark (BU184)
+    Developer tool that replays a stored session's audio and prints peak
+    memory, average CPU, wall time and disk size, and writes a JSON file.
+        python -m tools.benchmark sessions/session_001 --mode light
+        python -m tools.benchmark sessions/session_001 --mode live --realtime --threads 2
+        python -m tools.benchmark sessions/session_001 --mode light --json out.json
+    - `live`: local Parakeet in 10 s windows. `light`: local Parakeet over each
+      stored chunk back to back. Both need the models installed, but no audio
+      device or network. Works on WAV chunks and compacted Opus audio.
+    - `--realtime` paces the replay at real time (default is max speed);
+      `--threads N` and `--precision full|int8` set Parakeet's options.
+    - `cloud`: `--engine groq|openai|deepgram --allow-cloud-upload`. Without
+      the flag and a saved key it stops before any audio is sent.
+    - JSON defaults to `benchmark_<mode>.json` in the current folder.

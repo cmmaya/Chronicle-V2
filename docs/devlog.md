@@ -1870,3 +1870,28 @@ while any session records is queued and starts after recording stops. No schema 
   defaults. Tests mock hardware and models (21 passed). Full suite: only the known failures remain.
 - Owner checks: measured RAM/CPU before and after on a real Windows call (numbers not recorded here),
   and the int8 check on an AVX-VNNI CPU once a sample clip is added.
+
+## BU184
+
+### Summary
+
+Added `python -m tools.benchmark <session_folder> --mode live|light|cloud`. It replays stored audio
+(WAV or compacted Opus, via `session_audio`) through the engine, then prints a table and writes JSON with
+peak RSS, average CPU, wall time, real-time factor, words and session/audio size on disk.
+
+### Files Changed
+
+- `tools/__init__.py`, `tools/benchmark.py` (new); `tests/test_bu184.py` (6 tests, fake engine).
+- `docs/setup.md`, `docs/features.md`, `docs/current_state.md`, `docs/build_plan/BU184.md`, `index.md`.
+
+### Important Decisions
+
+- Reuses `src/perf_monitor.py` (`memory_bytes`, `CpuMeter`); a 50 ms sampler thread tracks peak memory. No new dependency.
+- live = 10 s windows, light = whole stored chunks, cloud = 30 s windows. `--realtime` is opt-in (default max speed).
+- Cloud mode never uploads unless `--allow-cloud-upload` is passed and a key exists for `--engine`; both checked before any audio is read.
+- No schema change; no app code touched.
+
+### Recovery Notes
+
+- Delete `tools/` to remove. A real light-mode run on a 5 s synthetic tone with local Parakeet worked
+  (about 2.5 GB peak, 0.96x real time on this machine).

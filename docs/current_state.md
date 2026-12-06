@@ -21,6 +21,10 @@
   (`src/perf_monitor.py`). Speaker detection asked for during a recording is queued until it stops. The compact
   (int8) check needs the sample `assets/samples/parakeet_check.wav`, which is not shipped yet, so Auto stays on
   full precision until it is added.
+- BU184 done. `python -m tools.benchmark <session_folder> --mode live|light|cloud` (`tools/benchmark.py`) replays stored
+  audio through the engine and reports peak memory, CPU, wall time and disk size as a table and JSON, using
+  `src/perf_monitor.py`. Cloud mode refuses to upload without `--allow-cloud-upload` and a configured key.
+  No schema change.
 - BU189 done. Schema v7 adds local folders and tags. Deleting a folder unfiles its sessions, and retrieval tools can search within a folder. BU190 adds the interface.
 - BU190 done (owner check pending). All Sessions has a folder sidebar with drag-and-drop, tag chips and a
   tag filter; Start Session has a Folder picker (pref `new_session_folder_id`); the assistant scope list
