@@ -70,7 +70,9 @@ def test_txt_and_md_are_read(tmp_path):
         assert doc.file_bytes == path.stat().st_size
 
 
-def test_txt_in_cp1252_decodes(tmp_path):
+def test_txt_in_cp1252_decodes(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.assistant.reference_doc.locale.getpreferredencoding",
+                        lambda _do_setlocale: "cp1252")
     path = tmp_path / 'cafe.txt'
     path.write_bytes(('Café opens at nine. ' * 4).encode('cp1252'))
     assert 'Café opens' in extract_document(str(path)).text

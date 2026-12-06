@@ -6,6 +6,7 @@ replacement. What remains here is the text decoding and per-question excerpt
 choice that ``session_documents`` still builds on.
 """
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 
 from src.assistant.reference_doc import decode_text, select_relevant_excerpt
@@ -24,7 +25,8 @@ class DecodeTextTest(unittest.TestCase):
     def test_utf8_decodes(self):
         self.assertEqual(decode_text("café ✓".encode("utf-8")), "café ✓")
 
-    def test_a_platform_encoded_file_falls_back(self):
+    @patch("src.assistant.reference_doc.locale.getpreferredencoding", return_value="cp1252")
+    def test_a_platform_encoded_file_falls_back(self, _preferred_encoding):
         self.assertEqual(decode_text("café".encode("cp1252")), "café")
 
 

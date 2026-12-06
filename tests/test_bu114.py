@@ -73,12 +73,14 @@ class _Clock:
 
 
 class ConfigTest(unittest.TestCase):
-    def test_three_detector_models_are_offered(self):
+    def test_supported_detector_models_are_offered(self):
         ids = [m["id"] for m in LIVE_QA["detector_models"]]
-        self.assertEqual(len(ids), 3)
-        self.assertIn("google/gemini-3.8-flash", ids)
-        self.assertIn("qwen/qwen3-14b", ids)
-        self.assertIn("google/gemini-2.5-flash", ids)
+        self.assertCountEqual(ids, [
+            "google/gemini-3.8-flash",
+            "qwen/qwen3-14b",
+            "google/gemini-2.5-flash",
+            "anthropic/claude-haiku-5.5",
+        ])
 
     def test_every_offered_model_is_an_allowed_model(self):
         for model in LIVE_QA["detector_models"]:

@@ -162,7 +162,7 @@ class AnswerInstructionTest(unittest.TestCase):
     def test_both_modes_carry_the_length_rule(self):
         for mode in LIVE_QA_ANSWER_MODES:
             with self.subTest(mode=mode):
-                self.assertIn("two sentences", answer_instruction(mode))
+                self.assertIn("under 25 words", answer_instruction(mode))
 
     def test_an_unknown_mode_falls_back_to_transcripts(self):
         self.assertEqual(answer_instruction("nonsense"),
@@ -421,6 +421,7 @@ class LiveAnswerUsesTheModeInstructionTest(unittest.TestCase):
                 captured.append(kwargs)
                 self.finished_signal = _Signal()
                 self.error_signal = _Signal()
+                self.delta_signal = _Signal()
                 self.finished = _Signal()
 
             def start(self):
@@ -455,10 +456,11 @@ class LiveAnswerUsesTheModeInstructionTest(unittest.TestCase):
         self.assertEqual(self.started[0]["agent_id"], "research_helper")
 
     def test_the_detector_model_is_never_the_answering_model(self):
-        # The thread is never handed a model at all: the service resolves it
-        # through the chat agent and get_selected_model().
+        self.h._live_qa_answer_model = "test-answer-model"
+        self.h._live_qa_detector_model = "test-detector-model"
         self._ask()
-        self.assertNotIn("model", self.started[0])
+        self.assertEqual(self.started[0]["model"], "test-answer-model")
+        self.assertEqual(self.started[0]["task"], "live_answer")
 
 
 class _Signal:
