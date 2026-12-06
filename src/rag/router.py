@@ -142,11 +142,27 @@ def _min_max(values: Dict[int, float]) -> Dict[int, float]:
     return {k: (v - lo) / (hi - lo) for k, v in values.items()}
 
 
-def route_sessions(db, query: str, k: int = DEFAULT_TOP_K) -> List[RoutedSession]:
-    """Return up to ``k`` candidate sessions ranked by hybrid relevance."""
+def route_sessions(
+    db, query: str, k: int = DEFAULT_TOP_K, *, folder_id: Optional[int] = None
+) -> List[RoutedSession]:
+    """Return up to ``k`` candidate sessions ranked by hybrid relevance.
+
+    ``folder_id`` (BU190) restricts candidates to that folder's sessions, so a
+    Folder-scoped question never routes to a session outside it.
+    """
     query = (query or "").strip()
     if not query:
         return []
+
+    allowed: Optional[set] = None
+    if folder_id is not None:
+        try:
+            allowed = {s["id"] for s in db.list_sessions(folder_id=folder_id)}
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Folder %s sessions unavailable: %s", folder_id, e)
+            return []
+        if not allowed:
+            return []
 
     try:
         cache = _load_cache(db)
@@ -164,7 +180,11 @@ def route_sessions(db, query: str, k: int = DEFAULT_TOP_K) -> List[RoutedSession
     lexical_raw: Dict[int, float] = {}
     if lexical_terms:
         try:
-            for hit in db.search_session_profiles_fts(" ".join(lexical_terms), limit=50):
+            # A folder can sit outside the archive's top 50, so look deeper.
+            limit = 50 if allowed is None else 500
+            for hit in db.search_session_profiles_fts(" ".join(lexical_terms), limit=limit):
+                if allowed is not None and hit["session_id"] not in allowed:
+                    continue
                 # bm25 rank is negative/low = better; invert so higher = better.
                 lexical_raw[hit["session_id"]] = -float(hit["rank"])
         except Exception as e:  # noqa: BLE001
@@ -180,6 +200,8 @@ def route_sessions(db, query: str, k: int = DEFAULT_TOP_K) -> List[RoutedSession
             sims = cache.matrix @ q_vec.astype(np.float32)
             span = COSINE_CEIL - COSINE_FLOOR
             for idx, sid in enumerate(cache.session_ids):
+                if allowed is not None and sid not in allowed:
+                    continue
                 if cache.has_vectors[idx]:
                     rescaled = (float(sims[idx]) - COSINE_FLOOR) / span
                     cosine[sid] = min(1.0, max(0.0, rescaled))

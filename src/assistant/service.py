@@ -120,6 +120,9 @@ class AssistantAnswerService:
         # Session documents placed in the last Specific Session context
         # (BU149): ``{"mode", "block", "names"}``; empty when it had none.
         self._last_documents: Dict[str, Any] = {}
+        # Folder scope of the current Any Session request (BU190); None
+        # searches every session.
+        self._folder_id: Optional[int] = None
         # Scope offers the user declined, per conversation (BU092). In-memory
         # only - not persisted, and cleared with the process.
         self._declined_offers: Dict[Optional[int], Set[int]] = {}
@@ -132,6 +135,7 @@ class AssistantAnswerService:
         active_session_id: Optional[int] = None,
         selected_session_id: Optional[int] = None,
         conversation_id: Optional[int] = None,
+        folder_id: Optional[int] = None,
     ) -> AnswerResponse:
         """
         Process a user question and return an answer.
@@ -155,6 +159,8 @@ class AssistantAnswerService:
         self._last_routed_sessions = []
         self._last_screenshot_ids = set()
         self._last_documents = {}
+        # BU190: Folder scope is Any Session restricted to one folder.
+        self._folder_id = folder_id
 
         # Step 1: Resolve session scope
         resolution = self._resolver.resolve(
@@ -269,6 +275,7 @@ class AssistantAnswerService:
         reasoning_effort: Optional[str] = None,
         max_tokens: Optional[int] = None,
         task: str = "assistant",
+        folder_id: Optional[int] = None,
     ) -> AnswerResponse:
         """
         Process a user question and return an answer.
@@ -304,6 +311,8 @@ class AssistantAnswerService:
         self._last_routed_sessions = []
         self._last_screenshot_ids = set()
         self._last_documents = {}
+        # BU190: Folder scope is Any Session restricted to one folder.
+        self._folder_id = folder_id
 
         # Step 1: Resolve session scope
         resolution = self._resolver.resolve(
@@ -658,9 +667,13 @@ class AssistantAnswerService:
         (BU161).
         """
         query = search_query(question, self._previous_turns(conversation_id))
+        folder_id = getattr(self, "_folder_id", None)  # BU190 Folder scope
         routed = []
         try:
-            routed = route_sessions(self._db, query, k=5)
+            if folder_id is None:
+                routed = route_sessions(self._db, query, k=5)
+            else:
+                routed = route_sessions(self._db, query, k=5, folder_id=folder_id)
         except Exception:
             routed = []
 
@@ -677,6 +690,10 @@ class AssistantAnswerService:
 
         terms = rank_query_terms(self._db, query)
         archive = find_archive_chunks(self._db, terms["rare"])
+        if folder_id is not None:
+            # BU190: never cite a session outside the folder in scope.
+            folder_ids = {s["id"] for s in self._db.list_sessions(folder_id=folder_id)}
+            archive = [c for c in archive if c.get("session_id") in folder_ids]
         routed_ids = {r.session_id for r in routed}
         for sid in dict.fromkeys(c.get("session_id") for c in archive):
             if sid is not None and sid not in routed_ids:
@@ -695,12 +712,20 @@ class AssistantAnswerService:
 
         # Fall back: unified RAG search, then legacy keyword search.
         try:
-            results = self._tools.search_everything(question, limit=30)
+            if folder_id is None:
+                results = self._tools.search_everything(question, limit=30)
+            else:
+                results = self._tools.search_everything(
+                    question, limit=30, folder_id=folder_id)
             if results and "error" not in results[0]:
                 return build_any_session_context(question, results)
         except Exception:
             pass
 
+        if folder_id is not None:
+            # The legacy search has no folder filter; say nothing rather than
+            # cite sessions outside the folder.
+            return "(No relevant context found in this folder.)"
         return self._get_all_sessions_context_legacy(question)
 
     def _previous_turns(self, conversation_id: Optional[int]) -> List[ConversationTurn]:
