@@ -200,14 +200,14 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU186 | AI Provider Settings | Pending | BU185 | BU187 |
 | BU187 | MCP Server: Let Coding Agents Read Your Sessions | Pending | BU185 | BU188 |
 | BU188 | Connect To Claude Code / Codex Settings Page | Pending | BU186, BU187 | BU189 |
-| BU189 | Folders And Tags (Data Model) | Pending | BU105 | BU190 |
+| BU189 | Folders And Tags (Data Model) | In Progress (Codex agent) | BU105 | BU190 |
 | BU190 | Folders In The Interface And Folder-Wide Questions | Pending | BU189 | BU191 |
 | BU191 | Live Notepad | Pending | BU157 | BU192 |
 | BU192 | Enhance My Notes | Pending | BU185, BU191 | BU193 |
 | BU193 | Custom Templates | Pending | BU189 | BU194 |
-| BU194 | Export Sessions | Pending | BU157 | BU195 |
+| BU194 | Export Sessions | In Progress (Codex agent) | BU157 | BU195 |
 | BU195 | Send To Notion | Pending | BU194 | BU196 |
-| BU196 | Name The Speakers | Pending | BU169 | BU197 |
+| BU196 | Name The Speakers | In Progress (Codex agent) | BU169 | BU197 |
 | BU197 | Remember Voices Across Sessions | Pending | BU196 | BU198 |
 | BU198 | Action Items | Pending | BU185 | BU199 |
 | BU199 | Study Mode | Pending | BU190, BU193 | BU200 |
