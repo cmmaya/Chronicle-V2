@@ -12,6 +12,9 @@
 
 - BU196 done. Schema v8 adds session speaker names. Names appear in transcripts, text downloads, assistant evidence, and search. First-run setup accepts an optional display name, and Settings → General controls the name and suggestions from earlier sessions.
 - BU172 done: `src/audio/compactor.py` merges a session's WAV chunks into `audio/<source>.opus` + `<source>.index.json` after finalization (pref `compress_audio_after_session`, quality `audio_compression_quality`; Settings → Storage & Performance → Audio files).
+- BU176 done. New captures default to WebP with JPEG fallback, and the filmstrip caches 256 px
+  thumbnails. Settings → Storage & Performance → Screenshots offers format, quality, and a
+  background conversion for existing PNGs where it saves space.
 - BU173 done. Batch transcription and speaker detection read indexed Opus and newer WAVs from resumed sessions. When a stopped session has no stored audio, its transcription and speaker detection actions are disabled.
 
 - BU193 done, owner check pending. Schema v9 adds summary templates and global and folder defaults.

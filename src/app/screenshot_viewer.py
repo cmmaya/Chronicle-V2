@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from . import theme
 from ..config import SCREENSHOT
+from ..screenshots.thumbnails import get_thumbnail, thumbnail_path
 from ..screenshots.context_generator import ScreenshotContextGenerator
 from ..screenshots.metadata import ensure_previews, transcript_window
 from ..screenshots.viewer_logic import (
@@ -89,22 +90,13 @@ def _qss(color: str, pt: float, bold: bool = False, extra: str = "") -> str:
 
 
 def load_thumbnail(filepath: str, max_w: int, max_h: int) -> QPixmap:
-    """Decode an image straight to a size that fits (max_w, max_h).
-
-    QImageReader.setScaledSize decodes at the target size instead of loading
-    the full screen-resolution image and scaling it down afterwards. Returns a
-    null QPixmap if the file can't be read.
-    """
-    reader = QImageReader(filepath)
-    reader.setAutoTransform(True)
-    size = reader.size()
-    if size.isValid() and size.width() > 0 and size.height() > 0:
-        scale = min(max_w / size.width(), max_h / size.height(), 1.0)
-        reader.setScaledSize(QSize(
-            max(1, round(size.width() * scale)), max(1, round(size.height() * scale))
-        ))
-    image = reader.read()
-    return QPixmap.fromImage(image) if not image.isNull() else QPixmap()
+    """Load a cached filmstrip image and fit it to the icon size."""
+    image = get_thumbnail(filepath)
+    if image.isNull():
+        return QPixmap()
+    if image.width() > max_w or image.height() > max_h:
+        image = image.scaled(max_w, max_h, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    return QPixmap.fromImage(image)
 
 
 def _thumb_icon(pixmap: QPixmap) -> QIcon:
@@ -1155,7 +1147,7 @@ class ScreenshotViewer(QDialog):
                 self._db.delete_screenshot(row['id'])
             else:
                 self._db.delete_screenshot_by_filepath(filepath)
-            for path in (filepath, description_file_for(filepath)):
+            for path in (filepath, description_file_for(filepath), thumbnail_path(filepath)):
                 if path and os.path.exists(path):
                     os.remove(path)
         except Exception as e:

@@ -1010,9 +1010,9 @@ class SettingsDialog(QDialog):
         card.body.addWidget(self.storage_breakdown_label)
         layout.addWidget(card)
         self._build_audio_files_cards(layout)
-        # Sections filled in by later optimisation BUs (BU173-BU183).
+        self._build_screenshot_card(layout)
+        # Sections filled in by later optimisation BUs (BU177-BU183).
         for title, text in (
-                ("Screenshots", "Choices for screenshot size and retention will appear here."),
                 ("Transcription engine", "Choices for the speech-to-text engine will appear here."),
                 ("Background work", "Limits for memory and CPU used by background jobs will appear here.")):
             layout.addWidget(_SettingCard(title, text))
@@ -1091,6 +1091,116 @@ class SettingsDialog(QDialog):
                 show("All sessions are already compacted.")
 
         manager.submit_job("compact existing audio", manager.compact_existing_sessions, done)
+
+    def _build_screenshot_card(self, layout):
+        from ..screenshots.capture import DEFAULT_FORMAT, DEFAULT_QUALITY, screenshot_format
+
+        window = self._window
+        card = _SettingCard("Screenshots", "Choose how Chronicle saves new screenshots.")
+        self.screenshot_format_combo = QComboBox()
+        webp_label = "WebP (default)" if screenshot_format("webp") == "WEBP" else "WebP (uses JPEG on this device)"
+        for key, label in (("webp", webp_label), ("png", "PNG (lossless)"), ("jpeg", "JPEG")):
+            self.screenshot_format_combo.addItem(label, key)
+        combo = self.screenshot_format_combo
+        combo.setAccessibleName("Screenshot format")
+        combo.setToolTip("WebP and JPEG save disk space. PNG keeps every pixel.")
+        saved_format = window._get_preference("screenshot_format", DEFAULT_FORMAT)
+        combo.setCurrentIndex(max(0, combo.findData(saved_format)))
+        card.body.addWidget(combo)
+
+        quality = QSlider(Qt.Horizontal)
+        quality.setAccessibleName("Screenshot quality")
+        quality.setToolTip("Higher WebP and JPEG quality keeps more detail and uses more space.")
+        quality.setRange(1, 100)
+        quality.setStyleSheet(_SLIDER_QSS)
+        try:
+            quality.setValue(int(window._get_preference("screenshot_quality", DEFAULT_QUALITY)))
+        except (TypeError, ValueError, OverflowError):
+            quality.setValue(DEFAULT_QUALITY)
+        self.screenshot_quality_slider = quality
+        quality_label = _label(f"Quality · {quality.value()}%", MUTED, 9.5)
+        card.body.addWidget(quality_label)
+        card.body.addWidget(quality)
+
+        self.convert_screenshots_button = _centered_button("Convert existing screenshots", 270)
+        self.convert_screenshots_button.setToolTip("Replace existing PNGs when conversion saves space.")
+        card.body.addWidget(self.convert_screenshots_button)
+        self.screenshot_conversion_status = _label("", MUTED, 9.5, wrap=True)
+        card.body.addWidget(self.screenshot_conversion_status)
+        layout.addWidget(card)
+        self._converting_screenshots = False
+
+        def sync():
+            compressed = combo.currentData() != "png"
+            quality.setEnabled(compressed)
+            self.convert_screenshots_button.setEnabled(compressed and not self._converting_screenshots)
+
+        def select_format(_index):
+            window._set_preference("screenshot_format", combo.currentData())
+            sync()
+
+        def select_quality(value):
+            quality_label.setText(f"Quality · {value}%")
+            window._set_preference("screenshot_quality", value)
+
+        combo.currentIndexChanged.connect(select_format)
+        quality.valueChanged.connect(select_quality)
+        self.convert_screenshots_button.clicked.connect(self._convert_existing_screenshots)
+        sync()
+
+    def _convert_existing_screenshots(self):
+        from ..screenshots.capture import convert_existing_screenshots
+        from ..storage.usage import format_bytes
+
+        window = self._window
+        manager = getattr(window, "session_manager", None)
+        if manager is None:
+            self.screenshot_conversion_status.setText("Chronicle is still starting. Try again in a moment.")
+            return
+
+        preference = self.screenshot_format_combo.currentData()
+        quality = self.screenshot_quality_slider.value()
+        reply = QMessageBox.question(
+            self, "Convert existing screenshots",
+            "Replace existing PNGs with smaller files using the selected format and quality? "
+            "This can reduce image detail. Conversion runs in the background.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+        self._converting_screenshots = True
+        self.convert_screenshots_button.setEnabled(False)
+        self.screenshot_conversion_status.setText("Converting screenshots…")
+
+        def done(result, error):
+            def apply():
+                if result and result["converted"]:
+                    for viewer in list(getattr(window, "_screenshot_viewers", {}).values()):
+                        viewer.reload()
+                try:
+                    self._converting_screenshots = False
+                    self.convert_screenshots_button.setEnabled(
+                        self.screenshot_format_combo.currentData() != "png")
+                    if error is not None or result is None:
+                        message = "Could not finish converting screenshots. Check folder access and try again."
+                    else:
+                        message = (f"Converted {result['converted']} · "
+                                   f"{format_bytes(result['bytes_saved'])} saved in image files.")
+                        if result["skipped"]:
+                            message += f" {result['skipped']} PNGs were already smaller."
+                        if result["failed"]:
+                            message += (f" {result['failed']} files could not be converted or removed. "
+                                        "Check folder access and try again.")
+                    self.screenshot_conversion_status.setText(message)
+                except RuntimeError:  # Settings may have closed during the job.
+                    pass
+            window._post_to_ui(apply)
+
+        manager.submit_job(
+            "convert existing screenshots",
+            lambda: convert_existing_screenshots(manager.db, preference, quality),
+            done,
+        )
 
     def _on_usage_measured(self, usage):
         from ..storage.usage import format_bytes

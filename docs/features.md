@@ -62,7 +62,8 @@ Local Parakeet is the default. Cloud transcription sends recorded audio to the p
 | AI description, visible text and keywords | Available | Viewer → Generate context |
 | Screenshot viewer: zoom, filmstrip, edit description, search text across sessions | Available | F1 inside the viewer for help |
 | Assistant answers link to the screenshot they used | Available | |
-| Smaller files (WebP) and instant thumbnails | Planned (BU176) | Settings → Storage & Performance → Screenshots |
+| Smaller screenshot files and cached filmstrip thumbnails | Available | New captures use WebP by default, with JPEG fallback where WebP is unavailable. Existing screenshots get cached thumbnails on first viewing. |
+| Screenshot format, quality and conversion | Available (BU176) | Settings → Storage & Performance → Screenshots. Choose WebP, lossless PNG or JPEG. Quality applies to WebP and JPEG. Convert existing screenshots replaces PNGs in the background when the new file is smaller. |
 
 ## 4. Sessions and organisation
 

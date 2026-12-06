@@ -1374,3 +1374,28 @@ in Specific Session answers.
   1,414 passed, 41 failed in the existing test groups, and seven collection errors. The seventh
   collection error came from SoundCard opening PulseAudio inside the sandbox. A temporary ALSA null
   device allowed PortAudio to initialize for the run.
+
+## BU176
+
+### Summary
+
+New screenshots use WebP by default with JPEG fallback. The viewer reads cached 256 px thumbnails. The PNG converter preserves existing screenshot IDs, descriptions, and visible text. Settings → Storage & Performance → Screenshots controls the format and quality and runs conversion in the background.
+
+### Files Changed
+
+- `src/screenshots/capture.py` encodes captures using the requested format and quality and updates stored paths during conversion.
+- `src/screenshots/thumbnails.py` caches previews beside their source images. `src/app/screenshot_viewer.py` loads and removes these previews.
+- `src/app/settings_dialog.py` adds the Screenshots card and submits confirmed conversions to the existing job queue.
+- `tests/test_bu176.py` covers Settings, format selection, fallback, thumbnail reuse, conversion, and visible-text persistence using a mocked vision client.
+- The BU spec, build index, user-facing features, and current state reflect the work completed.
+
+### Important Decisions
+
+- A PNG stays in place if encoding it would increase its size or if the destination already exists.
+- The converter writes the replacement before committing the database changes. It removes the PNG only after the commit succeeds.
+- Conversion uses the selected lossy format and asks for confirmation before replacing originals.
+
+### Recovery Notes
+
+- Nine BU176 tests and 132 related tests passed. The full offscreen suite with the headless ALSA null configuration and `--ignore=tests/test_summary.py` reported 1,466 passed, 41 failed, and six collection errors. Failures were in the known assistant, OpenRouter, decoding, and socket groups. The collection errors included `test_system_audio.py`.
+- If conversion is interrupted, use the path recorded for the screenshot in the database. An interruption can leave either the old PNG or a staged replacement on disk.
