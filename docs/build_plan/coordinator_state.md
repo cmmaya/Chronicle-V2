@@ -1,6 +1,6 @@
 # Coordinator state
 
-Updated: 2026-12-06 03:50 (EST)
+Updated: 2026-12-06 04:00 (EST)
 
 Usage policy (owner, 2026-12-06): prefer Claude subagents; use Codex agents only when Claude usage is low/near limit.
 
@@ -8,7 +8,7 @@ Usage policy (owner, 2026-12-06): prefer Claude subagents; use Codex agents only
 | BU | Worker | Where | Schema |
 |---|---|---|---|
 | BU194 | Codex | chronicle-codex2 (log ~/.codex-agents/chronicle-BU194) | none |
-| BU193 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU193) | v9 |
+| BU191 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU191) | v10 |
 | BU173 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU173) | none |
 | BU186 | Claude subagent | worktree | none |
 
@@ -16,7 +16,7 @@ Usage policy (owner, 2026-12-06): prefer Claude subagents; use Codex agents only
 (none)
 
 ## Done / merged
-BU171, BU177, BU185, BU178 (8deff1a), BU172 (merge 3465a2e), BU187 (merge 28e523a), BU196 (e813120 + 1800ddd, schema v8; rebased onto v7, migration tests adapted), BU189 (29127a7, schema v7; full suite = known failures only: 34 failed/6 collection errors, all pre-existing).
+BU171, BU177, BU185, BU193 (a92fa6f, schema v9), BU178 (8deff1a), BU172 (merge 3465a2e), BU187 (merge 28e523a), BU196 (e813120 + 1800ddd, schema v8; rebased onto v7, migration tests adapted), BU189 (29127a7, schema v7; full suite = known failures only: 34 failed/6 collection errors, all pre-existing).
 
 ## Failures / blocked
 (none)
