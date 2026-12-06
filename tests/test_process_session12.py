@@ -2,32 +2,35 @@
 """Transcribe a single audio file from session 12 and print the transcript.
 
 Usage:
-    python test_process_session12.py
+    python -m tests.test_process_session12
 """
 
-import sys
 from pathlib import Path
 
-# Make sure src/ is importable
-sys.path.insert(0, str(Path(__file__).parent / 'src'))
+import pytest
 
-from transcription.processor import TranscriptionProcessor
-from transcription.parakeet import ModelLoadError
+from src.transcription.processor import TranscriptionProcessor
+from src.transcription.parakeet import ModelLoadError
+
+
+@pytest.mark.skip(reason="Requires session 12 audio and a local transcription model")
+def test_process_session12():
+    main()
 
 
 def main():
     session_id = 12
     session_path = Path('sessions') / f'session_{session_id:03d}'
 
-    # Instantiate processor preferring Whisper's 'small' model
-    processor = TranscriptionProcessor(str(session_path), db=None, model_path='small')
+    # Use the configured transcription engine.
+    processor = TranscriptionProcessor(str(session_path), db=None)
 
     # Ensure model is loaded
     try:
         processor.load_model()
     except ModelLoadError as e:
         print(f"ERROR: Failed to load any STT backend: {e}")
-        print("Please install a supported backend (openai-whisper + torch, parakeet-ctc, or coqui-stt) and try again.")
+        print("Set up the configured transcription model and try again.")
         return
     except Exception as e:
         print(f"ERROR: Unexpected error while loading STT model: {e}")

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Test script to fetch and print transcriptions from the database."""
 
-import sys
-from pathlib import Path
+import pytest
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+from src.storage.database import Database
 
-from storage.database import Database
+
+@pytest.mark.skip(reason="Manual script that reads the local Chronicle database")
+def test_fetch_transcripts():
+    main()
 
 
 def main():
@@ -17,6 +19,7 @@ def main():
     sessions = db.list_sessions()
     if not sessions:
         print("No sessions found in database.")
+        db.disconnect()
         return
 
     print("=" * 60)
