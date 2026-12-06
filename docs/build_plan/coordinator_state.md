@@ -8,7 +8,7 @@ Claude 5h window: 84% at 02:52, resets 06:20 EST -> new BUs go to Codex until th
 ## Running
 | BU | Worker | Where | Schema |
 |---|---|---|---|
-| BU173 | Codex (resumed: allowed minimal edits to session_manager.diarization_refusal + window tooltip) | chronicle-codex3 (~/.codex-agents/chronicle-BU173) | none |
+| BU176 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU176) | none |
 | BU191 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU191) | v10 |
 | BU188 | Codex | chronicle-codex2 (~/.codex-agents/chronicle-BU188) | none |
 
@@ -24,6 +24,7 @@ Claude 5h window: 84% at 02:52, resets 06:20 EST -> new BUs go to Codex until th
 - BU178 (8deff1a)
 - BU193 (a92fa6f, schema v9)
 - BU186 (merge 0a91970) + fix 81009b1: BU178 and BU186 both defined secrets.get/set_provider_key; BU178's renamed to *_transcription_key
+- BU173 (fb2b43d; coordinator allowed small edits to session_manager guard + window tooltip)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
@@ -35,7 +36,7 @@ Expected failures only: test_assistant_service, test_openrouter_client, test_bu1
 
 ## Next (startable)
 BU176, BU179 (needs BU171+BU178, done), BU190, BU197, BU198 (schema: next free is v11 after BU191's v10).
-After BU173: BU174. After BU179 + BU173: BU180.
+BU174 needs schema (audio_removed_at): give it v11 only after BU191's v10 is merged. After BU179 + BU173: BU180.
 
 ## Notes
 - Hourly scheduled check-in task could not be created (permission denied by auto-mode classifier); coordination continues from the original chat only.
