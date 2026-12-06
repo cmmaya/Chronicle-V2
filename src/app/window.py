@@ -2391,6 +2391,14 @@ class MainWindow(QMainWindow):
         prefs.update(values)
         self._write_preferences(prefs)
 
+    def _get_preference(self, key: str, default=None):
+        """One preference value, or ``default`` when unset (BU171)."""
+        return self._read_preferences().get(key, default)
+
+    def _set_preference(self, key: str, value) -> None:
+        """Persist one preference value (BU171)."""
+        self._update_preferences({key: value})
+
     def _make_icon(self, filename: str) -> QIcon:
         """Load a pixel SVG icon from src/assets/pixel."""
         try:
