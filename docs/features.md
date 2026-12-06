@@ -97,7 +97,7 @@ Design rules for every feature:
 | Google Calendar: send due dates and events | Available | Settings → Calendar (account, target calendar, OAuth client) |
 | Export to Markdown, PDF, Word, text, clipboard; folder export for Obsidian/Git | Planned (BU194) | Default format, sections, naming pattern |
 | Send to Notion (summary, notes, action items; never transcripts/screenshots unless chosen) | Planned (BU195) | Settings → Integrations → Notion |
-| MCP server: let Claude Code, Codex or Claude Desktop read your sessions (read-only, off by default) | Planned (BU187, BU188) | Settings → Integrations → AI coding tools |
+| MCP server: let Claude Code, Codex or Claude Desktop read your sessions (read-only, off by default) | Available (BU187: server; BU188 adds the Settings page) | Agent runs `chronicle --mcp` (stdio). Off by default; until BU188, turn it on with `mcp_enabled`, `mcp_tools`, `mcp_allow_transcripts` in preferences.json. Tools: search_sessions, list_sessions, get_summary, get_transcript (only if transcripts allowed), ask_session, list_screenshots, get_action_items. Read-only, local, results size-capped, works while Chronicle is open |
 
 ## 7. Storage, performance and privacy
 

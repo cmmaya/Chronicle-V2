@@ -316,6 +316,9 @@ def relaunch() -> bool:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if '--mcp' in argv:  # BU187: stdio MCP server for coding agents; no UI
+        from src.mcp_server.server import run as run_mcp
+        return run_mcp()
     setup_logging()
     from PySide6.QtWidgets import QApplication
     activate_saved_theme()
