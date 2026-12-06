@@ -1,6 +1,6 @@
 # Coordinator state
 
-Updated: 2026-12-06 02:45 (EST)
+Updated: 2026-12-06 02:55 (EST)
 
 Usage policy (owner, 2026-12-06): prefer Claude subagents; use Codex agents only when Claude usage is low/near limit.
 
@@ -14,13 +14,17 @@ Usage policy (owner, 2026-12-06): prefer Claude subagents; use Codex agents only
 | BU187 | Claude subagent (sonnet) | worktree | none |
 
 ## Integrating
-- BU189 (codex1): reviewed, test_bu164 made version-agnostic, full suite running. Schema v7.
+(none)
 
 ## Done / merged
-BU171, BU177, BU185.
+BU171, BU177, BU185, BU189 (29127a7, schema v7; full suite = known failures only: 34 failed/6 collection errors, all pre-existing).
 
 ## Failures / blocked
 (none)
 
 ## Next
 Startable after current: BU176, BU178, BU191, BU198 (needs schema? check), BU193/BU190 after BU189, BU173 after BU172, BU188 after BU186+BU187.
+
+## Notes
+- Hourly scheduled check-in task could not be created (permission denied by auto-mode classifier); coordination continues from the original chat only.
+- Codex clone1 is free (BU189 pushed). Use it only when Claude usage is high.
