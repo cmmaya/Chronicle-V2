@@ -6,10 +6,13 @@ Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in 
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-- PAUSED (Codex usage limit until 17:19 local; auto-resume queued for 17:25): BU213 Sync data model (schema v14) — work uncommitted in chronicle-codex1, 3 migration tests (bu193 x2, bu196) still failing; session 01a24ccd-bef9-72e2-89ff-cb61ba5c0142 —, log ~/.codex-agents/chronicle-BU213 (BU207 dependency waived: no account fields used)
-- PAUSED (same): Maintenance, session 01a24cd0-d373-78c0-a265-bf567c7e2474: make suite pass offline (34 'known' failures: live HTTP in unit tests, stale expectations, cp1252 fallback) — Codex, chronicle-codex2, log ~/.codex-agents/chronicle-greensuite
+- Maintenance: make flaky tests deterministic (bu182 idle-unload, bu174 startup queue) — Codex, chronicle-codex3, log ~/.codex-agents/chronicle-flaky
 
-Done this round: legacy test collection errors fixed (merge f04fc9b): 1646 passed, 34 failed (known), 0 collection errors.
+Done this round:
+- Legacy test collection errors fixed (f04fc9b).
+- Suite passes offline (059128d): injected AI client honoured in src/assistant/service.py (test-only path; app never injects), stale test expectations updated.
+- BU213 sync data model merged (c10cbb2), schema v14; BU207 dependency waived (no account data). unixepoch() replaced by strftime('%s','now') for older SQLite. Migration verified on a copy of the real chronicle.db.
+- Suite now: 1684-1686 passed, 0 known failures; only intermittent bu174/bu182 flakes.
 
 ## Integrating
 (none)
