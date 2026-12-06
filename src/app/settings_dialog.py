@@ -12,6 +12,7 @@ existing handlers persist the change exactly as the menu used to.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import threading
 from datetime import datetime
@@ -770,6 +771,68 @@ class _ProcessingModeCard(_SettingCard):
         }[trigger])
 
 
+class _BackgroundWorkCard(_SettingCard):
+    """CPU and memory limits while Chronicle works (BU182). Each choice is saved
+    at once; speech threads and precision apply the next time the model loads."""
+
+    def __init__(self, window):
+        super().__init__("Background work",
+                         "Keep Chronicle light so your meeting app and other programs stay smooth.")
+        self._window = window
+        cores = max(os.cpu_count() or 1, 1)
+        self.threads = QComboBox()
+        self.threads.addItem("Auto", "auto")
+        for count in range(1, cores + 1):
+            self.threads.addItem(str(count), count)
+        self._row("CPU threads for transcription", self.threads,
+                  "Auto leaves cores free for the meeting. Fewer threads are gentler but slower. Applies the next time the speech model loads.",
+                  "transcription_threads", "auto")
+        self.priority = PixelToggle(bool(window._get_preference("lower_priority_during_meetings", True)))
+        self.priority.setAccessibleName("Lower priority during meetings")
+        self._toggle_row("Lower priority during meetings", self.priority,
+                         "While recording, Chronicle asks the system to favour your meeting app.",
+                         "lower_priority_during_meetings")
+        self.idle = QComboBox()
+        for key, label in (("1", "1 minute"), ("5", "5 minutes"), ("15", "15 minutes"), ("never", "Never")):
+            self.idle.addItem(label, key)
+        self._row("Unload speech model after idle", self.idle,
+                  "Frees about 1-3 GB of memory when nothing is recording or transcribing. It reloads when needed.",
+                  "model_idle_unload_minutes", "5")
+        self.compact = QComboBox()
+        self.compact.addItem("Auto", "auto")
+        self.compact.addItem("Off", "off")
+        self._row("Use compact model when accurate on this CPU", self.compact,
+                  "Auto tests the smaller model on this computer once and uses it only if its transcripts match the full model.",
+                  "compact_model", "auto")
+        self.readout = PixelToggle(bool(window._get_preference("show_performance_readout", False)))
+        self.readout.setAccessibleName("Show performance readout")
+        self._toggle_row("Show memory and CPU in the status bar", self.readout,
+                         "A small readout of Chronicle's own memory and processor use.",
+                         "show_performance_readout")
+
+    def _row(self, title, combo, hint, key, default):
+        combo.setAccessibleName(title)
+        combo.setToolTip(hint)
+        value = self._window._get_preference(key, default)
+        combo.setCurrentIndex(max(combo.findData(value if combo.findData(value) >= 0 else str(value)), 0))
+        self.body.addWidget(_label(title, CREAM, 9.5))
+        self.body.addWidget(combo)
+        self.body.addWidget(_label(hint, MUTED, 9.5, wrap=True))
+        combo.currentIndexChanged.connect(lambda _=None: self._save(key, combo.currentData()))
+
+    def _toggle_row(self, title, toggle, hint, key):
+        row = QHBoxLayout()
+        row.addWidget(_label(title, CREAM, 9.5), 1)
+        row.addWidget(toggle, 0, Qt.AlignRight)
+        self.body.addLayout(row)
+        self.body.addWidget(_label(hint, MUTED, 9.5, wrap=True))
+        toggle.toggled.connect(lambda enabled: self._save(key, bool(enabled)))
+
+    def _save(self, key, value):
+        self._window._set_preference(key, value)
+        self._window.apply_performance_settings()
+
+
 def _transcription_operation(operation, prefs, provider, key):
     from .. import secrets
     from ..transcription.engines import get_engine
@@ -1438,7 +1501,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(engine_card)
         layout.addWidget(_ProcessingModeCard(self._window, engine_card))
         layout.addWidget(_HardwareCard())
-        layout.addWidget(_SettingCard("Background work", "Limits for memory and CPU used by background jobs will appear here."))
+        layout.addWidget(_BackgroundWorkCard(self._window))
         self._refresh_storage_details()
         return "How much disk, memory and CPU Chronicle uses."
 

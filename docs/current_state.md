@@ -14,6 +14,13 @@
 - BU181 done (owner check pending). Setup checks RAM and CPU in the background and suggests Live
   or Light. Settings → Storage & Performance → **Check my computer again** shows a fresh suggestion.
   BU182 owns the accuracy check for enabling compact Parakeet.
+- BU182 done (owner check pending). Settings → Storage & Performance → **Background work** (`_BackgroundWorkCard`)
+  stores `transcription_threads`, `lower_priority_during_meetings`, `model_idle_unload_minutes`, `compact_model`
+  and `show_performance_readout`. `SessionManager.apply_performance_preferences()` pushes them to the shared
+  `ParakeetEngine.configure()` (applied at the next model load), the idle unload time and recording priority
+  (`src/perf_monitor.py`). Speaker detection asked for during a recording is queued until it stops. The compact
+  (int8) check needs the sample `assets/samples/parakeet_check.wav`, which is not shipped yet, so Auto stays on
+  full precision until it is added.
 - BU189 done. Schema v7 adds local folders and tags. Deleting a folder unfiles its sessions, and retrieval tools can search within a folder. BU190 adds the interface.
 - BU190 done (owner check pending). All Sessions has a folder sidebar with drag-and-drop, tag chips and a
   tag filter; Start Session has a Folder picker (pref `new_session_folder_id`); the assistant scope list

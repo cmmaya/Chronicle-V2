@@ -1825,3 +1825,48 @@ number of questions, output language and which lectures of a folder are ticked b
   two subtests passed). With a temporary ALSA null device, the full run reported
   1,587 passed, 41 failed, one skipped, seven collection errors and 85 subtests passed.
   The failed test and collection-error lists match the earlier BU175 full run.
+
+
+## BU182
+
+### Summary
+
+Settings → Storage & Performance → Background work now controls CPU threads for transcription,
+lower priority during meetings, speech-model idle unload (1 / 5 / 15 min / never), the compact-model
+policy and an optional status-bar readout of Chronicle's memory and CPU. Speaker detection requested
+while any session records is queued and starts after recording stops. No schema change.
+
+### Files Changed
+
+- `src/transcription/parakeet.py`: `ParakeetEngine.configure()` (threads and precision applied at the
+  next load), fallback to installed full precision when int8 files are missing, `resolve_threads`,
+  `resolve_idle_seconds`, `word_agreement`, `check_compact_precision` (gate: 97% word agreement),
+  `resolve_quantization`.
+- `src/perf_monitor.py` (new): psutil-free priority (`SetPriorityClass` / `os.setpriority`), process
+  memory and CPU readout.
+- `src/app/session_manager.py`: `apply_performance_preferences`, `_sync_priority`, `check_compact_model`,
+  deferred diarization (`_deferred_diarization`, released on stop and finalization).
+- `src/app/settings_dialog.py`: `_BackgroundWorkCard` replaces the placeholder.
+- `src/app/window.py`: status-bar readout, `apply_performance_settings`, enabled the diarization menu
+  item while recording, first-run compact check call.
+- `tests/test_bu182.py` (21 tests); docs.
+
+### Important Decisions
+
+- int8 is used only when the setting is Auto, the CPU has AVX-VNNI, both variants are already installed
+  (never a download) and the stored check (`compact_model_check`) shows at least 97% agreement.
+  If int8 files are missing at load time the engine uses installed full precision.
+- Settings that need a model reload are applied at the next load; a loaded model is unloaded only when
+  nothing is recording or transcribing.
+- POSIX priority uses `os.setpriority`; an unprivileged process may not be able to raise it back
+  afterwards, which is accepted. Windows restores to Normal.
+- Diarization is deferred while a session is active or paused, including for older sessions.
+- The built-in sample `assets/samples/parakeet_check.wav` is not in the repo (no speech audio available
+  to the build), so the check does nothing until a short clip is added.
+
+### Recovery Notes
+
+- Disable the readout, set threads to Auto or the compact model to Off in Settings to return to
+  defaults. Tests mock hardware and models (21 passed). Full suite: only the known failures remain.
+- Owner checks: measured RAM/CPU before and after on a real Windows call (numbers not recorded here),
+  and the int8 check on an AVX-VNNI CPU once a sample clip is added.

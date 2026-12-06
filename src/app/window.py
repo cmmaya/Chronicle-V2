@@ -1582,6 +1582,7 @@ class MainWindow(QMainWindow):
                 diarization_finished_callback=self._diarization_finished_ready.emit,
                 audio_removed_callback=lambda: self._post_to_ui(self._refresh_audio_retention_cards),
             )
+            self.session_manager.check_compact_model()  # BU182: first-run accuracy check
 
             # Initialize Assistant Answer Service
             self.assistant_service = NotesAssistantService(
@@ -4107,6 +4108,42 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage('Ready')
         self.status_bar.hide()
+        self._perf_label = QLabel('')
+        self.status_bar.addPermanentWidget(self._perf_label)
+        self._perf_timer = QTimer(self)
+        self._perf_timer.setInterval(2000)
+        self._perf_timer.timeout.connect(self._update_perf_readout)
+        self._perf_meter = None
+        self._apply_perf_readout()
+
+    def _apply_perf_readout(self):
+        """Show or hide the optional Performance readout (BU182)."""
+        from .. import perf_monitor
+        on = bool(self._get_preference('show_performance_readout', False))
+        self._perf_label.setVisible(on)
+        if on:
+            if self._perf_meter is None:
+                self._perf_meter = perf_monitor.CpuMeter()
+            self.status_bar.show()
+            self._update_perf_readout()
+            self._perf_timer.start()
+        else:
+            self._perf_timer.stop()
+            self.status_bar.hide()
+
+    def _update_perf_readout(self):
+        from .. import perf_monitor
+        text, tip = perf_monitor.readout(self._perf_meter or perf_monitor.CpuMeter())
+        self._perf_label.setText(text)
+        self._perf_label.setToolTip(tip)
+
+    def apply_performance_settings(self):
+        """Settings -> Storage & Performance -> Background work changed (BU182)."""
+        self._apply_perf_readout()
+        manager = getattr(self, 'session_manager', None)
+        if manager is not None:
+            manager.apply_performance_preferences()
+            manager.check_compact_model()
     
     def _create_transcription_view(self) -> QWidget:
         """Create the right-panel pixel transcript stream."""
@@ -9637,7 +9674,7 @@ class MainWindow(QMainWindow):
             label += " (retry)"
         action = menu.addAction(label, lambda: self._enable_diarization(session, dialog))
         has_audio = is_live or self.session_manager.session_has_audio(session_id)
-        action.setEnabled(not is_live and trans_ready and has_audio)
+        action.setEnabled(is_live or (trans_ready and has_audio))  # BU182: live -> queued until stop
         if not has_audio:
             action.setToolTip(AUDIO_REMOVED)
             menu.setToolTipsVisible(True)

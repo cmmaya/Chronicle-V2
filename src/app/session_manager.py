@@ -23,6 +23,7 @@ from ..screenshots.capture import ScreenshotCapture
 from ..transcription.processor import TranscriptionProcessor
 from ..transcription.live import LiveTranscriber
 from ..transcription.parakeet import get_shared_engine
+from .. import perf_monitor
 from ..transcription.worker import TranscriptionWorker
 from ..summarization import SummaryGenerator
 from ..rag.indexer import index_session_content
@@ -290,6 +291,9 @@ class SessionManager:
             on_idle=self._unload_idle_models,
         )
         self._worker.start()
+        self._deferred_diarization = set()  # BU182: asked for while a meeting is recording
+        self._priority_lowered = False
+        self.apply_performance_preferences()
         # Diarization (BU165) is long: its own thread, so it never holds up _jobs.
         self._diarization = DiarizationRunner(
             self.db, self._get_session_path,
@@ -397,6 +401,84 @@ class SessionManager:
                 logger.warning(f'live transcription UI callback raised: {e}')
 
     # -- model memory ----------------------------------------------------------
+
+    # -- low-resource tuning (BU182) ---------------------------------------------
+
+    def apply_performance_preferences(self) -> None:
+        """Read the Storage & Performance "Background work" settings: speech
+        threads and precision (applied at the next model load), the idle
+        unload time and the recording priority. Safe to call at any time."""
+        from ..transcription import parakeet
+        pref = self._audio_preference
+        self._idle_unload_seconds = parakeet.resolve_idle_seconds(
+            pref('model_idle_unload_minutes', '5'), TRANSCRIPTION.get('idle_unload_seconds'))
+        check = pref('compact_model_check', None)
+        check = check if isinstance(check, dict) else None
+        try:
+            stale = get_shared_engine().configure(
+                intra_threads=parakeet.resolve_threads(pref('transcription_threads', 'auto')),
+                quantization=parakeet.resolve_quantization(
+                    pref('compact_model', 'auto'), check, check.get('vnni') if check else None))
+        except Exception as e:  # noqa: BLE001 - tuning is optional
+            logger.warning(f'Could not apply speed settings: {e}')
+            return
+        if stale:
+            self.submit_job('apply speed settings', self._unload_if_stale)
+        self._sync_priority()
+
+    def _unload_if_stale(self) -> None:
+        if not self._models_in_use():
+            get_shared_engine().unload()  # reloads with the new settings when next needed
+
+    def _sync_priority(self) -> None:
+        """Lower Chronicle's priority while a meeting records, restore after."""
+        session = self.current_session
+        want = bool(session is not None and session.status == Session.STATUS_ACTIVE
+                    and self._audio_preference('lower_priority_during_meetings', True))
+        if want != self._priority_lowered and perf_monitor.set_low_priority(want):
+            self._priority_lowered = want
+
+    def check_compact_model(self) -> None:
+        """Once, on an AVX-VNNI CPU: transcribe the built-in sample with both
+        precisions and store whether compact (int8) agrees with full precision
+        at least 97% (pref ``compact_model_check``). Runs on the job thread and
+        only when both variants are already installed - it never downloads."""
+        if self._audio_preference('compact_model', 'auto') != 'auto':
+            return
+        if isinstance(self._audio_preference('compact_model_check', None), dict):
+            return
+        self.submit_job('check compact speech model', self._run_compact_check)
+
+    def _run_compact_check(self) -> None:
+        from .. import hardware, model_manager
+        from ..transcription import parakeet
+        if self._models_in_use() or not hardware.probe().avx_vnni:
+            return
+        wanted = [m for q in (None, 'int8') for m in model_manager.required_models(q)
+                  if m.name == model_manager.PARAKEET]
+        if not all(model_manager.is_installed(models=[m]) for m in wanted):
+            return
+        result = parakeet.check_compact_precision(str(paths.asset_path('samples', 'parakeet_check.wav')))
+        if result.get('reason') == 'no sample':
+            return
+        result['vnni'] = True
+        self._store_preference('compact_model_check', result)
+        self.apply_performance_preferences()
+
+    @staticmethod
+    def _store_preference(key: str, value: Any) -> None:
+        try:
+            path = paths.preferences_path()
+            try:
+                with open(path, 'r') as f:
+                    prefs = json.load(f)
+            except (OSError, ValueError):
+                prefs = {}
+            prefs[key] = value
+            with open(path, 'w') as f:
+                json.dump(prefs, f, indent=2)
+        except OSError as e:
+            logger.warning(f'Could not save {key}: {e}')
 
     def _models_in_use(self) -> bool:
         session = self.current_session
@@ -672,6 +754,7 @@ class SessionManager:
         if auto_record:
             self.start_recording(label='main')
 
+        self._sync_priority()
         self._update_status(f'Started session {session.id}: {session.name}')
         return session
 
@@ -724,6 +807,7 @@ class SessionManager:
 
         # Update session status to paused
         self.current_session.pause()
+        self._sync_priority()
 
         self._update_status(f'Session {self.current_session.id} paused')
         return True
@@ -752,6 +836,7 @@ class SessionManager:
         if self.session_processing_mode(self.current_session.id) != PROCESSING_LIGHT:
             self._worker.preload()
         self.start_recording(label='main')
+        self._sync_priority()
 
         self._update_status(f'Session {self.current_session.id} resumed')
         return True
@@ -820,6 +905,7 @@ class SessionManager:
         if self.session_processing_mode(session_id) != PROCESSING_LIGHT:
             self._worker.preload()
         self.start_recording(label='main')
+        self._sync_priority()
 
         self._update_status(f'Resumed session {session_id}: {session.name}')
         return session
@@ -876,6 +962,8 @@ class SessionManager:
             else:
                 self.finalize_session(session.id, auto_transcribe=auto_transcribe)
 
+        self._sync_priority()
+        self._release_deferred_diarization()
         self._update_status(f'Stopped session {session.id}: {session.name}')
         return session
 
@@ -943,6 +1031,7 @@ class SessionManager:
             with self._light_lock:
                 self._light_submitted.discard(session_id)
         self.queue_audio_retention()
+        self._release_deferred_diarization()
         return outcome
 
     def audio_retention_policy(self):
@@ -1377,17 +1466,54 @@ class SessionManager:
             ValueError: the session can't be diarized (message for the user).
         """
         with self._retention_lock:
+            if self._recording_live():
+                # BU182: speaker detection never competes with a meeting; it is
+                # queued and starts once recording has stopped.
+                row = self.db.get_session(session_id)
+                if not row:
+                    raise ValueError('Session not found')
+                if self.db.is_inserted_transcript(session_id):
+                    raise ValueError('An inserted transcript has no audio')
+                if session_id in self._deferred_diarization or self._diarization.is_active(session_id):
+                    return False
+                self._deferred_diarization.add(session_id)
+                self._update_status(f"Speaker detection for '{row['name']}' will start after recording stops.")
+                return True
             refusal = self.diarization_refusal(session_id)
             if refusal:
                 raise ValueError(refusal)
             return self._diarization.submit(session_id)
 
+    def _recording_live(self) -> bool:
+        session = self.current_session
+        return session is not None and session.status in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
+
+    def _release_deferred_diarization(self) -> None:
+        """Start queued diarizations once nothing records. A session that is
+        still waiting for its own finalization releases itself afterwards."""
+        if self._recording_live() or not self._deferred_diarization:
+            return
+        for session_id in sorted(self._deferred_diarization):
+            row = self.db.get_session(session_id)
+            if row and row.get('needs_finalize'):
+                continue
+            self._deferred_diarization.discard(session_id)
+            if not row:
+                continue
+            try:
+                self.start_diarization(session_id)
+            except ValueError as e:
+                self._update_status(f"Speaker detection for '{row['name']}' did not start: {e}", is_error=True)
+
     def cancel_diarization(self, session_id: int) -> bool:
         """Stop a queued or running diarization; the session is left as it was."""
+        if session_id in self._deferred_diarization:
+            self._deferred_diarization.discard(session_id)
+            return True
         return self._diarization.cancel(session_id)
 
     def is_diarizing(self, session_id: int) -> bool:
-        return self._diarization.is_active(session_id)
+        return session_id in self._deferred_diarization or self._diarization.is_active(session_id)
 
     def diarization_error(self, session_id: int) -> Optional[str]:
         """The last failed run's error, while this app runs."""

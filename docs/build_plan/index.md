@@ -193,7 +193,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU179 | Transcription Settings And Privacy Notice | Done (owner check pending) | BU171, BU178 | BU180 |
 | BU180 | Processing Modes: Live, Light, Or After The Meeting | Done (owner check pending) | BU173, BU179 | BU181 |
 | BU181 | Hardware Check And Recommended Setup | Done (owner check pending) | BU180 | BU182 |
-| BU182 | Low-Resource Tuning | In Progress (Claude subagent) | BU181 | BU183 |
+| BU182 | Low-Resource Tuning | Done (owner check pending) | BU181 | BU183 |
 | BU183 | GPU Acceleration | Pending | BU177, BU181 | BU184 |
 | BU184 | Resource Benchmark | Pending | BU182 | BU185 |
 | BU185 | AI Provider Layer | Done (owner check pending) | BU122 | BU186 |

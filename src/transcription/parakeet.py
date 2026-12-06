@@ -7,8 +7,10 @@ machines where PyTorch GPU stacks may be unavailable or unstable.
 
 from __future__ import annotations
 
+import difflib
 import logging
 import os
+import re
 import threading
 import time
 from typing import Any, Dict, Optional
@@ -106,6 +108,55 @@ class ParakeetEngine:
         self._load_lock = threading.Lock()
         self._infer_lock = threading.Lock()
         self._last_used = time.monotonic()
+        self._pending: Dict[str, Any] = {}
+
+    def configure(self, intra_threads: Any = _UNSET, quantization: Any = _UNSET) -> bool:
+        """Change threads / precision (BU182). Applied at the next model load,
+        never mid-inference. Returns True when a loaded model is now stale and
+        should be unloaded once nothing is using it."""
+        with self._load_lock:
+            if intra_threads is not self._UNSET:
+                wanted = (intra_threads or _TRANSCRIPTION.get("intra_threads")
+                          or max(1, min(os.cpu_count() or 1, 4)))
+                if wanted != self.intra_threads:
+                    self._pending["intra_threads"] = intra_threads
+            if quantization is not self._UNSET and quantization != self._loaded_quantization:
+                self._pending["quantization"] = quantization
+            if not self._loaded:
+                self._apply_pending()
+                return False
+            if quantization is not self._UNSET and quantization == self._loaded_quantization:
+                self._pending.pop("quantization", None)
+            return bool(self._pending)
+
+    def _apply_pending(self) -> None:
+        pending, self._pending = self._pending, {}
+        if "intra_threads" in pending:
+            self.intra_threads = (pending["intra_threads"]
+                                  or _TRANSCRIPTION.get("intra_threads")
+                                  or max(1, min(os.cpu_count() or 1, 4)))
+        if "quantization" in pending:
+            self.quantization = pending["quantization"]
+
+    def _fall_back_to_installed_precision(self) -> None:
+        """Compact (int8) needs its own files; without them use full precision
+        when that is installed. Never downloads."""
+        if not self.quantization or os.path.isdir(self.model_path):
+            return
+        try:
+            from .. import model_manager
+
+            wanted = next(m for m in model_manager.required_models(self.quantization)
+                          if m.name == model_manager.PARAKEET)
+            if model_manager.is_installed(models=[wanted]):
+                return
+            full = next(m for m in model_manager.required_models(None)
+                        if m.name == model_manager.PARAKEET)
+            if model_manager.is_installed(models=[full]):
+                logger.warning("Compact Parakeet files are missing; using full precision")
+                self.quantization = None
+        except Exception as exc:  # noqa: BLE001 - the normal load reports the real problem
+            logger.debug("Precision fallback check skipped: %s", exc)
 
     def idle_seconds(self) -> float:
         """Seconds since the model was last loaded or used."""
@@ -125,6 +176,8 @@ class ParakeetEngine:
             self._load()
 
     def _load(self) -> None:
+        self._apply_pending()
+        self._fall_back_to_installed_precision()
         try:
             # Import lazily so the app can start even if the dependency is missing.
             import onnx_asr
@@ -352,6 +405,85 @@ class ParakeetEngine:
             self._model = None
             self._loaded = False
         logger.info("Parakeet model unloaded")
+
+
+# -- low-resource tuning (BU182) -------------------------------------------------
+
+INT8_MIN_AGREEMENT = 0.97  # compact Parakeet is used only when it agrees this much with full precision
+IDLE_UNLOAD_MINUTES = {"1": 60, "5": 300, "15": 900, "never": None}
+
+
+def resolve_threads(value: Any, cores: Optional[int] = None) -> Optional[int]:
+    """The "CPU threads" setting as an ONNX thread count; None means Auto."""
+    try:
+        count = int(value)
+    except (TypeError, ValueError):
+        return None
+    return max(1, min(count, cores or os.cpu_count() or count))
+
+
+def resolve_idle_seconds(value: Any, default: Optional[int] = 300) -> Optional[int]:
+    """The "unload after idle" setting in seconds; None keeps the model loaded."""
+    return IDLE_UNLOAD_MINUTES.get(str(value), default)
+
+
+def _words(text: str) -> list:
+    return re.findall(r"[\w']+", (text or "").lower())
+
+
+def word_agreement(reference: str, candidate: str) -> float:
+    """Share of words two transcripts have in common, in order (0-1)."""
+    a, b = _words(reference), _words(candidate)
+    if not a and not b:
+        return 1.0
+    if not a or not b:
+        return 0.0
+    matched = sum(block.size for block in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks())
+    return matched / max(len(a), len(b))
+
+
+def int8_passes(agreement: Optional[float]) -> bool:
+    return agreement is not None and agreement >= INT8_MIN_AGREEMENT
+
+
+def check_compact_precision(sample_path: str, engine_factory=None) -> Dict[str, Any]:
+    """Transcribe the sample with both precisions; compact is OK only when its
+    words agree with full precision at least :data:`INT8_MIN_AGREEMENT`.
+
+    Never raises: a missing sample, model or int8 CPU fault is ``ok: False``.
+    """
+    engine_factory = engine_factory or (lambda quantization: ParakeetEngine(quantization=quantization))
+    result: Dict[str, Any] = {"ok": False, "agreement": None, "checked_at": int(time.time())}
+    engines = []
+    try:
+        if not sample_path or not os.path.isfile(sample_path):
+            result["reason"] = "no sample"
+            return result
+        texts = []
+        for quantization in (None, "int8"):
+            engine = engine_factory(quantization)
+            engines.append(engine)
+            texts.append(engine.transcribe(sample_path))
+        result["agreement"] = round(word_agreement(texts[0], texts[1]), 4)
+        result["ok"] = bool(texts[0].strip()) and int8_passes(result["agreement"])
+    except Exception as exc:  # noqa: BLE001 - unsupported CPU, missing model, bad audio
+        logger.info("Compact precision check failed: %s", exc)
+        result["reason"] = str(exc)
+    finally:
+        for engine in engines:
+            try:
+                engine.unload()
+            except Exception:  # noqa: BLE001
+                pass
+    return result
+
+
+def resolve_quantization(setting: Any, check: Optional[Dict[str, Any]], avx_vnni: Optional[bool]) -> Optional[str]:
+    """"int8" only when the setting is Auto, the CPU has AVX-VNNI and the
+    accuracy check passed on this machine; otherwise full precision."""
+    if setting != "auto" or not avx_vnni or not check:
+        return None
+    return "int8" if check.get("ok") and int8_passes(check.get("agreement")) else None
 
 
 _shared_engine: Optional[ParakeetEngine] = None
