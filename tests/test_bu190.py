@@ -99,11 +99,14 @@ def test_folder_scope_never_cites_sessions_outside_the_folder(db, monkeypatch):
         seen['archive'] = {c['session_id'] for c in archive}
         return "(No relevant context"
 
-    monkeypatch.setattr('src.assistant.service.route_sessions', fake_route)
-    monkeypatch.setattr('src.assistant.service.build_routed_session_context', fake_build)
-    monkeypatch.setattr('src.assistant.service.find_archive_chunks', lambda _db, terms: [
+    # Patch the globals the method really uses: another test module can leave a
+    # second copy of src.assistant.service in sys.modules.
+    scope = AssistantAnswerService._get_all_sessions_context.__globals__
+    monkeypatch.setitem(scope, 'route_sessions', fake_route)
+    monkeypatch.setitem(scope, 'build_routed_session_context', fake_build)
+    monkeypatch.setitem(scope, 'find_archive_chunks', lambda _db, terms: [
         {'session_id': inside, 'content': 'a'}, {'session_id': outside, 'content': 'b'}])
-    monkeypatch.setattr('src.assistant.service.archive_session',
+    monkeypatch.setitem(scope, 'archive_session',
                         lambda _db, sid: {'session_id': sid, 'session_name': str(sid), 'start_time': 0})
     legacy = []
     service = _service(db)
