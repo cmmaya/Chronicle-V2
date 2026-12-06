@@ -8,7 +8,6 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 ## Running
 | BU | Worker | Where | Schema |
 |---|---|---|---|
-| BU199 | Claude subagent (default model) | worktree | none |
 | BU181 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU181) | none |
 | BU205 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU205) | v13 |
 
@@ -36,6 +35,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU198 (merge 781f3d6, schema v12)
 - BU180 (merge 81638b6; processing mode stored in sessions/<id>/processing.json)
 - BU175 (57ac242)
+- BU199 (merge, study data in <data>/study/*.json)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
