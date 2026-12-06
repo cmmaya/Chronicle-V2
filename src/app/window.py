@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout,
                                 QFrame, QAbstractItemView, QSplitter, QLineEdit, QCompleter,
                                 QToolButton, QToolBar, QBoxLayout, QSizePolicy, QInputDialog,
                                 QTabWidget, QButtonGroup, QGraphicsOpacityEffect, QFileDialog,
-                                QProgressBar)
+                                QProgressBar, QSpinBox, QKeySequenceEdit)
 from PySide6.QtCore import (Qt, QTimer, Slot, QThread, Signal,
                              QStringListModel, QSize, QPoint, QStandardPaths,
                              QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData)
@@ -52,7 +52,6 @@ from ..summarization.templates import parse_custom_summary
 from ..config import (ASSISTANT_AGENTS, SESSION, SCREENSHOT, ALLOWED_MODELS,
                       LIVE_QA, SESSION_DOCUMENTS, get_selected_model,
                       set_selected_model)
-from ..assistant.service import AssistantAnswerService
 from ..assistant.screenshot_contract import parse_screenshot_refs
 from ..assistant.document_contract import parse_document_refs
 from ..assistant.live_qa import (
@@ -98,8 +97,8 @@ from .settings_dialog import PixelToggle, SettingsDialog, _SettingCard, apply_ai
 from ..export import exporter
 from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
-from .global_hotkey import GlobalHotkey
-from ..screenshots.hotkeys import ClipboardDeduper
+from .notepad import DEFAULT_HOTKEY, NotesAssistantService, SessionGlobalHotkey, SessionNotepad
+from ..screenshots.hotkeys import ClipboardDeduper, is_reserved_by_windows, parse_hotkey
 
 logger = logging.getLogger(__name__)
 
@@ -782,7 +781,56 @@ class SpeakerSettingsDialog(SettingsDialog):
             "Suggest speaker names",
             "Offer names from earlier sessions while you rename a speaker.",
             suggestions))
+        self._add_notepad_settings(layout)
         return description
+
+    def _add_notepad_settings(self, layout):
+        window = self._window
+        position = QComboBox()
+        for label, value in (("Tab", "tab"), ("Side panel", "side"), ("Detached window", "detached")):
+            position.addItem(label, value)
+        position.setCurrentIndex(max(0, position.findData(
+            window._get_preference("notepad_position", "tab"))))
+        position.currentIndexChanged.connect(
+            lambda: window._set_notepad_preference("notepad_position", position.currentData()))
+        size = QSpinBox()
+        size.setRange(8, 32)
+        size.setValue(window._get_preference("notepad_font_size", 12))
+        size.valueChanged.connect(
+            lambda value: window._set_notepad_preference("notepad_font_size", value))
+        timestamps = PixelToggle(window._get_preference("notepad_timestamps", True))
+        timestamps.toggled.connect(
+            lambda value: window._set_notepad_preference("notepad_timestamps", value))
+        hotkey = QKeySequenceEdit(QKeySequence(window._get_preference("notepad_hotkey", DEFAULT_HOTKEY)))
+        hotkey.setMaximumSequenceLength(1)
+        hint = "Focus Notes while recording. Leave empty to turn off the shortcut."
+        hotkey_card = _SettingCard("Notes focus shortcut", hint, hotkey)
+        feedback = QLabel()
+        feedback.setWordWrap(True)
+        hotkey_card.body.addWidget(feedback)
+
+        def save_hotkey():
+            spec = hotkey.keySequence().toString(QKeySequence.PortableText)
+            if spec:
+                try:
+                    if is_reserved_by_windows(*parse_hotkey(spec)) or spec == SCREENSHOT.get("global_hotkey"):
+                        raise ValueError
+                except ValueError:
+                    feedback.setText("Choose an unused shortcut with a modifier, such as Ctrl+Shift+N.")
+                    return
+            feedback.clear()
+            window._set_notepad_preference("notepad_hotkey", spec)
+
+        hotkey.editingFinished.connect(save_hotkey)
+        for title, detail, control in (
+            ("Notepad position", "Choose where Notes opens beside the transcript.", position),
+            ("Notepad font size", "Set the size of the text you type in Notes.", size),
+            ("Show note timestamps", "Hover over a note to see its time and nearby transcript.", timestamps),
+        ):
+            control.setAccessibleName(title)
+            layout.addWidget(_SettingCard(title, detail, control))
+        hotkey.setAccessibleName("Notes focus shortcut")
+        layout.addWidget(hotkey_card)
 
 
 class MainWindow(QMainWindow):
@@ -985,10 +1033,22 @@ class MainWindow(QMainWindow):
         self._summary_windows = {}  # session_id -> open (non-modal) summary window
         self._viewers_hidden_for_capture = []
         self._capture_in_progress = False
-        self._capture_hotkey = GlobalHotkey(lambda: int(self.winId()), parent=self)
+        self._capture_hotkey = SessionGlobalHotkey(lambda: int(self.winId()), parent=self)
         self._capture_hotkey.activated.connect(self._on_capture_hotkey)
         self._capture_hotkey_fallback = None
         self._capture_hotkey_failed_spec = None
+        self._notepad = None
+        self._notes_dialog = None
+        self._notes_tabs = None
+        self._detached_notes_tabs = None
+        self._notes_global_hotkey = SessionGlobalHotkey(
+            lambda: int(self.winId()), hotkey_id=0xB191, parent=self)
+        self._notes_global_hotkey.activated.connect(self._focus_live_notes)
+        self._notes_shortcut = QShortcut(self)
+        self._notes_shortcut.setContext(Qt.ApplicationShortcut)
+        self._notes_shortcut.activated.connect(self._focus_live_notes)
+        self._notes_shortcut.setEnabled(False)
+        self._notes_hotkey_state = None
         self._clipboard_deduper = ClipboardDeduper()
         if SCREENSHOT.get("import_clipboard_snips"):
             QApplication.clipboard().dataChanged.connect(self._on_clipboard_changed)
@@ -1198,9 +1258,12 @@ class MainWindow(QMainWindow):
             )
 
             # Initialize Assistant Answer Service
-            self.assistant_service = AssistantAnswerService(
+            self.assistant_service = NotesAssistantService(
                 db=self.session_manager.db
             )
+
+            self._notepad = SessionNotepad(self.session_manager.db, self)
+            self._apply_notepad_preferences()
 
             # Track active/selected session for assistant
             self._active_session_id = None
@@ -3234,6 +3297,11 @@ class MainWindow(QMainWindow):
         scope_row.addStretch(1)
         scope_row.addWidget(self._scope_label)
         scope_row.addWidget(self._documents_chip)
+        self._notes_button = QPushButton("Notes")
+        self._notes_button.setToolTip("Open notes for the displayed session")
+        self._notes_button.clicked.connect(self._open_notes)
+        self._notes_button.hide()
+        scope_row.addWidget(self._notes_button)
         scope_row.addStretch(1)
         layout.addLayout(scope_row)
 
@@ -3514,8 +3582,121 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._inserted_transcript_caption)
 
         transcription_view = self._create_transcription_view()
-        layout.addWidget(transcription_view, 1)
+        self._notes_tabs = self._add_transcript_tabs(layout, transcription_view)
         return panel
+
+    def _add_transcript_tabs(self, layout, transcript):
+        splitter = QSplitter(Qt.Horizontal)
+        splitter.setChildrenCollapsible(False)
+        tabs = QTabWidget()
+        tabs.setTabBarAutoHide(True)
+        tabs.addTab(transcript, "Transcript")
+        splitter.addWidget(tabs)
+        layout.addWidget(splitter, 1)
+        return tabs
+
+    def _set_notepad_preference(self, key, value):
+        self._set_preference(key, value)
+        self._apply_notepad_preferences()
+        self._sync_notes_shortcut(getattr(self, "_is_recording", False))
+
+    def _apply_notepad_preferences(self):
+        if self._notepad is None:
+            return
+        self._notepad.set_font_size(self._get_preference("notepad_font_size", 12))
+        self._notepad.timestamps = self._get_preference("notepad_timestamps", True)
+        self._dock_notepad()
+
+    def _dock_notepad(self):
+        notes = getattr(self, "_notepad", None)
+        if notes is None:
+            return
+        tabs = self._detached_notes_tabs or self._notes_tabs
+        position = self._get_preference("notepad_position", "tab")
+        splitter = tabs.parentWidget()
+        if position == "tab" and tabs.indexOf(notes) >= 0:
+            return
+        if position == "side" and splitter.indexOf(notes) >= 0:
+            return
+        if position == "detached" and self._notes_dialog and notes.parentWidget() is self._notes_dialog:
+            return
+        notes.hide()
+        previous_tabs = getattr(self, "_notes_host", None)
+        if previous_tabs and previous_tabs.indexOf(notes) >= 0:
+            previous_tabs.removeTab(previous_tabs.indexOf(notes))
+        self._notes_host = tabs
+        if position == "detached":
+            self._put_notes_in_dialog()
+            return
+        if self._notes_dialog:
+            self._notes_dialog.hide()
+        if position == "side":
+            splitter.addWidget(notes)
+            splitter.setSizes([1, 1])
+            notes.show()
+        else:
+            tabs.addTab(notes, "Notes")
+
+    def _put_notes_in_dialog(self):
+        if self._notes_dialog is None:
+            self._notes_dialog = QDialog(self)
+            self._notes_dialog.setWindowTitle("Session notes")
+            self._notes_dialog.resize(470, 420)
+            QVBoxLayout(self._notes_dialog)
+        self._notes_dialog.layout().addWidget(self._notepad)
+        self._notepad.show()
+
+    def _sync_notepad_session(self):
+        notes = getattr(self, "_notepad", None)
+        if notes is None:
+            return
+        session_id = self._current_display_session_id()
+        self._notes_button.setVisible(session_id is not None)
+        notes.set_session(session_id)
+
+    def _open_notes(self):
+        if self._notepad is None or self._current_display_session_id() is None:
+            return
+        self._sync_notepad_session()
+        self._dock_notepad()
+        notes = self._notepad
+        tabs = self._detached_notes_tabs or self._notes_tabs
+        if self._get_preference("notepad_position", "tab") == "detached":
+            target = self._notes_dialog
+        else:
+            if not self._detached_window and not self._is_full_size():
+                self._on_detach_transcription()
+                tabs = self._detached_notes_tabs
+            if tabs.indexOf(notes) >= 0:
+                tabs.setCurrentWidget(notes)
+            target = tabs.window()
+        if target.isMinimized():
+            target.showNormal()
+        else:
+            target.show()
+        target.raise_()
+        target.activateWindow()
+        notes.focus_editor()
+
+    def _focus_live_notes(self):
+        active = self.session_manager.get_active_session() if self.session_manager else None
+        if active is None or active.status != Session.STATUS_ACTIVE:
+            return
+        if self._current_display_session_id() != active.id:
+            self._switch_scope_to_specific(active.id, active.name)
+        self._open_notes()
+
+    def _sync_notes_shortcut(self, recording):
+        spec = self._get_preference("notepad_hotkey", DEFAULT_HOTKEY) if recording else ""
+        if spec == self._notes_hotkey_state:
+            return
+        self._notes_hotkey_state = spec
+        self._notes_global_hotkey.unregister()
+        use_fallback = bool(spec and not self._notes_global_hotkey.register(spec))
+        self._notes_shortcut.setKey(QKeySequence(spec))
+        self._notes_shortcut.setEnabled(use_fallback)
+        if use_fallback:
+            self._on_status_update("Notes shortcut is available while Chronicle has focus.")
 
     def _cycle_transcription_filter(self):
         """Show a dropdown menu with transcript filter options."""
@@ -5051,7 +5232,8 @@ class MainWindow(QMainWindow):
                               parent=self._detached_container)
         )
 
-        outer.addWidget(self._detached_scroll_area, 1)
+        self._detached_notes_tabs = self._add_transcript_tabs(outer, self._detached_scroll_area)
+        self._dock_notepad()
         return panel
 
     def _on_transcript_background_press(self, _row, _obj, event) -> bool:
@@ -6320,6 +6502,8 @@ class MainWindow(QMainWindow):
                 self._detached_window.finished.disconnect(self._on_close_detached_window)
             except RuntimeError:
                 pass  # Signal was already disconnected
+            self._detached_notes_tabs = None
+            self._dock_notepad()
             self._detached_window.close()
             self._detached_window = None
             self._detached_scroll_area = None
@@ -6409,6 +6593,9 @@ class MainWindow(QMainWindow):
         # BU118: the mute toggles follow the recorder, so they enable with
         # capture and come back unmuted for a new session.
         self._update_mute_controls()
+
+        self._sync_notepad_session()
+        self._sync_notes_shortcut(bool(active_session and active_session.status == Session.STATUS_ACTIVE))
 
         # BU110: the capture hotkey is held only while a session is live.
         self._sync_capture_hotkey(bool(
@@ -7633,6 +7820,7 @@ class MainWindow(QMainWindow):
             self._scope_label.setVisible(True)
 
         self._update_documents_chip()
+        self._sync_notepad_session()
 
         # Also update summary icon state
         self._update_summary_icon_state()
@@ -10202,6 +10390,15 @@ class MainWindow(QMainWindow):
             else:
                 event.ignore()
                 return
+
+        notes = getattr(self, "_notepad", None)
+        if notes is not None and not notes.prepare_close(self.close):
+            event.ignore()
+            return
+        if notes is not None:
+            self._notes_global_hotkey.unregister()
+            if self._notes_dialog:
+                self._notes_dialog.close()
 
         # Closing for real: give the capture hotkey back to the system (BU110).
         self._capture_hotkey.unregister()

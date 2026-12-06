@@ -72,9 +72,13 @@ Local Parakeet is the default. Cloud transcription sends recorded audio to the p
 | Session documents (.txt, .md, .pdf, .docx) attached to a session and used by the assistant | Available | All Sessions → session menu → Documents |
 | Detached transcript window (stay-on-top) | Available | |
 | Folders (projects, clients, courses), tags, folder-wide questions | Planned (BU190) | Local folder and tag storage is ready. BU190 adds the interface and folder-wide questions. Deleting a folder leaves its sessions under Unfiled. |
-| Live notepad with timestamped notes | Planned (BU191) | Position, font size, focus hotkey |
+| Live notepad with timestamped notes | Available (BU191) | Select a session and click **Notes** to write or edit Markdown. Notes save locally as you type. Hover over a paragraph for its time and nearby transcript. Settings → General controls position, font size, timestamps, and the focus shortcut. |
 | Read the calendar to name and file sessions | Planned (BU200) | Calendars, matching rules |
 | Pre-meeting brief from related past sessions | Planned (BU201) | On/off, lead time |
+
+When recording, **Ctrl+Shift+N** focuses Notes from another app on Windows. If the system shortcut
+is unavailable, it works while Chronicle has focus. Specific Session answers can cite saved text as
+**User note** evidence.
 
 ## 5. AI assistant and summaries
 

@@ -1339,3 +1339,38 @@ use the source launch and track the packaging fix separately.
 Validation passed all 4 BU188 tests and 61 related tests. The full offscreen suite used
 a temporary ALSA null device and reported 1,454 passed, 41 failed, 7 collection errors
 and 85 subtests passed. Failure and collection-error IDs match the prior BU194 baseline.
+
+## BU191
+
+### Summary
+
+Added a Markdown notepad for live and past sessions. Paragraphs keep their timestamps across edits,
+and hovering shows nearby transcript text. Notes autosave locally and appear as User note evidence
+in Specific Session answers.
+
+### Files Changed
+
+- `src/app/notepad.py` and `src/app/window.py` add the editor, window placement, General settings,
+  recording shortcut, and Specific Session prompt integration.
+- `src/storage/database.py` adds the v10 migration and transactional note and search-index writes.
+- `tests/test_bu191.py` covers the migration, autosave, anchoring, transcript lookup, and assistant
+  evidence. `tests/test_bu193.py` checks the shared current schema constant after migration.
+- Updated the BU spec, build-plan index, user features, and current state.
+
+### Important Decisions
+
+- Autosave starts 750 ms after the first unsaved edit. A dedicated worker persists notes and their
+  full-text chunks together, independent of transcription and summarization jobs.
+- The Windows notes and screenshot shortcuts use separate registration IDs. An in-app shortcut
+  covers platforms or sessions where native registration is unavailable.
+
+### Recovery Notes
+
+- On a write error, Chronicle keeps the draft and retries. Normal close waits for pending saves.
+  The existing migration backup preserves the pre-v10 database.
+- Owner check pending. During a real call, focus Notes from the call window, type several Markdown
+  paragraphs while transcription updates, and check hover context, responsiveness and persistence.
+- Offscreen verification passed five BU191 tests and 86 related tests. The full suite reported
+  1,414 passed, 41 failed in the existing test groups, and seven collection errors. The seventh
+  collection error came from SoundCard opening PulseAudio inside the sandbox. A temporary ALSA null
+  device allowed PortAudio to initialize for the run.

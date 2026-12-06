@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QPushButton, QVB
 
 from src.app import templates_dialog
 from src.app.templates_dialog import TemplateSessionManager, TemplatesPage
-from src.storage.database import Database
+from src.storage.database import SCHEMA_VERSION, Database
 from src.summarization.generator import SummaryGenerator
 from src.summarization.templates import (
     TemplateRegistry, export_template, generate_template_summary, import_template, parse_custom_summary,
@@ -48,7 +48,7 @@ def test_migrate_from_v8(db, tmp_path):
     migrated = Database(db.db_path)
     migrated.connect()
     try:
-        assert migrated.connection.execute("PRAGMA user_version").fetchone()[0] == 9
+        assert migrated.connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert migrated.get_session(session)["folder_id"] == folder
         assert migrated.get_folder(folder)["default_template_id"] is None
         assert migrated.connection.execute("SELECT name FROM session_speakers").fetchone()[0] == "Ada"

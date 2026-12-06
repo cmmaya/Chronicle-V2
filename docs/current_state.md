@@ -21,6 +21,10 @@
   text or clipboard, or a session folder to a Markdown ZIP. Defaults live in Settings → General.
   Folder export uses BU189 data, personal notes use BU191 data, and renamed speakers use BU196 data.
 
+- BU191 done, owner check pending. Schema v10 adds local Markdown notes with paragraph anchors and
+  autosave. Notes open from the session or recording shortcut, and saved notes supply Specific
+  Session assistant evidence and searchable RAG chunks.
+
 ## Target Architecture
 
 Chronicle is a local-first desktop app for developers and students (see docs/project_brief.md).

@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -697,6 +697,105 @@ class Database:
                   for name, kind, instructions, sections in builtin_template_rows()))
             conn.commit()
 
+        if from_version < 10:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS session_notes (
+                    session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                    block_id TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    timestamp INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    position INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (session_id, block_id)
+                )
+            """)
+            conn.commit()
+
+    def get_session_notes(self, session_id: int) -> List[Dict[str, Any]]:
+        rows = self.connection.execute("""
+            SELECT block_id, text, timestamp, updated_at FROM session_notes
+            WHERE session_id = ? ORDER BY position
+        """, (session_id,))
+        return [dict(row) for row in rows]
+
+    def save_session_notes(self, session_id: int, blocks: List[Dict[str, Any]]) -> None:
+        """Save the editor snapshot and its searchable copy in one transaction."""
+        now = int(datetime.now().timestamp())
+        conn = self.connection
+        with conn:
+            cursor = conn.cursor()
+            # Take the write lock before testing existence so a queued save
+            # cannot bring back notes after another connection purges a session.
+            cursor.execute("BEGIN IMMEDIATE")
+            if not cursor.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone():
+                return
+            previous = self.get_session_notes(session_id)
+            if [{k: row[k] for k in ("block_id", "text", "timestamp")} for row in previous] == blocks:
+                return
+            by_id = {row["block_id"]: row for row in previous}
+            cursor.execute("DELETE FROM session_notes WHERE session_id = ?", (session_id,))
+            cursor.executemany("""
+                INSERT INTO session_notes (session_id, block_id, text, timestamp, updated_at, position)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                (session_id, block["block_id"], block["text"], block["timestamp"],
+                 by_id[block["block_id"]]["updated_at"]
+                 if block["block_id"] in by_id and by_id[block["block_id"]]["text"] == block["text"]
+                 else now, position)
+                for position, block in enumerate(blocks)
+            ))
+
+            self._delete_session_note_index(cursor, session_id)
+            if not any(block["text"].strip() for block in blocks):
+                return
+            cursor.execute("""
+                INSERT INTO rag_documents
+                    (source_type, source_id, session_id, timestamp, title, created_at, updated_at)
+                VALUES ('user_note', ?, ?, ?, 'User note', ?, ?)
+            """, (session_id, session_id, blocks[0]["timestamp"], now, now))
+            document_id = cursor.lastrowid
+            cursor.executemany("""
+                INSERT INTO rag_chunks
+                    (document_id, session_id, chunk_index, content, start_timestamp, end_timestamp,
+                     source, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'User note', ?)
+            """, (
+                (document_id, session_id, position, "User note: " + block["text"],
+                 block["timestamp"], block["timestamp"], now)
+                for position, block in enumerate(blocks) if block["text"].strip()
+            ))
+            cursor.execute("""
+                INSERT INTO rag_fts (rowid, content, source_type, session_id, document_id, chunk_id)
+                SELECT id, content, 'user_note', session_id, document_id, id
+                FROM rag_chunks WHERE document_id = ?
+            """, (document_id,))
+
+    def _delete_session_note_index(self, cursor, session_id: int) -> None:
+        row = cursor.execute("""
+            SELECT id FROM rag_documents WHERE session_id = ? AND source_type = 'user_note'
+        """, (session_id,)).fetchone()
+        if row is None:
+            return
+        document_id = row[0]
+        self._delete_fts_rows(cursor, (
+            chunk[0] for chunk in cursor.execute(
+                "SELECT id FROM rag_chunks WHERE document_id = ?", (document_id,)
+            ).fetchall()
+        ))
+        cursor.execute("DELETE FROM rag_chunks WHERE document_id = ?", (document_id,))
+        cursor.execute("DELETE FROM rag_documents WHERE id = ?", (document_id,))
+
+    def get_transcript_near_note(self, session_id: int, timestamp: int) -> List[str]:
+        session = self.get_session(session_id) or {}
+        table = "diarized_transcripts" if (
+            session.get("diarization_enabled") and session.get("diarization_status") == "ready"
+        ) else "transcripts"
+        rows = self.connection.execute(f"""
+            SELECT text FROM {table} WHERE session_id = ? AND timestamp BETWEEN ? AND ?
+            ORDER BY timestamp LIMIT 8
+        """, (session_id, timestamp - 20, timestamp + 20))
+        return [row[0] for row in rows]
+
     def create_session(self, name: str, start_time: datetime, status: str = 'active', 
                        transcription_status: str = 'none', summary_status: str = 'none',
                        origin: str = SESSION_ORIGIN_RECORDED) -> int:
@@ -826,6 +925,8 @@ class Database:
             cursor.execute('DELETE FROM calendar_events WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM session_documents WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM diarized_transcripts WHERE session_id = ?', (session_id,))
+            self._delete_session_note_index(cursor, session_id)
+            cursor.execute('DELETE FROM session_notes WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM sessions WHERE id = ?', (session_id,))
             self.connection.commit()
         except sqlite3.Error as e:
@@ -895,6 +996,7 @@ class Database:
             cursor.execute('DELETE FROM screenshots WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM calendar_events WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM session_documents WHERE session_id = ?', (session_id,))
+            cursor.execute('DELETE FROM session_notes WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM sessions WHERE id = ?', (session_id,))
 
             self.connection.commit()
@@ -2198,6 +2300,12 @@ class Database:
             cursor.execute('DELETE FROM diarized_transcripts')
             cursor.execute('DELETE FROM screenshots')
             cursor.execute('DELETE FROM summaries')
+            note_sessions = cursor.execute(
+                "SELECT session_id FROM rag_documents WHERE source_type = 'user_note'"
+            ).fetchall()
+            for row in note_sessions:
+                self._delete_session_note_index(cursor, row[0])
+            cursor.execute('DELETE FROM session_notes')
             cursor.execute('DELETE FROM sessions')
             cursor.execute('DELETE FROM tags')
             cursor.execute('DELETE FROM folders')
