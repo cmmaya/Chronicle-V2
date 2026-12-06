@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF, QSignalBlocker,
-    Qt, QThread, QTimer, QVariantAnimation, Signal,
+    Qt, QThread, QTimer, QVariantAnimation, Signal, Slot,
 )
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
@@ -660,6 +660,28 @@ class _TranscriptionCard(_SettingCard):
         if message in ("API key saved.", "API key removed."):
             self.key.clear()
         self.result.setText(message)
+
+
+class _HardwareCard(_SettingCard):
+    def __init__(self):
+        self.check_button = _centered_button("Check my computer again", 210)
+        super().__init__("Recommended setup", "Suggests a processing mode based on your computer.",
+                         self.check_button)
+        self.result = _label("", MUTED, 9.5, wrap=True)
+        self.body.addWidget(self.result)
+        self.check_button.clicked.connect(self._check)
+
+    def _check(self):
+        from .setup_wizard import HardwareCheck
+
+        self.check_button.setEnabled(False)
+        self.result.setText("Checking your computer…")
+        HardwareCheck.start(self._show_recommendation)
+
+    @Slot(object)
+    def _show_recommendation(self, recommendation):
+        self.result.setText(f"{recommendation.reason} You can change your default under Processing mode.")
+        self.check_button.setEnabled(True)
 
 
 class _ProcessingModeCard(_SettingCard):
@@ -1415,6 +1437,7 @@ class SettingsDialog(QDialog):
         engine_card = _TranscriptionCard(self._window)
         layout.addWidget(engine_card)
         layout.addWidget(_ProcessingModeCard(self._window, engine_card))
+        layout.addWidget(_HardwareCard())
         layout.addWidget(_SettingCard("Background work", "Limits for memory and CPU used by background jobs will appear here."))
         self._refresh_storage_details()
         return "How much disk, memory and CPU Chronicle uses."

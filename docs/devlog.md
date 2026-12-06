@@ -1780,3 +1780,48 @@ number of questions, output language and which lectures of a folder are ticked b
   export to Anki and import the CSV (File → Import), and try difficulty/count/language settings.
 - Tests: 11 BU199 tests pass (AI calls mocked). Full suite: known failures only (test_assistant_service,
   test_openrouter_client, test_bu114/116/117/147/149/152); collection errors unchanged.
+
+## BU181
+
+### Summary
+
+- First-run setup checks the computer in the background and suggests Live or Light.
+  Users can accept the suggestion, select either local mode, or keep their settings.
+- Settings → Storage & Performance → **Check my computer again** runs the check
+  on demand and shows the recommendation alongside the editable processing defaults.
+
+### Files Changed
+
+- `src/hardware.py` inventories RAM, logical cores, CPU flags, indicators of GPU support
+  and battery presence using local OS information. Missing fields are allowed.
+- `src/app/setup_wizard.py` adds the recommendation page and a shared background check.
+  `src/app/settings_dialog.py` adds the Settings card.
+- `tests/test_bu181.py` covers mocked hardware profiles, conservative fallback, the
+  synthetic Linux probe and offscreen wizard and Settings behavior.
+- Updated the BU spec, build-plan index, features and current state.
+
+### Important Decisions
+
+- Recommend Live with at least 12 GiB installed, 4 GiB available and four logical
+  cores. Otherwise recommend Light. Both recommendations use local Parakeet.
+- Compact precision is a candidate only when the CPU reports AVX2 and AVX-VNNI.
+  Windows can leave AVX-VNNI unknown when its feature provider omits the flag.
+  BU182 owns the accuracy gate for enabling int8, and BU183 owns GPU execution.
+- The wizard saves an accepted mode through the existing JSON preferences.
+  The Settings recheck shows a suggestion without saving changes.
+
+### Recovery Notes
+
+- If memory or core information is unavailable, setup recommends Light and still
+  offers Live. If saving fails, fix the data folder permissions and retry, or keep
+  the current settings. Both mode and engine can be changed later in Settings.
+- On an approximately 8 GB machine and a 16–32 GB machine with at least 4 GB free,
+  start setup with fresh preferences. Check that the page stays responsive and
+  suggests Light and Live, respectively. Accept on one machine and override on
+  the other. Finish setup and confirm the start pop-up shows the saved mode.
+  In Settings, change the mode, run the recheck twice, and confirm your choice
+  is still selected and the transcription engine is editable.
+- Offscreen tests passed for BU181 (11) and the related suite (89 passed, one skipped,
+  two subtests passed). With a temporary ALSA null device, the full run reported
+  1,587 passed, 41 failed, one skipped, seven collection errors and 85 subtests passed.
+  The failed test and collection-error lists match the earlier BU175 full run.

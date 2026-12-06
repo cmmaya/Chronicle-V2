@@ -20,13 +20,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QIODevice, QSaveFile, Qt, QThread, Signal
+from PySide6.QtCore import QObject, QIODevice, QRunnable, QSaveFile, Qt, QThread, QThreadPool, Signal, Slot
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar,
+    QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar,
     QPushButton, QVBoxLayout, QWizard, QWizardPage,
 )
 
-from .. import model_manager, paths, secrets
+from .. import hardware, model_manager, paths, secrets
 from ..config import APP_VERSION
 from . import theme
 from .pixel_theme import app_qss
@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 LOCATION = "location"
 DISPLAY_NAME = "display_name"
+HARDWARE = "hardware"
 API_KEY = "api_key"
 DOWNLOAD = "download"
 ALL_PAGES = [LOCATION, DISPLAY_NAME, API_KEY, DOWNLOAD]
@@ -306,6 +307,118 @@ class LocationPage(QWizardPage):
         return True
 
 
+def _read_preferences() -> dict:
+    try:
+        preferences = json.loads(paths.preferences_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(preferences, dict):
+        raise ValueError("Expected a preferences object")
+    return preferences
+
+
+def _save_preferences(preferences: dict) -> None:
+    payload = json.dumps(preferences).encode("utf-8")
+    output = QSaveFile(str(paths.preferences_path()))
+    if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload):
+        raise OSError(output.errorString())
+    if not output.commit():
+        raise OSError(output.errorString())
+
+
+class _HardwareSignals(QObject):
+    ready = Signal(object)
+
+
+class HardwareCheck(QRunnable):
+    """One background check, with results delivered to a GUI slot."""
+
+    def __init__(self, receiver):
+        super().__init__()
+        self.signals = _HardwareSignals()
+        self.signals.ready.connect(receiver, Qt.QueuedConnection)
+
+    def run(self):
+        try:
+            profile = hardware.probe()
+        except Exception:
+            logger.exception("Hardware check failed")
+            profile = hardware.HardwareProfile()
+        self.signals.ready.emit(hardware.recommend(profile))
+
+    @classmethod
+    def start(cls, receiver):
+        QThreadPool.globalInstance().start(cls(receiver))
+
+
+class HardwarePage(QWizardPage):
+    def __init__(self):
+        super().__init__()
+        self.setTitle("Recommended setup")
+        self._checking = False
+        self._recommendation = None
+        self.message = _label("Checking your computer…", "SetupNote")
+        self.mode = QComboBox()
+        self.mode.setAccessibleName("Default processing mode")
+        self.mode.addItem("Use the recommendation", "recommended")
+        self.mode.addItem("Live — transcribe on this computer while recording", "live")
+        self.mode.addItem("Light — transcribe after recording", "light")
+        self.mode.addItem("Keep current settings", "keep")
+        self.mode.setEnabled(False)
+        self.error_label = _label("", "SetupError")
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.message)
+        layout.addWidget(self.mode)
+        layout.addWidget(_label("You can change your mode or set up cloud transcription in "
+                                "Settings → Storage & Performance.", "SetupNote"))
+        layout.addWidget(self.error_label)
+        layout.addStretch(1)
+
+    def initializePage(self):
+        if self._checking or self._recommendation is not None:
+            return
+        try:
+            preferences = _read_preferences()
+        except (OSError, ValueError):
+            self.mode.setCurrentIndex(self.mode.findData("keep"))
+        else:
+            if {"processing_mode", "transcription_engine"} & preferences.keys():
+                self.mode.setCurrentIndex(self.mode.findData("keep"))
+        self._checking = True
+        HardwareCheck.start(self._show_recommendation)
+
+    @Slot(object)
+    def _show_recommendation(self, recommendation):
+        self._checking = False
+        self._recommendation = recommendation
+        self.message.setText(recommendation.reason)
+        self.mode.setEnabled(True)
+        self.completeChanged.emit()
+
+    def isComplete(self):
+        return self._recommendation is not None
+
+    def validatePage(self):
+        choice = self.mode.currentData()
+        if choice == "keep":
+            return True
+        if self._recommendation is None:
+            return False
+        try:
+            preferences = _read_preferences()
+            preferences["processing_mode"] = self._recommendation.mode if choice == "recommended" else choice
+            if choice == "recommended" or choice == "live":
+                preferences["transcription_engine"] = self._recommendation.engine if choice == "recommended" else "parakeet"
+            _save_preferences(preferences)
+        except (OSError, ValueError):
+            logger.exception("Could not save the recommended setup")
+            self.error_label.setText("Could not save your choice. Check that your data folder is "
+                                     "writable, or choose Keep current settings to continue.")
+            return False
+        self.error_label.clear()
+        return True
+
+
 class DisplayNamePage(QWizardPage):
     def __init__(self):
         super().__init__()
@@ -326,20 +439,9 @@ class DisplayNamePage(QWizardPage):
         name = self.name_edit.text().strip()
         try:
             if name:
-                path = paths.preferences_path()
-                try:
-                    preferences = json.loads(path.read_text(encoding="utf-8"))
-                except FileNotFoundError:
-                    preferences = {}
-                if not isinstance(preferences, dict):
-                    raise ValueError("Expected a preferences object")
+                preferences = _read_preferences()
                 preferences["speaker_display_name"] = name
-                payload = json.dumps(preferences).encode("utf-8")
-                output = QSaveFile(str(path))
-                if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload):
-                    raise OSError(output.errorString())
-                if not output.commit():
-                    raise OSError(output.errorString())
+                _save_preferences(preferences)
             _mark_done(DISPLAY_NAME)
         except (OSError, ValueError):
             logger.exception("Could not save the setup display name")
@@ -610,7 +712,7 @@ class DonePage(QWizardPage):
         self.setTitle("All set")
 
 
-_PAGE_CLASSES = {LOCATION: LocationPage, DISPLAY_NAME: DisplayNamePage,
+_PAGE_CLASSES = {LOCATION: LocationPage, HARDWARE: HardwarePage, DISPLAY_NAME: DisplayNamePage,
                  API_KEY: ApiKeyPage, DOWNLOAD: DownloadPage}
 
 
@@ -634,6 +736,10 @@ class SetupWizard(QWizard):
         self.pages: Dict[str, QWizardPage] = {}
         if framed:
             self.addPage(WelcomePage())
+        # The optional display-name step already identifies first-run onboarding.
+        pages = list(pages)
+        if DISPLAY_NAME in pages and HARDWARE not in pages:
+            pages.insert(pages.index(DISPLAY_NAME), HARDWARE)
         for name in pages:
             self.pages[name] = _PAGE_CLASSES[name]()
             self.addPage(self.pages[name])
