@@ -183,7 +183,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU169 | Speakers In Assistant Context | Done | BU165, BU168 | BU170 |
 | BU170 | Diarization Visual And Real-Session QA | In Progress | BU166, BU167, BU168, BU169 | none |
 | BU171 | Storage & Performance Settings Page | Done | BU160 | BU172 |
-| BU172 | Compress Session Audio After Recording | Pending | BU171 | BU173 |
+| BU172 | Compress Session Audio After Recording | In Progress (Claude subagent) | BU171 | BU173 |
 | BU173 | Use Compressed Audio Everywhere | Pending | BU172 | BU174 |
 | BU174 | Audio Retention Setting | Pending | BU173 | BU175 |
 | BU175 | Storage Breakdown And Clean-Up Actions | Pending | BU174 | BU176 |
@@ -197,8 +197,8 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU183 | GPU Acceleration | Pending | BU177, BU181 | BU184 |
 | BU184 | Resource Benchmark | Pending | BU182 | BU185 |
 | BU185 | AI Provider Layer | Done (owner check pending) | BU122 | BU186 |
-| BU186 | AI Provider Settings | Pending | BU185 | BU187 |
-| BU187 | MCP Server: Let Coding Agents Read Your Sessions | Pending | BU185 | BU188 |
+| BU186 | AI Provider Settings | In Progress (Claude subagent) | BU185 | BU187 |
+| BU187 | MCP Server: Let Coding Agents Read Your Sessions | In Progress (Claude subagent) | BU185 | BU188 |
 | BU188 | Connect To Claude Code / Codex Settings Page | Pending | BU186, BU187 | BU189 |
 | BU189 | Folders And Tags (Data Model) | In Progress (Codex agent) | BU105 | BU190 |
 | BU190 | Folders In The Interface And Folder-Wide Questions | Pending | BU189 | BU191 |
