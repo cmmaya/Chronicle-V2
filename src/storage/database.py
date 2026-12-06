@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -716,6 +716,25 @@ class Database:
             self._add_column(cursor, 'sessions', 'keep_audio INTEGER NOT NULL DEFAULT 0')
             conn.commit()
 
+        if from_version < 12:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS action_items (
+                    id INTEGER PRIMARY KEY,
+                    session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                    text TEXT NOT NULL,
+                    owner TEXT,
+                    due_date TEXT,
+                    source_timestamp INTEGER,
+                    done INTEGER NOT NULL DEFAULT 0,
+                    manual INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+            """)
+            cursor.execute(
+                'CREATE INDEX IF NOT EXISTS idx_action_items_session ON action_items(session_id)')
+            conn.commit()
+
     def get_session_notes(self, session_id: int) -> List[Dict[str, Any]]:
         rows = self.connection.execute("""
             SELECT block_id, text, timestamp, updated_at FROM session_notes
@@ -932,6 +951,7 @@ class Database:
             cursor.execute('DELETE FROM diarized_transcripts WHERE session_id = ?', (session_id,))
             self._delete_session_note_index(cursor, session_id)
             cursor.execute('DELETE FROM session_notes WHERE session_id = ?', (session_id,))
+            cursor.execute('DELETE FROM action_items WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM sessions WHERE id = ?', (session_id,))
             self.connection.commit()
         except sqlite3.Error as e:
@@ -1002,6 +1022,7 @@ class Database:
             cursor.execute('DELETE FROM calendar_events WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM session_documents WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM session_notes WHERE session_id = ?', (session_id,))
+            cursor.execute('DELETE FROM action_items WHERE session_id = ?', (session_id,))
             cursor.execute('DELETE FROM sessions WHERE id = ?', (session_id,))
 
             self.connection.commit()
@@ -1050,6 +1071,7 @@ class Database:
             ('summaries', 'DELETE FROM summaries WHERE session_id NOT IN (SELECT id FROM sessions)'),
             ('calendar_events', 'DELETE FROM calendar_events WHERE session_id NOT IN (SELECT id FROM sessions)'),
             ('session_documents', 'DELETE FROM session_documents WHERE session_id NOT IN (SELECT id FROM sessions)'),
+            ('action_items', 'DELETE FROM action_items WHERE session_id NOT IN (SELECT id FROM sessions)'),
         )
         removed = {}
         for table, sql in statements:
@@ -2311,6 +2333,7 @@ class Database:
             for row in note_sessions:
                 self._delete_session_note_index(cursor, row[0])
             cursor.execute('DELETE FROM session_notes')
+            cursor.execute('DELETE FROM action_items')
             cursor.execute('DELETE FROM sessions')
             cursor.execute('DELETE FROM tags')
             cursor.execute('DELETE FROM folders')
