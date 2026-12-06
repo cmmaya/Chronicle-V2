@@ -84,7 +84,7 @@ Design rules for every feature:
 | Smart search: rare words, stems, stop words, follow-up questions, EN/ES accents | Available | |
 | Live answers: detects questions during the call and suggests answers from the transcript and documents | Available | Transcript window settings menu: mode, auto-answer, models |
 | Speaker-aware answers ("what did Speaker 2 ask?") | Available | |
-| Choose the AI service: OpenRouter, OpenAI, Anthropic, local (Ollama / LM Studio), custom URL; a model per feature | Planned (BU185, BU186) | Settings → AI. Currently: OpenRouter + model picker |
+| Choose the AI service: OpenRouter, OpenAI, Anthropic, local (Ollama / LM Studio), custom URL; a model per feature | Available (BU185, BU186) | Settings → AI: 1) pick the service, 2) key or server address + "Test connection" (green tick or a plain error such as "Key rejected" / "Ollama is not running"), 3) the model (lists load from the service). Advanced: a model for Summaries, Assistant, Live answers and Screenshot descriptions, temperature, assistant instructions. "OFFLINE" badge when everything runs locally. Your OpenRouter key and model are kept on upgrade |
 | Enhance my notes (merge your notes with the transcript) | Planned (BU192) | Style, template, language |
 | Custom templates (standup, 1:1, lecture, interview…) with per-folder defaults | Planned (BU193) | Settings → Templates |
 | Action items with owner, due date and transcript link; cross-session list | Planned (BU198) | Auto-extract, your name |
@@ -105,7 +105,7 @@ Design rules for every feature:
 |---|---|---|
 | One shared transcription model, unloaded after 5 min idle | Available | |
 | Background processing (stop/close never freeze the window) | Available | |
-| API keys in the system credential store | Available | Settings → API Key |
+| API keys in the system credential store (one per AI service) | Available | Settings → AI |
 | Data folder separate from the install folder | Available | Chosen in the setup wizard |
 | Storage & Performance page with disk usage | Available (BU171) | Settings → Storage & Performance: total disk used, split into audio, screenshots, documents, database and models; data folder path with an Open folder button. Measured in the background |
 | Compress audio after each session (~10× smaller) | Planned (BU172, BU173) | On by default; quality choice |

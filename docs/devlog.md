@@ -1065,3 +1065,33 @@ Important Decisions:
 Recovery Notes:
 - Later BUs (BU172-BU183) replace the placeholder cards in _build_storage with real controls.
 - Pre-existing test failures unchanged (OpenRouter/assistant tests and legacy collection errors).
+
+## BU186
+
+Summary:
+Settings now has one "AI" page instead of "Model" and "API Key". Step 1 picks the service (OpenRouter (recommended), OpenAI, Anthropic, Ollama, LM Studio, Custom URL), step 2 takes the key or server address and has "Test connection" (✓ or a plain error: "Key rejected...", "Ollama is not running - start it and try again"), step 3 picks the model from the list fetched from the service (in the background). "Show advanced" opens a model per feature (Summaries, Assistant, Live answers, Screenshot descriptions), temperature, and custom assistant instructions. An "OFFLINE" badge shows when the service is local. The BU185 routing is finished: the summary generator goes through the provider layer and every caller passes `task=`.
+
+Files Changed:
+- src/app/settings_dialog.py: AI page (`_build_ai` and handlers), `apply_ai_preferences`, `check_ai_connection`, `AiConnectionThread`; ApiKeyCheckThread / `_build_model` / `_build_api_key` removed
+- src/app/window.py: `apply_ai_preferences` at startup; `AssistantQueryThread(task=)`; live answers `task="live_answer"`; detector `task="live_detector"` and its Settings model
+- src/secrets.py: per-service keys (`get/set/clear_provider_key`, `provider_key_source`, `has_saved_provider_key`, `provider_env_var`); message points to Settings > AI
+- src/summarization/generator.py: `_call_api` uses `OpenRouterClient(task="summary")`'s provider (no more `requests`)
+- src/assistant/service.py: `task=` through `ask_async` / `_call_openrouter*`; temperature and custom instructions from Settings
+- src/screenshots/context_generator.py: `task="vision"`
+- src/ai/providers.py, src/config.py: key lookup via secrets; `AI_BASE_URLS`, `get_ai_base_url`, `AI_TEMPERATURE`, `ASSISTANT_CUSTOM_INSTRUCTIONS` (outside Allowed Files, small additive edits - needed for keychain keys and saved URLs)
+- src/app/setup_wizard.py: one string ("Settings > API Key" -> "Settings > AI")
+- tests/test_bu186.py (new, 31 tests); tests/test_bu122, bu128, bu131, bu171, bu185, test_openrouter_client: page name / message / httpx mock updates
+
+Important Decisions:
+- No migration step is needed: OpenRouter stays the default when `ai_provider` is missing, its key keeps keyring user `openrouter`, and its model stays `selected_model`. Tested with a pre-BU186 preferences dict.
+- Settings are per service (models, per-feature models, URLs), so switching service never sends an OpenRouter model id to Ollama.
+- After a successful model listing, a service with no model gets the first listed one, so it works at once.
+- Temperature applies to assistant and live answers only ("Automatic" keeps 0.2); summaries keep 0.0, the detector keeps 0.
+- On OpenRouter the Live answers override wins over the live-QA menu's answer model; the detector keeps the menu's model.
+- The URL typed in Settings wins over the `*_BASE_URL` env vars; env keys still win over saved keys (shown in the page).
+
+Recovery Notes:
+- Owner check (🟡): upgrade the real Windows install and confirm Settings > AI shows OpenRouter with your key ("Saved: ••••xxxx") and your model; then optionally try Ollama.
+- A running live question detector picks up a changed AI service from the next session.
+- Pre-existing failures unchanged: test_assistant_service, test_openrouter_client, test_bu114/116/117/147/149/152 (live OpenRouter), 6 legacy files that fail to collect.
+
