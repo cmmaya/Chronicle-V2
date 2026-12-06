@@ -9,7 +9,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 | BU | Worker | Where | Schema |
 |---|---|---|---|
 | BU174 | Codex (resumed session 01a24a5e-f1d0-7da0-ab76-cea8292140fe) | chronicle-codex1 | v11 |
-| BU176 | Codex (resumed session 01a24a5b-2918-72a3-8307-ac8b599fa796) | chronicle-codex3 | none |
+| BU205 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU205) | none |
 | BU179 | Codex (relaunched) | chronicle-codex2 | none |
 | BU190 | Claude subagent (default model) | worktree | none |
 | BU192 | Claude subagent (default model) | worktree | none |
@@ -30,6 +30,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU173 (fb2b43d; coordinator allowed small edits to session_manager guard + window tooltip)
 - BU188 (6ef4dc2)
 - BU191 (af8beca + 412408d, schema v10; BU194 test adapted to real session_notes)
+- BU176 (6ac8323)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
@@ -40,8 +41,9 @@ Main folder: `pytest tests --continue-on-collection-errors --ignore=tests/test_s
 Expected failures only: test_assistant_service, test_openrouter_client, test_bu114/116/117/147/149/152; collection errors test_bu034, test_fetch_transcripts, test_process_session12, test_recorder, test_recorder_simple.
 
 ## Next (startable)
-BU198 (schema v12, start after BU174 merges), BU205. After BU179: BU180. After BU174: BU175. After BU190: BU199.
+BU198 (schema v12, start after BU174 merges). After BU179: BU180. After BU174: BU175. After BU190: BU199.
 Next schema number: v12. After BU179 + BU173: BU180.
 
 ## Notes
 - Hourly scheduled check-in task could not be created (permission denied by auto-mode classifier); coordination continues from the original chat only.
+- Flaky: tests/test_session_manager_lifecycle.py (BU172 compaction) failed once under full-suite load while other agents ran; passes alone. Re-run before treating as a regression.

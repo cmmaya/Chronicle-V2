@@ -216,7 +216,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU202 | Detect Meetings Automatically | Pending | BU200 | BU203 |
 | BU203 | macOS And Linux Audio Capture | Pending | BU095 | BU204 |
 | BU204 | macOS And Linux Hotkeys, Keychain And Installers | Pending | BU203 | BU205 |
-| BU205 | Languages And Mixed-Language Sessions | Pending | BU177, BU185 | BU206 |
+| BU205 | Languages And Mixed-Language Sessions | In Progress (Codex agent) | BU177, BU185 | BU206 |
 | BU206 | Cloud Backend Foundation | Pending | BU185 | BU207 |
 | BU207 | Accounts And Sign-In | Pending | BU206 | BU208 |
 | BU208 | Subscriptions And Billing | Pending | BU207 | BU209 |
