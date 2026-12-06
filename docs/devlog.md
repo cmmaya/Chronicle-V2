@@ -1306,3 +1306,36 @@ Batch transcription and speaker detection read indexed Opus audio. A resumed ses
 - All 24 tests across BU173 and BU172 passed. Local Parakeet returned the same 12 words from WAV and Balanced Opus on a short spoken fixture after punctuation normalization.
 - The full suite with a headless ALSA null device reported 1,408 passed, 41 failed and seven collection errors. Failures were in the known assistant, OpenRouter, socket, and legacy test groups. The additional collection error beyond the six listed at handoff was `test_system_audio.py`.
 - Enable diarization on a compacted copy of a recording, transcribe a compacted session with missing transcript rows, and verify that both actions are disabled with the removal tooltip on a test copy whose stored audio has been removed.
+## BU188
+
+### Summary
+
+Added Settings → Integrations → AI coding tools with an opt-in switch, copyable setup for
+Claude Code, Codex and JSON clients, and controls for data access and exposed tools.
+
+### Files Changed
+
+- `src/app/settings_dialog.py` adds the Integrations card and preference updates.
+- `src/mcp_server/setup_snippets.py` builds commands and JSON for source and frozen apps.
+- `tests/test_bu188.py` covers snippets, clipboard settings, permission enforcement and source stdio.
+- `docs/setup.md`, `docs/features.md`, `docs/current_state.md`, `docs/build_plan/BU188.md` and
+  `docs/build_plan/index.md` record the setup and owner check.
+
+### Important Decisions
+
+Persist effective access using BU187's existing preferences. Hide mixed-content tools when
+their data requirements are disabled, and remember the user's tool selections so they can
+return when the relevant permissions are enabled. Documents are shown as unavailable because
+BU187 has no document retrieval tool.
+
+### Recovery Notes
+
+Run each copied command in a terminal, open a new client session and ask about a named
+Chronicle session. Check that disabling transcript access and restarting the clients hides
+transcript tools. Repeat setup from the Windows packaged app. The existing PyInstaller spec
+uses no-console mode, which can leave the server without stdin/stdout. If that happens,
+use the source launch and track the packaging fix separately.
+
+Validation passed all 4 BU188 tests and 61 related tests. The full offscreen suite used
+a temporary ALSA null device and reported 1,454 passed, 41 failed, 7 collection errors
+and 85 subtests passed. Failure and collection-error IDs match the prior BU194 baseline.

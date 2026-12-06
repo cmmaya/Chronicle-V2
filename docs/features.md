@@ -99,7 +99,7 @@ Local Parakeet is the default. Cloud transcription sends recorded audio to the p
 | Google Calendar: send due dates and events | Available | Settings → Calendar (account, target calendar, OAuth client) |
 | Session export to Markdown, PDF, Word, plain text or clipboard. Markdown ZIP export for session folders | All Sessions → session menu → Export… or Export Folder… (BU194) | Settings → General → Export defaults (format, sections, filename pattern and save folder) |
 | Send to Notion (summary, notes, action items; never transcripts/screenshots unless chosen) | Planned (BU195) | Settings → Integrations → Notion |
-| MCP server: let Claude Code, Codex or Claude Desktop read your sessions (read-only, off by default) | Available (BU187: server; BU188 adds the Settings page) | Agent runs `chronicle --mcp` (stdio). Off by default; until BU188, turn it on with `mcp_enabled`, `mcp_tools`, `mcp_allow_transcripts` in preferences.json. Tools: search_sessions, list_sessions, get_summary, get_transcript (only if transcripts allowed), ask_session, list_screenshots, get_action_items. Read-only, local, results size-capped, works while Chronicle is open |
+| AI coding tools: let Claude Code, Codex or a compatible MCP client read your sessions | Available (BU187, BU188, packaged Windows launch pending verification) | Settings → Integrations → AI coding tools. Off by default. Enable it, copy the client setup, and choose which data and tools to expose. Summaries, transcripts and screenshot descriptions are selected on a fresh setup. Attached documents are unavailable. Restart clients after changing access. |
 
 The export dialog lets you include the summary, personal notes when available, action items from
 saved summaries, the transcript with speaker labels or saved names, and screenshots. Markdown keeps
@@ -177,6 +177,6 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 | Calendar | Google account, target calendar, reading and folder rules (BU200) |
 | Integrations | AI coding tools (MCP), Notion (BU188, BU195) |
 | Account | Sign-in, plan, usage, sync, data controls (BU207–BU215) |
-| Privacy | Remember voices, what agents may read (BU197, BU188) |
+| Privacy | Remember voices (BU197) |
 | Maintenance | Reindex, log folder |
 | About | Version |

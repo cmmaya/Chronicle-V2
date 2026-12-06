@@ -137,3 +137,23 @@ There is no Whisper, faster-whisper or PyTorch dependency.
        `google_client.json` in the data folder (also git-ignored).
    - The refresh token is stored in Windows Credential Manager (service
      `Chronicle`, user `google_calendar_refresh_token`), never in a file.
+
+## Connect Claude Code or Codex to Chronicle
+
+1. Record or import a session so Chronicle has a library to read.
+2. Open **Settings → Integrations → AI coding tools** and turn it on.
+3. Review **What agents may read** and **Tools exposed**. On a fresh setup, summaries,
+   transcripts and screenshot descriptions are selected. Attached documents are unavailable.
+   Turning off a category hides tools that depend on it. For example, session search uses
+   both summaries and transcripts.
+4. Click **Copy setup for Claude Code** or **Copy setup for Codex**. Paste and run the
+   command in PowerShell on Windows or in your terminal on macOS or Linux. For other MCP
+   clients, use **Copy JSON for other tools** and paste the server entry into the client's
+   MCP configuration.
+5. Start a new client session and ask it to summarize a specific Chronicle session.
+   Restart the client after changing Chronicle permissions. The server reads permissions at startup.
+
+The command uses the current Python environment and an absolute source path when run from
+a checkout. Packaged builds use the Chronicle executable path. The current windowed Windows
+package may lack usable standard streams for MCP. Use the source launch if the packaged
+client cannot connect.
