@@ -224,7 +224,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU210 | Chronicle AI Proxy | Pending | BU208 | BU211 |
 | BU211 | "Chronicle AI" Provider In The App | Pending | BU186, BU210 | BU212 |
 | BU212 | Chronicle Cloud Transcription | Pending | BU178, BU208 | BU213 |
-| BU213 | Sync Data Model (Desktop) | Pending | BU189, BU207 | BU214 |
+| BU213 | Sync Data Model (Desktop) | In Progress (Codex) | BU189, BU207 | BU214 |
 | BU214 | Cloud Storage And Sync | Pending | BU213 | BU215 |
 | BU215 | Data Controls: Export, Delete, Region | Pending | BU214 | BU216 |
 | BU216 | Share Links | Pending | BU194, BU208 | BU217 |
