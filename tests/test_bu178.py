@@ -32,7 +32,7 @@ DEEPGRAM_RESULT = {"results": {"channels": [{"alternatives": [{"transcript": " h
 @pytest.fixture
 def provider_key(monkeypatch):
     lookup = Mock(return_value=TEST_KEY)
-    monkeypatch.setattr(secrets, "get_provider_key", lookup)
+    monkeypatch.setattr(secrets, "get_transcription_key", lookup)
     monkeypatch.setattr(cloud_engines.time, "sleep", Mock())
     return lookup
 
@@ -148,10 +148,10 @@ def test_named_keys_are_isolated_from_openrouter(monkeypatch):
     monkeypatch.setattr(keyring, "set_password", lambda service, user, key: stored.update({(service, user): key}))
     monkeypatch.setattr(keyring, "delete_password", delete)
     monkeypatch.setattr(secrets, "_from_environment", lambda: None)
-    secrets.set_provider_key("Groq", f" {TEST_KEY} ")
-    assert secrets.get_provider_key("groq") == TEST_KEY
-    assert secrets.get_provider_key("deepgram") is None
-    secrets.delete_provider_key("groq")
-    secrets.delete_provider_key("groq")
-    assert secrets.get_provider_key("groq") is None
+    secrets.set_transcription_key("Groq", f" {TEST_KEY} ")
+    assert secrets.get_transcription_key("groq") == TEST_KEY
+    assert secrets.get_transcription_key("deepgram") is None
+    secrets.delete_transcription_key("groq")
+    secrets.delete_transcription_key("groq")
+    assert secrets.get_transcription_key("groq") is None
     assert secrets.get_api_key() == "openrouter-key"

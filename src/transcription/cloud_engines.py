@@ -68,7 +68,7 @@ class _CloudEngine:
         return self._transcribe(path.read_bytes(), f"chunk{path.suffix.lower()}", language, prompt)
 
     def _transcribe(self, audio, filename, language, prompt):
-        key = secrets.get_provider_key(self.name)
+        key = secrets.get_transcription_key(self.name)
         if not key:
             return self._fail("Add the cloud transcription API key and try again.")
 

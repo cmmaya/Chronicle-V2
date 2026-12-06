@@ -257,6 +257,9 @@ def check_api_key(key: str) -> Tuple[bool, str]:
     return False, f"OpenRouter returned an unexpected response (HTTP {status}). Try again later."
 
 
+# --- keys for cloud transcription engines (BU178) ---------------------------
+# Stored as ``provider:<name>`` so they never clash with the AI-service keys above.
+
 def _provider_user(provider: str) -> str:
     provider = provider.strip().lower()
     if not provider:
@@ -264,7 +267,7 @@ def _provider_user(provider: str) -> str:
     return f"provider:{provider}"
 
 
-def get_provider_key(provider: str) -> Optional[str]:
+def get_transcription_key(provider: str) -> Optional[str]:
     """Read a named provider's API key from the system credential store."""
     user = _provider_user(provider)
     try:
@@ -277,7 +280,7 @@ def get_provider_key(provider: str) -> Optional[str]:
     return key
 
 
-def set_provider_key(provider: str, key: str) -> None:
+def set_transcription_key(provider: str, key: str) -> None:
     """Save a named provider's API key in the system credential store."""
     key = key.strip()
     if not key:
@@ -287,7 +290,7 @@ def set_provider_key(provider: str, key: str) -> None:
     register_secret(key)
 
 
-def delete_provider_key(provider: str) -> None:
+def delete_transcription_key(provider: str) -> None:
     """Remove a named provider's key, allowing for an already missing key."""
     import keyring
     from keyring.errors import PasswordDeleteError
