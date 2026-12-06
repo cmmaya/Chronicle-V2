@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from src import paths
+from src import config, paths
 from src.app.session_manager import SessionManager
 from src.storage import database, retention
 
@@ -126,6 +126,8 @@ def test_preview_and_cleanup_preserve_other_session_data(manager):
 
 
 def test_startup_and_finalization_queue_cleanup(manager, monkeypatch):
+    # Retention runs after finalization. Keep summary generation out of that job.
+    monkeypatch.setitem(config.SESSION, "auto_summary_after_stop", False)
     sid, folder = add_session(manager)
     paths.preferences_path().write_text(json.dumps({retention.PREFERENCE: "transcribed"}))
     restarted = SessionManager(manager.base_path, manager.db.db_path)

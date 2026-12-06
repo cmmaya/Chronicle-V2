@@ -84,11 +84,12 @@ def test_session_manager_applies_preferences(data_dir):
 def test_stale_engine_unloads_only_when_idle(data_dir):
     _write_prefs(data_dir)
     engine = Mock()
-    engine.configure.return_value = True
+    # Keep startup from queuing a second call to the method under test.
+    engine.configure.return_value = False
+    engine.is_loaded.return_value = False
     set_shared_engine(engine)
     mgr = _make_manager(data_dir)
     try:
-        engine.unload.reset_mock()
         mgr._unload_if_stale()
         engine.unload.assert_called_once()
         mgr._models_in_use = lambda: True
