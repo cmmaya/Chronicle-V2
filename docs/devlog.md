@@ -1088,3 +1088,30 @@ Schema v7 adds local folders, reusable tags, and folder-scoped assistant retriev
 
 - Verified migration on a copy of the real v6 database. The v7 copy preserved both sessions and passed SQLite's integrity check. The automatic `chronicle.db.bak-v6-*` backup was readable and retained the v6 schema and both sessions.
 - All six BU189 tests and 191 related tests passed. The full offscreen run stalled in the BU153 theme subprocess. With the six theme-subprocess test files excluded, the run reported 1,316 passed, 42 failed, and seven collection errors. The starting revision had 41 failures and the same collection errors. BU164's legacy migration test hard-codes version 6 and now sees version 7. Updating that test requires a file outside BU189's allowed scope.
+
+## BU187
+
+### Summary
+
+`chronicle --mcp` starts a stdio MCP server so Claude Code, Codex or Claude Desktop can read sessions. Tools: search_sessions, list_sessions(folder, since), get_summary, get_transcript(session, from, to), ask_session, list_screenshots, get_action_items. It is read-only, off by default and works offline.
+
+### Files Changed
+
+- `src/mcp_server/__init__.py`, `src/mcp_server/server.py` (new): protocol loop, tools, read-only database, preference loading.
+- `src/main.py`: `--mcp` branch at the top of `main()`, before logging and Qt start.
+- `tests/test_bu187.py` (new, 13 tests).
+- `docs/build_plan/BU187.md`, `docs/build_plan/index.md`, `docs/features.md`, `docs/current_state.md`.
+
+### Important Decisions
+
+- No `mcp` dependency: the small subset needed (initialize, ping, tools/list, tools/call over newline-delimited JSON) is implemented directly. `requirements.txt` is unchanged.
+- `ReadOnlyDatabase` subclasses `Database` in the server module (database.py is outside Allowed Files): SQLite `mode=ro` URI plus `PRAGMA query_only`, no schema creation or migration; a missing database is reported, never created.
+- Preferences `mcp_enabled` (default False), `mcp_tools` (default all), `mcp_allow_transcripts` (default False) are read from preferences.json. With transcripts off, get_transcript is not listed and ask_session/search_sessions return summaries only. BU188 adds the Settings UI.
+- ask_session returns the relevant passages (summaries, screenshots, transcript lines if allowed) instead of calling an LLM, so the server stays offline and the calling agent writes the answer.
+- get_action_items reads summaries whose type contains "action" (BU198's structured items do not exist yet).
+- Caps: 50 items per list, 200 transcript lines per call (paginate with from/to, in seconds from session start), 20,000 characters per result.
+
+### Recovery Notes
+
+- Full suite: only the known failures (assistant_service, openrouter_client, bu114/116/117/147/149/152) and the 6 legacy collection errors.
+- Manual check still to do: register `chronicle --mcp` in Claude Code and list and search sessions.

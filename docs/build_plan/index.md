@@ -198,7 +198,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU184 | Resource Benchmark | Pending | BU182 | BU185 |
 | BU185 | AI Provider Layer | Done (owner check pending) | BU122 | BU186 |
 | BU186 | AI Provider Settings | In Progress (Claude subagent) | BU185 | BU187 |
-| BU187 | MCP Server: Let Coding Agents Read Your Sessions | In Progress (Claude subagent) | BU185 | BU188 |
+| BU187 | MCP Server: Let Coding Agents Read Your Sessions | Done | BU185 | BU188 |
 | BU188 | Connect To Claude Code / Codex Settings Page | Pending | BU186, BU187 | BU189 |
 | BU189 | Folders And Tags (Data Model) | Done | BU105 | BU190 |
 | BU190 | Folders In The Interface And Folder-Wide Questions | Pending | BU189 | BU191 |
