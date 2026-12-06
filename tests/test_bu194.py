@@ -55,10 +55,8 @@ def session(tmp_path, qapp):
 ])
 def test_markdown_only_includes_selected_sections(session, section, expected):
     db, session_id = session
-    db.connection.executescript("""
-        CREATE TABLE IF NOT EXISTS session_notes (session_id, block_id, text, timestamp, updated_at);
-    """)
-    db.connection.execute("INSERT INTO session_notes VALUES (?, 'a', 'My private note', 1, 1)",
+    db.connection.execute("INSERT INTO session_notes (session_id, block_id, text, timestamp, updated_at) "
+                          "VALUES (?, 'a', 'My private note', 1, 1)",
                           (session_id,))
     db.connection.execute("INSERT INTO session_speakers (session_id, label, name) VALUES (?, 2, 'Ana')", (session_id,))
     text = exporter.load_session(db, session_id, [section]).markdown()
