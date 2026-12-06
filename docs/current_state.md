@@ -8,6 +8,11 @@
 - BU178 done (owner check pending). Groq, OpenAI and Deepgram engines support opt-in transcription with system keychain credentials. Live failures can mark the session for later transcription.
 - BU179 done (owner check pending). Settings → Storage & Performance selects the live engine, model, cloud language, key and battery policy. A recording keeps its selected engine through pause and resume. The recording bar names the cloud provider, and missing chunks are handled locally after recording.
 - BU189 done. Schema v7 adds local folders and tags. Deleting a folder unfiles its sessions, and retrieval tools can search within a folder. BU190 adds the interface.
+- BU190 done (owner check pending). All Sessions has a folder sidebar with drag-and-drop, tag chips and a
+  tag filter; Start Session has a Folder picker (pref `new_session_folder_id`); the assistant scope list
+  gains "Folder: …" items (`folder:<id>`), routed with `route_sessions(..., folder_id=)` and
+  `AssistantAnswerService.ask/ask_async(folder_id=)`. Settings → General has folder defaults
+  (`show_tags_on_cards`) and Manage folders. No schema change.
 - BU187 done. `chronicle --mcp` runs a stdio MCP server (`src/mcp_server/server.py`, hand-written JSON-RPC, no new dependency) over a read-only SQLite connection (`ReadOnlyDatabase`). Preferences: `mcp_enabled` (default off), `mcp_tools`, `mcp_allow_transcripts` (default off).
 - BU188 done (owner check pending). Settings → Integrations → AI coding tools copies Claude Code, Codex or JSON setup and controls readable data and exposed tools. Restart clients after access changes. The Windows packaged stdio launch needs verification.
 

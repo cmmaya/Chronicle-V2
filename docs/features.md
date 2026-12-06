@@ -76,7 +76,7 @@ The recording bar shows a cloud icon naming the service that can receive live au
 | All Sessions list with status (transcribed, summarised, speakers) | Available | |
 | Session documents (.txt, .md, .pdf, .docx) attached to a session and used by the assistant | Available | All Sessions → session menu → Documents |
 | Detached transcript window (stay-on-top) | Available | |
-| Folders (projects, clients, courses), tags, folder-wide questions | Planned (BU190) | Local folder and tag storage is ready. BU190 adds the interface and folder-wide questions. Deleting a folder leaves its sessions under Unfiled. |
+| Folders (projects, clients, courses), tags, folder-wide questions | Available (BU190, owner check pending) | All Sessions has a folder sidebar (All sessions, Unfiled, your folders with colour and icon). Click **+ New folder**, drag a session card onto a folder, or use the session menu → **Move to folder** / **Tags…**. Click a **#tag** chip on a card to filter by it. Right-click a folder to edit or delete it; deleting asks first and moves its sessions to Unfiled. The Start Session pop-up has a **Folder** picker that remembers the last folder. In the assistant, choose **Folder: …** in the scope list to ask about every session in that folder; answers never cite sessions outside it. Settings → General: default folder for new sessions, show tags on cards, and **Manage folders…** (name, colour, icon, kind: project, course or other). |
 | Live notepad with timestamped notes | Available (BU191) | Select a session and click **Notes** to write or edit Markdown. Notes save locally as you type. Hover over a paragraph for its time and nearby transcript. Settings → General controls position, font size, timestamps, and the focus shortcut. |
 | Read the calendar to name and file sessions | Planned (BU200) | Calendars, matching rules |
 | Pre-meeting brief from related past sessions | Planned (BU201) | On/off, lead time |
@@ -177,7 +177,7 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 
 | Page | Contents |
 |---|---|
-| General | Live transcription, auto-summary, logs, languages (BU205) |
+| General | Live transcription, auto-summary, logs, languages (BU205), default folder for new sessions, tags on cards, folder management (BU190) |
 | Appearance | Theme |
 | Audio | Devices, speech threshold, noise filter |
 | Storage & Performance | Disk usage, audio compression and retention, screenshots format, transcription engine, processing mode, background work, GPU (BU171–BU183) |

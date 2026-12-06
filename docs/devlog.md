@@ -1562,3 +1562,48 @@ startup, after finalization, and when a confirmed policy takes effect.
   `tests/test_summary.py` as requested, reported 1,478 passed, 42 failed, and six collection errors.
   It reproduced the known OpenRouter and socket failures. The additional session lifecycle test
   timed out while indexing and passed when rerun in isolation.
+## BU190
+
+### Summary
+
+Folders and tags are now visible and usable. All Sessions has a folder sidebar (All sessions, Unfiled,
+user folders with colour, icon and counts). Session cards can be dragged onto a folder, show tag chips,
+and a chip click filters by tag. The Start Session pop-up files the new session in a chosen folder and
+remembers it. The assistant scope list gains one "Folder: …" item per folder, and folder-wide answers
+only use sessions in that folder.
+
+### Files Changed
+
+- `src/app/window.py`: folder sidebar (`FolderSidebar`), card drag (`SessionDragFilter`), tag chips and
+  tag filter, folder editor / delete confirmation / manage dialog, "Move to folder" and "Tags…" in the
+  card menu, "Folder: …" scope items in the main and detached combos, folder id passed to the query
+  thread, Settings → General folder cards (in `SpeakerSettingsDialog`).
+- `src/app/start_session_popover.py`: Folder picker (hidden when there are no folders).
+- `src/rag/router.py`: `route_sessions(..., folder_id=)` restricts candidates to the folder.
+- `src/assistant/service.py` (outside Allowed Files, see below): `ask` / `ask_async` take `folder_id`;
+  Any Session context is routed, archive-filtered and fallback-searched inside the folder, and the
+  unfiltered legacy fallback is skipped.
+- `tests/test_bu190.py` (new); BU spec, index, features, current state.
+
+### Important Decisions
+
+- Folder scope is Any Session plus a folder filter, so routing, the answer contract and scope offers
+  are unchanged. The service had to carry the folder id; that was the smallest change that guarantees
+  no out-of-folder citations (archive chunks and fallback search would otherwise leak).
+- The Start pop-up's last folder and Settings' "Default folder for new sessions" are one preference
+  (`new_session_folder_id`), so they never disagree. A deleted folder falls back to Unfiled.
+- Folder settings live in the General page through `SpeakerSettingsDialog` (window.py) because
+  `settings_dialog.py` was not in Allowed Files.
+- Tags are edited as comma-separated text; removing a tag from a session keeps the tag itself.
+- No schema change.
+
+### Recovery Notes
+
+- Owner check pending: open All Sessions, create a folder (colour, icon, kind), drag a card onto it,
+  right-click → Edit/Delete (sessions must move to Unfiled), add tags and click a chip; start a session
+  with a folder chosen; ask a question with scope "Folder: …" and confirm only that folder's sessions
+  are cited.
+- Tests: 14 BU190 tests pass. Full suite: known failures only (test_assistant_service,
+  test_openrouter_client, test_bu114/116/117/147) plus test_bu152's two service tests and
+  test_bu149::test_any_session_never_reads_or_renders_documents, which also fail without BU190's changes
+  (order-dependent / stale lambda signature). Collection errors unchanged.

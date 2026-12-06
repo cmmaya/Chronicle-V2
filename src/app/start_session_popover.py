@@ -25,7 +25,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QVBoxLayout, QWidget,
 )
 
@@ -203,9 +203,14 @@ class StartSessionPopover(QWidget):
     CLOSE_MS = 140
 
     def __init__(self, window: QWidget, anchor: QWidget, run_job: Callable,
-                 default_name: Optional[str] = None):
+                 default_name: Optional[str] = None,
+                 folders: Optional[List[tuple]] = None,
+                 folder_id: Optional[int] = None):
         super().__init__(window)
         self._anchor = anchor
+        # BU190: [(folder_id, label)] for the Folder picker; empty hides it.
+        self._folders = list(folders or [])
+        self._initial_folder_id = folder_id
         self._run_job = run_job
         self._default_name = default_name or default_session_name()
         self._items: Dict[int, _Staged] = {}
@@ -262,6 +267,7 @@ class StartSessionPopover(QWidget):
         self.name_input.setMaxLength(120)
         self.name_input.returnPressed.connect(self._request_start)
         root.addWidget(self.name_input)
+        self._build_folder_picker(root)
 
         context = QHBoxLayout()
         context.setContentsMargins(0, 3, 0, 0)
@@ -296,6 +302,33 @@ class StartSessionPopover(QWidget):
 
         card.setFixedWidth(CARD_WIDTH)
         self._refresh()
+
+    def _build_folder_picker(self, root: QVBoxLayout):
+        """Folder row (BU190): Unfiled plus the user's folders, preselecting
+        the last one used. Hidden while there are no folders."""
+        self.folder_combo = QComboBox()
+        self.folder_combo.setObjectName("StartSessionFolder")
+        self.folder_combo.setAccessibleName("Folder")
+        self.folder_combo.setToolTip(
+            "Folder the new session is filed in. Manage folders in All Sessions.")
+        self.folder_combo.addItem("Unfiled", None)
+        for folder_id, label in self._folders:
+            self.folder_combo.addItem(label, folder_id)
+        index = self.folder_combo.findData(self._initial_folder_id)
+        self.folder_combo.setCurrentIndex(max(0, index))
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addWidget(pixel_caption("FOLDER", MUTED, 8.5, True, 2))
+        row.addWidget(self.folder_combo, 1)
+        self._folder_row = QWidget()
+        self._folder_row.setLayout(row)
+        row.setContentsMargins(0, 0, 0, 0)
+        self._folder_row.setVisible(bool(self._folders))
+        root.addWidget(self._folder_row)
+
+    def selected_folder_id(self) -> Optional[int]:
+        """Folder chosen for the new session, or None for Unfiled (BU190)."""
+        return self.folder_combo.currentData()
 
     def _fit(self):
         """Size the card to its content and keep its tail on the button; the

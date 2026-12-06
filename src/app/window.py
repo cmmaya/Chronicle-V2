@@ -526,8 +526,9 @@ class AssistantQueryThread(QThread):
     error_signal = Signal(str)  # Emits error message
     delta_signal = Signal(str)  # Emits the answer so far, while it streams
 
-    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None, task="assistant"):
+    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None, task="assistant", folder_id=None):
         super().__init__()
+        self.folder_id = folder_id  # BU190: Folder scope
         self.task = task  # BU186: per-feature model from Settings > AI
         self.max_tokens = max_tokens or None
         self.model = model or None
@@ -586,7 +587,9 @@ class AssistantQueryThread(QThread):
             self.delta_signal.emit("".join(streamed))
 
         async def run_query():
+            folder = {} if self.folder_id is None else {"folder_id": self.folder_id}
             return await self.assistant_service.ask_async(
+                **folder,
                 question=self.question,
                 agent_id=agent_id,
                 explicit_scope=self.explicit_scope,
@@ -788,7 +791,32 @@ class SpeakerSettingsDialog(SettingsDialog):
             "Offer names from earlier sessions while you rename a speaker.",
             suggestions))
         self._add_notepad_settings(layout)
+        self._add_folder_settings(layout)
         return description
+
+    def _add_folder_settings(self, layout):
+        """Folders and tags (BU190): default folder, tag chips, folder editor."""
+        window = self._window
+        default_folder = QComboBox()
+        default_folder.addItem("Unfiled", None)
+        for folder in window._list_folders():
+            default_folder.addItem(folder_label(folder), folder["id"])
+        default_folder.setCurrentIndex(max(0, default_folder.findData(window._new_session_folder_id())))
+        default_folder.currentIndexChanged.connect(
+            lambda: window._set_preference("new_session_folder_id", default_folder.currentData()))
+        show_tags = PixelToggle(window._get_preference("show_tags_on_cards", True))
+        show_tags.toggled.connect(window._set_show_tags_on_cards)
+        manage = QPushButton("Manage folders…")
+        manage.clicked.connect(lambda: window._manage_folders_dialog(self))
+        for title, detail, control in (
+            ("Default folder for new sessions",
+             "Start Session files new sessions here; picking another folder there updates it.",
+             default_folder),
+            ("Show tags on session cards", "Show each session's tags as chips in All Sessions.", show_tags),
+            ("Folders", "Rename folders and set their colour, icon and kind (project or course).", manage),
+        ):
+            control.setAccessibleName(title)
+            layout.addWidget(_SettingCard(title, detail, control))
 
     def _add_notepad_settings(self, layout):
         window = self._window
@@ -965,6 +993,162 @@ class _RecordingSessionManager(TemplateSessionManager):
                                 is_error=True)
             return None
         return super().resume_stopped_session(session_id)
+
+
+# -- folders and tags (BU190) ------------------------------------------------
+
+SESSION_MIME = "application/x-chronicle-session-id"
+FOLDER_ICONS = ("📁", "📚", "💼", "🎓", "🧪", "💡", "⭐", "🗂")
+FOLDER_KINDS = (("Project", "project"), ("Course", "course"), ("Other", "other"))
+FOLDER_DEFAULT_COLOR = "#3A67C7"
+
+
+def folder_label(folder: dict) -> str:
+    """"📚 Calculus II": the folder's icon, then its name."""
+    return f"{folder.get('icon') or FOLDER_ICONS[0]} {folder.get('name', '')}"
+
+
+def folder_color_icon(color: Optional[str]) -> QIcon:
+    pixmap = QPixmap(12, 12)
+    pixmap.fill(QColor(color or FOLDER_DEFAULT_COLOR))
+    return QIcon(pixmap)
+
+
+def session_in_folder(session: dict, key) -> bool:
+    """Folder sidebar filter: "all", "unfiled" or a folder id."""
+    if key == "all":
+        return True
+    if key == "unfiled":
+        return session.get("folder_id") is None
+    return session.get("folder_id") == key
+
+
+def parse_tag_names(text: str) -> list:
+    """Comma-separated tag names, trimmed, without case-insensitive repeats."""
+    names, seen = [], set()
+    for part in (text or "").split(","):
+        name = part.strip().lstrip("#").strip()
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            names.append(name)
+    return names
+
+
+def scope_folder_id(scope_value) -> Optional[int]:
+    """The folder id of a "folder:<id>" scope combo value, else None."""
+    if isinstance(scope_value, str) and scope_value.startswith("folder:"):
+        try:
+            return int(scope_value.split(":", 1)[1])
+        except ValueError:
+            return None
+    return None
+
+
+def fill_folder_sidebar(sidebar, folders: list, sessions: list, selected):
+    """Rebuild the All / Unfiled / folder rows with counts; returns the
+    selected key ("all" when the selected folder is gone)."""
+    counts = {}
+    for session in sessions:
+        counts[session.get('folder_id')] = counts.get(session.get('folder_id'), 0) + 1
+    rows = [("All sessions", "all", len(sessions), None),
+            ("Unfiled", "unfiled", counts.get(None, 0), None)]
+    rows += [(folder_label(f), f['id'], counts.get(f['id'], 0), f) for f in folders]
+    if selected not in {key for _label, key, _count, _folder in rows}:
+        selected = "all"
+    kinds = {value: label for label, value in FOLDER_KINDS}
+    sidebar.blockSignals(True)
+    try:
+        sidebar.clear()
+        for label, key, count, folder in rows:
+            item = QListWidgetItem(f"{label}  ({count})")
+            item.setData(Qt.UserRole, key)
+            if folder is not None:
+                item.setIcon(folder_color_icon(folder.get('color')))
+                kind = kinds.get(folder.get('kind'), "Other")
+                item.setToolTip(f"{folder['name']} · {kind}\nRight-click to edit or delete")
+            sidebar.addItem(item)
+            if key == selected:
+                sidebar.setCurrentItem(item)
+    finally:
+        sidebar.blockSignals(False)
+    return selected
+
+
+class SessionDragFilter(QObject):
+    """Lets a session card be dragged onto a folder in the sidebar."""
+
+    def __init__(self, card: QWidget, session_id: int):
+        super().__init__(card)
+        self._card = card
+        self._session_id = session_id
+        self._press = None
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        if kind == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            self._press = event.position().toPoint()
+        elif kind == QEvent.MouseButtonRelease:
+            self._press = None
+        elif (kind == QEvent.MouseMove and self._press is not None
+              and event.buttons() & Qt.LeftButton
+              and (event.position().toPoint() - self._press).manhattanLength()
+              >= QApplication.startDragDistance()):
+            self._press = None
+            from PySide6.QtGui import QDrag
+            mime = QMimeData()
+            mime.setData(SESSION_MIME, str(self._session_id).encode())
+            drag = QDrag(self._card)
+            drag.setMimeData(mime)
+            drag.setPixmap(self._card.grab().scaledToWidth(240, Qt.SmoothTransformation))
+            drag.exec(Qt.MoveAction)
+            return True
+        return False
+
+
+class FolderSidebar(QListWidget):
+    """All / Unfiled / user folders; sessions dropped on a row move there."""
+
+    session_dropped = Signal(int, object)  # session id, folder id (None = Unfiled)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("AllSessionsFolders")
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DropOnly)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.setToolTip("Drag a session onto a folder to move it. Right-click a folder to edit it.")
+
+    def _target(self, event):
+        if not event.mimeData().hasFormat(SESSION_MIME):
+            return None
+        item = self.itemAt(event.position().toPoint())
+        key = item.data(Qt.UserRole) if item is not None else None
+        return None if key in (None, "all") else key
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat(SESSION_MIME):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if self._target(event) is not None:
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        key = self._target(event)
+        if key is None:
+            event.ignore()
+            return
+        try:
+            session_id = int(bytes(event.mimeData().data(SESSION_MIME)).decode())
+        except ValueError:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self.session_dropped.emit(session_id, None if key == "unfiled" else key)
 
 
 class MainWindow(QMainWindow):
@@ -2583,7 +2767,8 @@ class MainWindow(QMainWindow):
         """
         prefs = self._read_preferences()
         scope = prefs.get('assistant_scope')
-        if scope not in ('current', 'any'):
+        self._refresh_folder_scope_items()
+        if scope not in ('current', 'any') and self.scope_combo.findData(scope) < 0:
             scope = 'any'
 
         try:
@@ -2602,7 +2787,8 @@ class MainWindow(QMainWindow):
             if session_id is not None:
                 logger.info(f"Stored session {session_id} is gone; restoring Any Session")
             session_id = None
-            scope = 'any'
+            if scope == 'current':
+                scope = 'any'
 
         self._restoring_session_scope = True
         # _on_scope_changed skips its own reload while this is set, so the
@@ -3351,6 +3537,7 @@ class MainWindow(QMainWindow):
         self.scope_combo.addItem("Specific Session", "current")
         self.scope_combo.addItem("Any Session", "any")
         self.scope_combo.setCurrentIndex(1)
+        self._refresh_folder_scope_items()  # BU190: one "Folder:" item per folder
         self.scope_combo.currentIndexChanged.connect(self._on_scope_changed)
         self.scope_combo.setMinimumHeight(46 if theme.is_pixel() else 40)
         self.scope_combo.setMinimumWidth(140)
@@ -4434,7 +4621,7 @@ class MainWindow(QMainWindow):
             # Load transcripts from the current/active session
             # Allow live transcriptions to be shown (use allow_live=True)
             self._load_session_transcripts_for_current_session(allow_live=True)
-        elif scope_value == 'any':
+        elif scope_value == 'any' or scope_folder_id(scope_value) is not None:
             # Any Session scope doesn't pin a session name in the search bar
             if getattr(self, '_search_input_shows_session', False):
                 self._search_input_shows_session = False
@@ -7059,8 +7246,14 @@ class MainWindow(QMainWindow):
         if popover is not None:
             popover.dismiss()
             return
-        popover = StartSessionPopover(self, self.play_stop_button, self._run_document_job)
+        popover = StartSessionPopover(
+            self, self.play_stop_button, self._run_document_job,
+            folders=[(f["id"], folder_label(f)) for f in self._list_folders()],
+            folder_id=self._new_session_folder_id())
         popover.start_requested.connect(self._on_start_session)
+        # BU190: after the session exists, file it in the chosen folder.
+        popover.start_requested.connect(
+            lambda *_args, p=popover: self._file_new_session(p.selected_folder_id()))
         popover.closed.connect(lambda: setattr(self, '_start_popover', None))
         self._start_popover = popover
         popover.open()
@@ -7423,6 +7616,9 @@ class MainWindow(QMainWindow):
         self._last_scope_marker = self._scope_marker_text(
             explicit_scope, selected_session_id or active_session_id
         )
+        folder_id = scope_folder_id(scope_value)  # BU190
+        if folder_id is not None:
+            self._last_scope_marker = f"Folder — {self.scope_combo.currentText()[len('Folder: '):]}"
 
         # Disable the Ask button while processing
         self.ask_button.setEnabled(False)
@@ -7434,7 +7630,8 @@ class MainWindow(QMainWindow):
             agent_id=agent_id,
             explicit_scope=explicit_scope,
             active_session_id=active_session_id,
-            selected_session_id=selected_session_id
+            selected_session_id=selected_session_id,
+            folder_id=folder_id,
         ))
     
     def _run_assistant_query(
@@ -7443,7 +7640,8 @@ class MainWindow(QMainWindow):
         agent_id: str,
         explicit_scope: str,
         active_session_id: Optional[int],
-        selected_session_id: Optional[int]
+        selected_session_id: Optional[int],
+        folder_id: Optional[int] = None,
     ):
         """Execute the assistant query in a background thread."""
         # Wait for any previous thread to finish before starting a new one
@@ -7458,7 +7656,8 @@ class MainWindow(QMainWindow):
             explicit_scope=explicit_scope,
             active_session_id=active_session_id,
             selected_session_id=selected_session_id,
-            conversation_id=self._current_conversation_id
+            conversation_id=self._current_conversation_id,
+            folder_id=folder_id,
         )
         
         # Connect signals to handlers
@@ -8309,6 +8508,11 @@ class MainWindow(QMainWindow):
             filter_row.addWidget(chip, 0)
         if filter_group.checkedButton() is None:
             filter_group.buttons()[0].setChecked(True)
+        # BU190: the tag being filtered on; click its ✕ to clear it.
+        tag_filter_btn = QPushButton()
+        tag_filter_btn.setToolTip("Show sessions with any tag again")
+        tag_filter_btn.hide()
+        filter_row.addWidget(tag_filter_btn, 0)
         layout.addLayout(filter_row)
 
         # Scrolling column of session cards.
@@ -8320,7 +8524,20 @@ class MainWindow(QMainWindow):
         list_layout.setContentsMargins(0, 0, 8, 4)
         list_layout.setSpacing(8)
         scroll.setWidget(container)
-        layout.addWidget(scroll, 1)
+        # BU190: folder sidebar to the left of the cards.
+        body_row = QHBoxLayout()
+        body_row.setSpacing(10)
+        folder_column = QVBoxLayout()
+        folder_column.setSpacing(6)
+        folder_sidebar = FolderSidebar()
+        folder_sidebar.setFixedWidth(190)
+        folder_column.addWidget(folder_sidebar, 1)
+        new_folder_btn = QPushButton("+ New folder")
+        new_folder_btn.setToolTip("Create a folder for a project, client or course")
+        folder_column.addWidget(new_folder_btn, 0)
+        body_row.addLayout(folder_column, 0)
+        body_row.addWidget(scroll, 1)
+        layout.addLayout(body_row, 1)
 
         # Bottom bar: usage hint, then upload / close. No Refresh: the list
         # already reloads after every action and whenever recording changes.
@@ -8360,6 +8577,9 @@ class MainWindow(QMainWindow):
             'selected': None,
             'live': None,      # last seen _live_session_state()
             'busy': {},        # session_id -> (chip attribute, text) while a job runs
+            'folder': getattr(self, '_all_sessions_folder', 'all'),  # BU190
+            'tag': None,       # (tag id, name) filter, BU190
+            'tags': {},        # session_id -> [tag dict], BU190
         }
 
         def open_session(session_id):
@@ -8378,6 +8598,11 @@ class MainWindow(QMainWindow):
                 card.set_selected(True)
 
         def matches(session) -> bool:
+            if not session_in_folder(session, state['folder']):
+                return False
+            if state['tag'] is not None and state['tag'][0] not in {
+                    t['id'] for t in state['tags'].get(session['id'], [])}:
+                return False
             key = filter_group.checkedButton().property("filterKey")
             trans_ready = session['transcription_status'] == 'transcribed'
             sum_ready = session['summary_status'] == 'summarized'
@@ -8405,8 +8630,15 @@ class MainWindow(QMainWindow):
             state['cards'] = {}
             state['order'] = []
 
+        def set_tag(tag):
+            state['tag'] = (tag['id'], tag['name']) if tag else None
+            tag_filter_btn.setText(f"#{tag['name']}  ✕" if tag else "")
+            tag_filter_btn.setVisible(tag is not None)
+            render()
+
         def render():
             clear_list()
+            show_tags = bool(self._get_preference("show_tags_on_cards", True))
             live = state['live']
             live_id = live[0] if live else None
             sessions = state['sessions']
@@ -8423,7 +8655,11 @@ class MainWindow(QMainWindow):
             count_label.setText(counts)
 
             if not visible:
-                if total:
+                if total and state['folder'] != 'all' and not any(
+                        session_in_folder(s, state['folder']) for s in sessions):
+                    message = ("No sessions in this folder yet.\n"
+                               "Drag a session here, or pick this folder when you start one.")
+                elif total:
                     message = "No sessions match this search or filter."
                 else:
                     message = "No sessions yet.\nStart a recording and it will show up here."
@@ -8476,6 +8712,9 @@ class MainWindow(QMainWindow):
                         lambda sid=session_id: self._on_diarization_strip_done(sid))
                     card.clicked.connect(lambda sid=session_id: select(sid))
                     card.open_requested.connect(lambda sid=session_id: open_session(sid))
+                    card.installEventFilter(SessionDragFilter(card, session_id))  # BU190
+                    if show_tags:
+                        self._add_tag_chips(card, state['tags'].get(session_id, []), set_tag)
                     list_layout.addWidget(card)
                     state['cards'][session_id] = card
                     state['order'].append(session_id)
@@ -8491,7 +8730,34 @@ class MainWindow(QMainWindow):
             except Exception as e:
                 logger.error(f"Failed to list sessions: {e}")
                 state['sessions'] = []
+            state['tags'] = self._session_tag_map()
+            state['folder'] = fill_folder_sidebar(
+                folder_sidebar, list(self._list_folders()), state['sessions'], state['folder'])
             render()
+
+        def on_folder_selected(item):
+            if item is None:
+                return
+            state['folder'] = item.data(Qt.UserRole)
+            self._all_sessions_folder = state['folder']
+            render()
+
+        def on_session_dropped(session_id, folder_id):
+            self._move_session_to_folder(session_id, folder_id, dialog)
+
+        def new_folder():
+            folder_id = self._create_folder(dialog)
+            if folder_id is not None:
+                state['folder'] = folder_id
+                self._all_sessions_folder = folder_id
+                reload()
+
+        folder_sidebar.currentItemChanged.connect(lambda item, _prev: on_folder_selected(item))
+        folder_sidebar.session_dropped.connect(on_session_dropped)
+        folder_sidebar.customContextMenuRequested.connect(
+            lambda pos: self._folder_context_menu(folder_sidebar, pos, dialog))
+        new_folder_btn.clicked.connect(new_folder)
+        tag_filter_btn.clicked.connect(lambda: set_tag(None))
 
         def on_filter_changed(button):
             self._all_sessions_filter = button.property("filterKey")
@@ -8681,6 +8947,7 @@ class MainWindow(QMainWindow):
         if trans_ready and self._notepad is not None:  # BU192
             menu.addAction("Enhance notes…", lambda: self._notepad.enhance(session_id, self))
         menu.addAction("Export…", lambda: self._export_session(session, dialog))
+        self._add_folder_actions(menu, session, dialog)  # BU190
         menu.addAction("Rename…",
                        lambda: self._rename_session_from_dialog(session_id, session_name, dialog))
         # STATUS_PROCESSING: startup repair (SessionManager._recover_after_restart)
@@ -8727,6 +8994,347 @@ class MainWindow(QMainWindow):
     def _refresh_audio_retention_cards(self):
         if self._all_sessions_dialog is not None:
             self._refresh_all_sessions_window(self._all_sessions_dialog)
+
+    # -- folders and tags (BU190) --------------------------------------------
+
+    def _list_folders(self) -> list:
+        """The user's folders, or [] when they cannot be read."""
+        try:
+            return self.session_manager.db.list_folders()
+        except Exception as e:
+            logger.warning(f"Could not list folders: {e}")
+            return []
+
+    def _new_session_folder_id(self) -> Optional[int]:
+        """Default folder for new sessions, if it still exists."""
+        folder_id = self._get_preference("new_session_folder_id")
+        if folder_id is None:
+            return None
+        return folder_id if any(f["id"] == folder_id for f in self._list_folders()) else None
+
+    def _set_show_tags_on_cards(self, enabled: bool):
+        self._set_preference("show_tags_on_cards", bool(enabled))
+        if self._all_sessions_dialog is not None:
+            self._refresh_all_sessions_window(self._all_sessions_dialog)
+
+    def _file_new_session(self, folder_id: Optional[int]):
+        """File the session the Start pop-up just started, and remember the
+        folder as the default for the next one."""
+        self._set_preference("new_session_folder_id", folder_id)
+        session = self.session_manager.get_active_session() if self.session_manager else None
+        if session is None or folder_id is None:
+            return
+        try:
+            self.session_manager.db.set_session_folder(session.id, folder_id)
+        except Exception as e:
+            logger.warning(f"Could not file session {session.id} in folder {folder_id}: {e}")
+            self._on_status_update("The session started, but it could not be added to the folder. "
+                                   "Move it from All Sessions.", is_error=True)
+
+    def _refresh_folder_scope_items(self):
+        """Keep one "Folder: …" assistant scope per folder after Specific and
+        Any Session, in the main and the detached scope combos."""
+        main = getattr(self, 'scope_combo', None)
+        combos = [main, getattr(self, '_detached_scope_combo', None)]
+        folders = self._list_folders() if getattr(self, 'session_manager', None) else []
+        for combo in combos:
+            if combo is None:
+                continue
+            current = combo.currentData()
+            combo.blockSignals(True)
+            try:
+                while combo.count() > 2:
+                    combo.removeItem(combo.count() - 1)
+                for folder in folders:
+                    combo.addItem(f"Folder: {folder_label(folder)}", f"folder:{folder['id']}")
+                    combo.setItemData(combo.count() - 1,
+                                      "Ask about every session in this folder", Qt.ToolTipRole)
+                if not folders:
+                    combo.addItem("Folder (create one in All Sessions)", None)
+                    combo.model().item(combo.count() - 1).setEnabled(False)
+                index = combo.findData(current) if current is not None else -1
+                combo.setCurrentIndex(index if index >= 0 else 1)
+            finally:
+                combo.blockSignals(False)
+            if combo is main and combo.currentData() != current:
+                self._on_scope_changed(combo.currentIndex())
+
+    def _session_tag_map(self) -> dict:
+        """{session id: [tag, ...]} for every tagged session, in one query."""
+        tags = {}
+        try:
+            rows = self.session_manager.db.connection.execute('''
+                SELECT st.session_id, t.id, t.name FROM session_tags st
+                JOIN tags t ON t.id = st.tag_id ORDER BY t.name COLLATE NOCASE
+            ''').fetchall()
+        except Exception as e:
+            logger.warning(f"Could not load session tags: {e}")
+            return tags
+        for session_id, tag_id, name in rows:
+            tags.setdefault(session_id, []).append({'id': tag_id, 'name': name})
+        return tags
+
+    def _move_session_to_folder(self, session_id: int, folder_id: Optional[int], dialog=None):
+        try:
+            self.session_manager.db.set_session_folder(session_id, folder_id)
+        except Exception as e:
+            logger.error(f"Failed to move session {session_id}: {e}")
+            QMessageBox.warning(dialog or self, "Move Session",
+                                "Could not move the session. Try again.")
+            return
+        if dialog is not None:
+            QTimer.singleShot(0, lambda: self._refresh_all_sessions_window(dialog))
+
+    def _folder_editor(self, parent, folder: Optional[dict] = None) -> Optional[dict]:
+        """Ask for a folder's name, kind, icon and colour; None on Cancel."""
+        from PySide6.QtWidgets import QColorDialog, QDialogButtonBox, QFormLayout
+        dialog = QDialog(parent)
+        dialog.setWindowTitle("Edit Folder" if folder else "New Folder")
+        form = QFormLayout(dialog)
+        name = QLineEdit((folder or {}).get('name', ""))
+        name.setPlaceholderText("e.g. Calculus II or Acme project")
+        kind = QComboBox()
+        for label, value in FOLDER_KINDS:
+            kind.addItem(label, value)
+        kind.setCurrentIndex(max(0, kind.findData((folder or {}).get('kind', 'other'))))
+        icon = QComboBox()
+        for glyph in FOLDER_ICONS:
+            icon.addItem(glyph, glyph)
+        icon.setCurrentIndex(max(0, icon.findData((folder or {}).get('icon'))))
+        color = {'value': (folder or {}).get('color') or FOLDER_DEFAULT_COLOR}
+        color_btn = QPushButton("Choose…")
+
+        def show_color():
+            color_btn.setIcon(folder_color_icon(color['value']))
+
+        def pick_color():
+            chosen = QColorDialog.getColor(QColor(color['value']), dialog, "Folder colour")
+            if chosen.isValid():
+                color['value'] = chosen.name()
+                show_color()
+
+        color_btn.clicked.connect(pick_color)
+        show_color()
+        error = QLabel()
+        error.setStyleSheet("color: #FF6B5E;")
+        error.hide()
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+
+        def accept():
+            if not name.text().strip():
+                error.setText("Give the folder a name.")
+                error.show()
+                return
+            dialog.accept()
+
+        buttons.accepted.connect(accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow("Name", name)
+        form.addRow("Kind", kind)
+        form.addRow("Icon", icon)
+        form.addRow("Colour", color_btn)
+        form.addRow(error)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            return None
+        return {'name': name.text().strip(), 'kind': kind.currentData(),
+                'icon': icon.currentData(), 'color': color['value']}
+
+    def _create_folder(self, parent) -> Optional[int]:
+        values = self._folder_editor(parent)
+        if values is None:
+            return None
+        try:
+            folder_id = self.session_manager.db.create_folder(**values)
+        except Exception as e:
+            logger.error(f"Failed to create folder: {e}")
+            QMessageBox.warning(parent, "New Folder", "Could not create the folder. Try again.")
+            return None
+        self._on_folders_changed()
+        return folder_id
+
+    def _edit_folder(self, parent, folder: dict) -> bool:
+        values = self._folder_editor(parent, folder)
+        if values is None:
+            return False
+        try:
+            self.session_manager.db.update_folder(folder['id'], **values)
+        except Exception as e:
+            logger.error(f"Failed to update folder: {e}")
+            QMessageBox.warning(parent, "Edit Folder", "Could not save the folder. Try again.")
+            return False
+        self._on_folders_changed()
+        return True
+
+    def _delete_folder(self, parent, folder: dict) -> bool:
+        """Delete a folder after confirmation; its sessions become Unfiled."""
+        try:
+            count = len(self.session_manager.db.list_sessions(folder_id=folder['id']))
+        except Exception:
+            count = 0
+        detail = (f"Its {count} session{'s' if count != 1 else ''} stay in Chronicle "
+                  "and move to Unfiled." if count else "It has no sessions.")
+        answer = QMessageBox.question(
+            parent, "Delete Folder", f"Delete the folder “{folder['name']}”?\n\n{detail}",
+            QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
+        if answer != QMessageBox.Yes:
+            return False
+        try:
+            self.session_manager.db.delete_folder(folder['id'])
+        except Exception as e:
+            logger.error(f"Failed to delete folder: {e}")
+            QMessageBox.warning(parent, "Delete Folder", "Could not delete the folder. Try again.")
+            return False
+        self._on_folders_changed()
+        return True
+
+    def _folder_context_menu(self, sidebar, pos, parent):
+        item = sidebar.itemAt(pos)
+        key = item.data(Qt.UserRole) if item is not None else None
+        menu = QMenu(sidebar)
+        menu.addAction("New folder…", lambda: self._create_folder(parent))
+        if isinstance(key, int):
+            try:
+                folder = self.session_manager.db.get_folder(key)
+            except Exception:
+                folder = None
+            if folder is not None:
+                menu.addAction("Edit folder…", lambda: self._edit_folder(parent, folder))
+                menu.addSeparator()
+                menu.addAction("Delete folder…", lambda: self._delete_folder(parent, folder))
+        menu.exec(sidebar.viewport().mapToGlobal(pos))
+
+    def _manage_folders_dialog(self, parent):
+        """Settings → General → Folders: create, edit and delete folders."""
+        dialog = QDialog(parent)
+        dialog.setWindowTitle("Folders")
+        dialog.resize(380, 320)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Folders group sessions by project, client or course."))
+        folders = QListWidget()
+        layout.addWidget(folders, 1)
+        row = QHBoxLayout()
+        buttons = {label: QPushButton(label) for label in ("New…", "Edit…", "Delete…", "Close")}
+        for button in buttons.values():
+            row.addWidget(button)
+        layout.addLayout(row)
+
+        def fill():
+            folders.clear()
+            for folder in self._list_folders():
+                item = QListWidgetItem(folder_color_icon(folder.get('color')), folder_label(folder))
+                item.setData(Qt.UserRole, folder)
+                folders.addItem(item)
+            has = folders.count() > 0
+            if has:
+                folders.setCurrentRow(0)
+            buttons["Edit…"].setEnabled(has)
+            buttons["Delete…"].setEnabled(has)
+
+        def selected():
+            item = folders.currentItem()
+            return item.data(Qt.UserRole) if item is not None else None
+
+        def run(action):
+            folder = selected()
+            if folder is not None and action(dialog, folder):
+                fill()
+
+        def create():
+            if self._create_folder(dialog) is not None:
+                fill()
+
+        buttons["New…"].clicked.connect(create)
+        buttons["Edit…"].clicked.connect(lambda: run(self._edit_folder))
+        buttons["Delete…"].clicked.connect(lambda: run(self._delete_folder))
+        buttons["Close"].clicked.connect(dialog.accept)
+        folders.itemDoubleClicked.connect(lambda _item: run(self._edit_folder))
+        fill()
+        dialog.exec()
+
+    def _on_folders_changed(self):
+        """Folders were created, edited or deleted: refresh what lists them."""
+        self._refresh_folder_scope_items()
+        if self._all_sessions_dialog is not None:
+            self._refresh_all_sessions_window(self._all_sessions_dialog)
+
+    def _add_folder_actions(self, menu: QMenu, session: dict, dialog):
+        """"Move to folder" and "Tags…" in a session card's actions menu."""
+        move = menu.addMenu("Move to folder")
+        current = session.get('folder_id')
+        targets = [("Unfiled", None)] + [(folder_label(f), f['id']) for f in self._list_folders()]
+        for label, folder_id in targets:
+            action = move.addAction(label, lambda fid=folder_id: self._move_session_to_folder(
+                session['id'], fid, dialog))
+            action.setCheckable(True)
+            action.setChecked(folder_id == current)
+        move.addSeparator()
+        move.addAction("New folder…", lambda: self._create_and_move(session['id'], dialog))
+        menu.addAction("Tags…", lambda: self._edit_session_tags(session['id'], dialog))
+
+    def _create_and_move(self, session_id: int, dialog):
+        folder_id = self._create_folder(dialog)
+        if folder_id is not None:
+            self._move_session_to_folder(session_id, folder_id, dialog)
+
+    def _edit_session_tags(self, session_id: int, dialog) -> bool:
+        db = self.session_manager.db
+        try:
+            current = [t['name'] for t in db.list_tags(session_id)]
+        except Exception:
+            current = []
+        text, ok = QInputDialog.getText(
+            dialog, "Session Tags", "Tags, separated by commas (e.g. exam, integrals):",
+            text=", ".join(current))
+        if not ok:
+            return False
+        try:
+            self._apply_session_tags(session_id, parse_tag_names(text))
+        except Exception as e:
+            logger.error(f"Failed to save tags for session {session_id}: {e}")
+            QMessageBox.warning(dialog, "Session Tags", "Could not save the tags. Try again.")
+            return False
+        self._refresh_all_sessions_window(dialog)
+        return True
+
+    def _apply_session_tags(self, session_id: int, names: list):
+        """Make the session's tags exactly ``names``, creating new tags."""
+        db = self.session_manager.db
+        existing = {t['name'].lower(): t['id'] for t in db.list_tags()}
+        wanted = set()
+        for name in names:
+            tag_id = existing.get(name.lower())
+            if tag_id is None:
+                tag_id = db.create_tag(name)
+            wanted.add(tag_id)
+            db.add_session_tag(session_id, tag_id)
+        for tag in db.list_tags(session_id):
+            if tag['id'] not in wanted:
+                db.remove_session_tag(session_id, tag['id'])
+
+    def _add_tag_chips(self, card, tags: list, on_click):
+        """A row of "#tag" chips under the card's name; a click filters."""
+        if not tags:
+            return
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        row.setContentsMargins(0, 0, 0, 0)
+        for tag in tags[:6]:
+            chip = QToolButton()
+            chip.setText(f"#{tag['name']}")
+            chip.setToolTip(f"Show only sessions tagged {tag['name']}")
+            chip.setCursor(Qt.PointingHandCursor)
+            chip.setFocusPolicy(Qt.NoFocus)
+            chip.setStyleSheet(
+                "QToolButton { color: #FFE9A8; background: transparent; border: 1px solid #3A67C7;"
+                " border-radius: 4px; padding: 0px 5px; font-size: 8pt; }"
+                "QToolButton:hover { background: #274F9B; }")
+            chip.clicked.connect(lambda _checked=False, t=tag: on_click(t))
+            row.addWidget(chip)
+        row.addStretch(1)
+        text_col = card.layout().itemAt(0).layout()
+        text_col.addLayout(row)
+        card.tag_chips = row
 
     # -- diarization (BU166, BU167) ------------------------------------------
 
@@ -10244,6 +10852,7 @@ class MainWindow(QMainWindow):
             )
         # Preserve the current selection from main window
         self._detached_scope_combo.setCurrentIndex(self.scope_combo.currentIndex())
+        self._refresh_folder_scope_items()  # BU190: disabled hint item, tooltips
         # Sync scope changes back to main window (guarded against signal recursion)
         self._detached_scope_combo.currentIndexChanged.connect(
             self._on_detached_scope_changed
@@ -10416,6 +11025,9 @@ class MainWindow(QMainWindow):
         self._last_scope_marker = self._scope_marker_text(
             explicit_scope, selected_session_id or active_session_id
         )
+        folder_id = scope_folder_id(scope_value)  # BU190
+        if folder_id is not None:
+            self._last_scope_marker = f"Folder — {self._detached_scope_combo.currentText()[len('Folder: '):]}"
 
         # Disable the Ask button while processing
         self._detached_ask_button.setEnabled(False)
@@ -10428,7 +11040,8 @@ class MainWindow(QMainWindow):
             explicit_scope=explicit_scope,
             active_session_id=active_session_id,
             selected_session_id=selected_session_id,
-            conversation_id=self._current_conversation_id
+            conversation_id=self._current_conversation_id,
+            folder_id=folder_id,
         ))
     
     def _run_detached_assistant_query(
@@ -10438,12 +11051,14 @@ class MainWindow(QMainWindow):
         explicit_scope: str,
         active_session_id: Optional[int],
         selected_session_id: Optional[int],
-        conversation_id: Optional[int]
+        conversation_id: Optional[int],
+        folder_id: Optional[int] = None,
     ):
         """Execute the assistant query in the background for detached window."""
         try:
             # Call the assistant service
             response = self.assistant_service.ask(
+                **({} if folder_id is None else {"folder_id": folder_id}),
                 question=question,
                 agent_id=agent_id,
                 explicit_scope=explicit_scope,
