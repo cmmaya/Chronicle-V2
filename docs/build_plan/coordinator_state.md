@@ -5,14 +5,13 @@ Updated: 2026-12-06 03:00 EST (earlier entries had wrong clock times)
 Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in parallel where possible; watch Claude usage.
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
-## Running (restarted 12:20 EST, both limits reset)
+## Running
 | BU | Worker | Where | Schema |
 |---|---|---|---|
-| BU174 | Codex (resumed session 01a24a5e-f1d0-7da0-ab76-cea8292140fe) | chronicle-codex1 | v11 |
-| BU179 | Codex (relaunched) | chronicle-codex2 | none |
 | BU190 | Claude subagent (default model) | worktree | none |
-| BU192 | Claude subagent (default model) | worktree | none |
-| BU197 | Claude subagent (sonnet) | worktree | none (voice profiles stored outside DB) |
+| BU180 | Claude subagent (default model) | worktree | none |
+| BU198 | Claude subagent (sonnet) | worktree | v12 |
+| BU175 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU175) | none |
 
 ## Integrating
 (none)
@@ -30,6 +29,10 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU188 (6ef4dc2)
 - BU191 (af8beca + 412408d, schema v10; BU194 test adapted to real session_notes)
 - BU176 (6ac8323)
+- BU197 (merge f67ee73)
+- BU192 (merge 84b936b)
+- BU179 (cdb032e; GPL alsa-derived test sample NOT bundled — owner decision, see morning report)
+- BU174 (d54e078, schema v11)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
@@ -40,9 +43,10 @@ Main folder: `pytest tests --continue-on-collection-errors --ignore=tests/test_s
 Expected failures only: test_assistant_service, test_openrouter_client, test_bu114/116/117/147/149/152; collection errors test_bu034, test_fetch_transcripts, test_process_session12, test_recorder, test_recorder_simple.
 
 ## Next (startable)
-Schema queue: BU174 v11 (running) -> BU198 v12 -> BU205 v13 (needs a language column on transcript rows; coordinator allows additive edits to the per-session picker, assistant prompt and Qt translation files; first attempt stopped with no changes). Run schema BUs one at a time. After BU179: BU180. After BU174: BU175. After BU190: BU199.
+Schema queue: BU198 v12 (running) -> BU205 v13 (needs a language column on transcript rows; coordinator allows additive edits to the per-session picker, assistant prompt and Qt translation files; first attempt stopped with no changes). Run schema BUs one at a time. After BU179: BU180. After BU174: BU175. After BU190: BU199.
 Next schema number: v12. After BU179 + BU173: BU180.
 
 ## Notes
 - Hourly scheduled check-in task could not be created (permission denied by auto-mode classifier); coordination continues from the original chat only.
 - Flaky: tests/test_session_manager_lifecycle.py (BU172 compaction) failed once under full-suite load while other agents ran; passes alone. Re-run before treating as a regression.
+- Flaky under load: tests/test_bu171.py (one failure, passes alone).

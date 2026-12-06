@@ -186,12 +186,12 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU172 | Compress Session Audio After Recording | Done | BU171 | BU173 |
 | BU173 | Use Compressed Audio Everywhere | Done | BU172 | BU174 |
 | BU174 | Audio Retention Setting | Done | BU173 | BU175 |
-| BU175 | Storage Breakdown And Clean-Up Actions | Pending | BU174 | BU176 |
+| BU175 | Storage Breakdown And Clean-Up Actions | In Progress (Codex agent) | BU174 | BU176 |
 | BU176 | Lighter Screenshots | Done | BU171 | BU177 |
 | BU177 | Transcription Engine Interface | Done | BU105 | BU178 |
 | BU178 | Cloud Transcription Engines | Done (owner check pending) | BU177 | BU179 |
 | BU179 | Transcription Settings And Privacy Notice | Done (owner check pending) | BU171, BU178 | BU180 |
-| BU180 | Processing Modes: Live, Light, Or After The Meeting | Pending | BU173, BU179 | BU181 |
+| BU180 | Processing Modes: Live, Light, Or After The Meeting | In Progress (Claude subagent) | BU173, BU179 | BU181 |
 | BU181 | Hardware Check And Recommended Setup | Pending | BU180 | BU182 |
 | BU182 | Low-Resource Tuning | Pending | BU181 | BU183 |
 | BU183 | GPU Acceleration | Pending | BU177, BU181 | BU184 |
@@ -209,7 +209,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU195 | Send To Notion | Pending | BU194 | BU196 |
 | BU196 | Name The Speakers | Done | BU169 | BU197 |
 | BU197 | Remember Voices Across Sessions | Done (owner check pending) | BU196 | BU198 |
-| BU198 | Action Items | Pending | BU185 | BU199 |
+| BU198 | Action Items | In Progress (Claude subagent) | BU185 | BU199 |
 | BU199 | Study Mode | Pending | BU190, BU193 | BU200 |
 | BU200 | Read The Calendar To Prepare Sessions | Pending | BU189 | BU201 |
 | BU201 | Pre-Meeting Briefs | Pending | BU198, BU200 | BU202 |
