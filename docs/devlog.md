@@ -1485,3 +1485,46 @@ paragraphs, or discard. Undo enhance removes the added paragraphs.
 - Tests: 10 BU192 tests passed. The full suite had 1,486 passed and 31 failed. All failures were
   known pre-existing failures, plus `test_session_manager_lifecycle` audio compaction, which
   passes when run alone (flaky under load). There were five known collection errors.
+## BU179
+
+### Summary
+
+Added the live transcription engine card to Settings → Storage & Performance.
+It offers local Parakeet by default and opt-in Groq, OpenAI, and Deepgram settings
+with model, language, key management, estimated cost, and a built-in sample test.
+
+### Files Changed
+
+- `src/app/settings_dialog.py` adds the card, battery detection, and background sample and key operations.
+- `src/app/window.py` binds live engines to recordings and adds the provider indicator.
+- Coordinator note: the agent's `assets/samples/test_speech.opus` was made from alsa-utils' GPL `Front_Center.wav`, so it was NOT committed. The Test button says the sample is missing until the owner supplies a sample whose licence fits (e.g. their own recording).
+- `tests/test_bu179.py` covers preferences, credential handling, sample testing, recording routing,
+  and battery gating with mocked providers.
+- Updated the BU spec, build-plan index, user features, and current state.
+
+### Important Decisions
+
+- A recording keeps its provider, model, language, and battery policy through pause and resume.
+  Queued chunks retain their recording's worker. Requests send audio without transcript context.
+- With battery-only selected, recordings started on external power use Parakeet. Cloud recordings
+  skip uploads while external power is connected and use the existing local finalization path for
+  gaps. Clicking Test explicitly sends the built-in sample using the saved transcription key.
+- Prices are estimates for uploaded audio time. Provider rates and billing increments determine
+  the bill. [Groq](https://console.groq.com/docs/speech-to-text), [OpenAI](https://platform.openai.com/pricing/), [Deepgram](https://deepgram.com/pricing)
+
+### Recovery Notes
+
+- If a cloud request fails, Chronicle keeps recording and uses the existing local catch-up pass
+  on Stop. A failed sample test points back to the API key, model, and connection.
+- Windows owner check pending. With live transcription enabled, save a real provider key, run
+  Test, and confirm the sample reads “Front center.” Record a short session and verify the live
+  transcript and the cloud icon's provider tooltip. Switch to local during the recording, pause
+  and resume, then verify the active recording keeps its provider and the next one runs locally.
+  On a laptop, enable battery-only and compare a new recording on mains with one on battery.
+- Offscreen verification with a temporary ALSA null device passed all six BU179 tests and
+  105 related tests. The final full suite reported 1,471 passed, 42 failed, seven collection
+  errors, and 85 subtests passed. It had the 41 known failures and one session lifecycle
+  timeout during indexing. An earlier full run added a BU171 Settings timing failure, and
+  an isolated full rerun matched the baseline with 1,472 passed and 41 failed. Both timing
+  tests passed when rerun together. The seventh collection error is the known headless
+  SoundCard failure in `test_system_audio.py`.

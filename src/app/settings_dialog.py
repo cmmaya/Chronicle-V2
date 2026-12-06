@@ -11,6 +11,10 @@ existing handlers persist the change exactly as the menu used to.
 """
 from __future__ import annotations
 
+import sys
+import threading
+from pathlib import Path
+
 from PySide6.QtCore import (
     QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF,
     Qt, QThread, QTimer, QVariantAnimation, Signal,
@@ -18,7 +22,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
+    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea, QSlider,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -438,6 +442,256 @@ class _SettingCard(PixelPanel):
         self.body = QVBoxLayout()
         self.body.setSpacing(6)
         outer.addLayout(self.body)
+
+
+# Models and approximate USD per audio hour. Providers can change their rates.
+TRANSCRIPTION_SERVICES = {
+    "groq": ("Groq", (("whisper-large-v3-turbo", "$0.04"), ("whisper-large-v3", "$0.11"))),
+    "openai": ("OpenAI", (("gpt-4o-transcribe", "$0.36"), ("gpt-4o-mini-transcribe", "$0.18"),
+                         ("whisper-1", "$0.36"))),
+    "deepgram": ("Deepgram", (("nova-3", "$0.26–$0.35"),)),
+}
+
+
+def on_battery():
+    """True on battery, False on mains, or None if battery status is unavailable."""
+    if sys.platform == "win32":
+        import ctypes
+
+        # SYSTEM_POWER_STATUS is four bytes followed by two DWORDs.
+        status = (ctypes.c_ubyte * 12)()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            ac, flags = status[:2]
+            if ac in (0, 1) and flags != 255 and not flags & 128:
+                return ac == 0
+    elif sys.platform.startswith("linux"):
+        try:
+            supplies = Path("/sys/class/power_supply")
+            batteries = [s for s in supplies.iterdir()
+                         if (s / "type").read_text().strip() == "Battery"
+                         and (not (s / "present").exists()
+                              or (s / "present").read_text().strip() == "1")]
+            states = {(battery / "status").read_text().strip() for battery in batteries}
+        except OSError:
+            return None
+        if "Charging" in states:
+            return False
+        if "Discharging" in states:
+            return True
+        if states and states <= {"Full", "Not charging"}:
+            # A full battery may be powering the machine. Check external power.
+            try:
+                online = [p.read_text().strip() for p in supplies.glob("*/online")]
+            except OSError:
+                return None
+            if online and all(value in ("0", "1") for value in online):
+                return "1" not in online
+    return None
+
+
+class _TranscriptionCard(_SettingCard):
+    _operation_done = Signal(str)
+
+    def __init__(self, window):
+        super().__init__("Transcription engine",
+                         "Choose where live transcription runs. Changes apply the next time you start recording a session.")
+        self._window = window
+        saved = window._get_preference("transcription_engine", "parakeet")
+        self.local = QRadioButton("On this computer (private, uses more memory)")
+        self.cloud = QRadioButton("Cloud service (uses less memory)")
+        group = QButtonGroup(self)
+        group.addButton(self.local)
+        group.addButton(self.cloud)
+        self.body.addWidget(self.local)
+        self.body.addWidget(self.cloud)
+
+        self.details = QWidget(self)
+        details = QVBoxLayout(self.details)
+        details.setContentsMargins(0, 0, 0, 0)
+        self.provider = QComboBox()
+        for name, (label, _models) in TRANSCRIPTION_SERVICES.items():
+            self.provider.addItem(label, name)
+        provider = saved if saved in TRANSCRIPTION_SERVICES else window._get_preference(
+            "transcription_cloud_provider", "groq")
+        self.provider.setCurrentIndex(max(self.provider.findData(provider), 0))
+        self.model = QComboBox()
+        self.language = QComboBox()
+        for label, code in (("Auto", None), ("English", "en"), ("French", "fr"),
+                            ("Spanish", "es"), ("German", "de"), ("Italian", "it"),
+                            ("Portuguese", "pt"), ("Japanese", "ja"), ("Korean", "ko"),
+                            ("Chinese", "zh")):
+            self.language.addItem(label, code)
+        self.language.setCurrentIndex(max(self.language.findData(
+            window._get_preference("transcription_language")), 0))
+        for label, widget in (("Provider", self.provider), ("Speech recognition model", self.model),
+                              ("Language (Auto detects what’s spoken)", self.language)):
+            caption = _label(label, CREAM, 9.5)
+            widget.setAccessibleName(label)
+            details.addWidget(caption)
+            details.addWidget(widget)
+        self.notice = _label("", MUTED, 9.5, wrap=True)
+        details.addWidget(self.notice)
+
+        self.key = QLineEdit(placeholderText="Enter a transcription API key")
+        self.key.setAccessibleName("Transcription API key")
+        self.key.setEchoMode(QLineEdit.Password)
+        details.addWidget(_label("API keys are stored in your system credential store.", MUTED, 9.5, wrap=True))
+        details.addWidget(self.key)
+        actions = QHBoxLayout()
+        self.save_key = _centered_button("Save key", 96)
+        self.remove_key = _centered_button("Remove key", 107)
+        actions.addWidget(self.save_key)
+        actions.addWidget(self.remove_key)
+        actions.addStretch(1)
+        details.addLayout(actions)
+
+        self.battery = QCheckBox("Use cloud only when on battery")
+        self.battery.setToolTip("On external power, live transcription starts on this computer.")
+        self.battery.setChecked(window._get_preference("transcription_battery_only", False))
+        self.battery.setVisible(on_battery() is not None)
+        details.addWidget(self.battery)
+        self.body.addWidget(self.details)
+
+        self.test = _centered_button("Test", 84)
+        self.body.addWidget(self.test, alignment=Qt.AlignLeft)
+        self.test_hint = _label("", MUTED, 9.5, wrap=True)
+        self.body.addWidget(self.test_hint)
+        self.result = _label("", MUTED, 9.5, wrap=True)
+        self.result.setTextFormat(Qt.PlainText)
+        self.body.addWidget(self.result)
+
+        self.cloud.setChecked(saved in TRANSCRIPTION_SERVICES)
+        self.local.setChecked(not self.cloud.isChecked())
+        self._load_models()
+        self._refresh()
+        self.cloud.toggled.connect(self._selection_changed)
+        self.provider.currentIndexChanged.connect(self._provider_changed)
+        self.model.currentIndexChanged.connect(self._selection_changed)
+        self.language.currentIndexChanged.connect(self._selection_changed)
+        self.battery.toggled.connect(self._selection_changed)
+        self.save_key.clicked.connect(lambda: self._run_operation("save"))
+        self.remove_key.clicked.connect(lambda: self._run_operation("remove"))
+        self.test.clicked.connect(lambda: self._run_operation("test"))
+        self._operation_done.connect(self._show_result, Qt.QueuedConnection)
+
+    def _load_models(self):
+        provider = self.provider.currentData()
+        saved = (self._window._get_preference("transcription_models", {}) or {}).get(provider)
+        if saved is None and provider == self._window._get_preference("transcription_engine"):
+            saved = self._window._get_preference("transcription_model")
+        self.model.blockSignals(True)
+        self.model.clear()
+        for model, cost in TRANSCRIPTION_SERVICES[provider][1]:
+            self.model.addItem(model, cost)
+        self.model.setCurrentIndex(max(self.model.findText(saved or ""), 0))
+        self.model.blockSignals(False)
+
+    def _provider_changed(self):
+        self.key.clear()
+        self._load_models()
+        self._selection_changed()
+
+    def _selection_changed(self):
+        provider = self.provider.currentData()
+        model = self.model.currentText()
+        models = dict(self._window._get_preference("transcription_models", {}) or {})
+        models[provider] = model
+        self._window._update_preferences({
+            "transcription_engine": provider if self.cloud.isChecked() else "parakeet",
+            "transcription_cloud_provider": provider,
+            "transcription_model": model if self.cloud.isChecked() else None,
+            "transcription_models": models,
+            "transcription_language": self.language.currentData(),
+            "transcription_battery_only": self.battery.isChecked(),
+        })
+        self.result.clear()
+        self._refresh()
+
+    def _refresh(self):
+        cloud = self.cloud.isChecked()
+        label = self.provider.currentText()
+        self.details.setVisible(cloud)
+        self.notice.setText(
+            f"Only audio is sent to {label} for live transcription. "
+            f"Estimated cost: {self.model.currentData()} USD per hour of audio. "
+            "Chronicle fills gaps on this computer after recording. Check your provider’s current rates."
+        )
+        self.test_hint.setText(
+            f"Test sends a short built-in English sample to {label} using your saved key, even on external power."
+            if cloud else "Test runs a short built-in sample on this computer with Parakeet. "
+                          "Parakeet detects the language automatically."
+        )
+
+    def _run_operation(self, operation):
+        provider = self.provider.currentData()
+        cloud = self.cloud.isChecked()
+        key = self.key.text().strip()
+        if operation == "save" and not key:
+            self.result.setText("Enter a transcription API key, then click Save key.")
+            return
+        if operation == "test" and cloud and key:
+            self.result.setText("Save the entered key or clear the field to test the saved key.")
+            return
+        preferences = {
+            "transcription_engine": provider if cloud else "parakeet",
+            "transcription_model": self.model.currentText(),
+        }
+        for widget in (self.local, self.cloud, self.details, self.test):
+            widget.setEnabled(False)
+        self.result.setText("Transcribing sample…" if operation == "test" else "Updating API key…")
+
+        def work():
+            message = _transcription_operation(operation, preferences, provider, key)
+            try:
+                self._operation_done.emit(message)
+            except RuntimeError:
+                pass  # Settings was closed while the operation was running.
+
+        threading.Thread(target=work, name="transcription-settings", daemon=True).start()
+
+    def _show_result(self, message):
+        for widget in (self.local, self.cloud, self.details, self.test):
+            widget.setEnabled(True)
+        if message in ("API key saved.", "API key removed."):
+            self.key.clear()
+        self.result.setText(message)
+
+
+def _transcription_operation(operation, prefs, provider, key):
+    from .. import secrets
+    from ..transcription.engines import get_engine
+
+    try:
+        if operation == "save":
+            secrets.set_transcription_key(provider, key)
+            return "API key saved."
+        if operation == "remove":
+            secrets.delete_transcription_key(provider)
+            return "API key removed."
+
+        engine = get_engine(prefs)
+        if not engine.is_local and not secrets.get_transcription_key(provider):
+            return "Save a transcription API key, then try the sample again."
+        sample = paths.resource_dir() / "assets" / "samples" / "test_speech.opus"
+        if not sample.exists():
+            return "The test sample is not included in this build yet. Record a short session to try the engine."
+        try:
+            # Decode to PCM so providers that expect a WAV accept the same sample.
+            import soundfile
+
+            samples, rate = soundfile.read(sample, dtype="float32")
+            transcript = engine.transcribe(samples, rate, language="en")
+        finally:
+            if not engine.is_local:
+                engine.unload()
+        return (f"Sample transcript: {secrets.redact(transcript)}" if transcript
+                else "No speech was recognized. Try another model and test again.")
+    except Exception:
+        if operation != "test":
+            return "Could not update the key. Unlock your system credential store and try again."
+        if prefs.get("transcription_engine") == "parakeet":
+            return "Could not transcribe the sample. Check the local speech model setup and try again."
+        return "Could not transcribe the sample. Check your API key, model, and connection, then try again."
 
 
 class _ThemePreview(QWidget):
@@ -1011,11 +1265,8 @@ class SettingsDialog(QDialog):
         layout.addWidget(card)
         self._build_audio_files_cards(layout)
         self._build_screenshot_card(layout)
-        # Sections filled in by later optimisation BUs (BU177-BU183).
-        for title, text in (
-                ("Transcription engine", "Choices for the speech-to-text engine will appear here."),
-                ("Background work", "Limits for memory and CPU used by background jobs will appear here.")):
-            layout.addWidget(_SettingCard(title, text))
+        layout.addWidget(_TranscriptionCard(self._window))
+        layout.addWidget(_SettingCard("Background work", "Limits for memory and CPU used by background jobs will appear here."))
         self._usage_thread = UsageThread(folder)
         self._usage_thread.measured.connect(self._on_usage_measured)
         self._usage_thread.start()

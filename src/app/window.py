@@ -45,6 +45,8 @@ from .pixel_widgets import (
 from ..audio_capture.core import ChunkedAudioRecorder
 from ..audio.importer import SUPPORTED_EXTENSIONS as UPLOAD_AUDIO_EXTENSIONS
 from ..audio.session_audio import AUDIO_REMOVED
+from ..transcription.engines import get_engine
+from ..transcription.worker import TranscriptionWorker
 from ..transcription.text_import import SUPPORTED_EXTENSIONS as UPLOAD_TRANSCRIPT_EXTENSIONS
 from .session import Session
 from ..summarization import SummaryGenerator
@@ -93,7 +95,10 @@ _MUTE_ROW_SPACING = 6
 # bar so the bar stays centred in the column.
 _MUTE_ROW_WIDTH = len(_MUTE_TOGGLES) * _MUTE_BUTTON_SIZE + _MUTE_ROW_SPACING
 from .screenshot_viewer import ScreenshotViewer
-from .settings_dialog import PixelToggle, SettingsDialog, _SettingCard, apply_ai_preferences
+from .settings_dialog import (
+    PixelToggle, SettingsDialog, TRANSCRIPTION_SERVICES, _SettingCard,
+    apply_ai_preferences, on_battery,
+)
 from ..export import exporter
 from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
@@ -836,6 +841,132 @@ class SpeakerSettingsDialog(SettingsDialog):
             add_enhance_settings(layout, window, _SettingCard, window.session_manager.db)
 
 
+class _CloudLiveEngine:
+    """Bind language and keep transcript context out of cloud requests."""
+
+    def __init__(self, engine, preferences):
+        self._engine = engine
+        self._language = preferences.get("transcription_language")
+        self._battery_only = preferences.get("transcription_battery_only", False)
+
+    def __getattr__(self, name):
+        return getattr(self._engine, name)
+
+    def transcribe_file(self, path, language=None, prompt=None):
+        if self._battery_only and on_battery() is not True:
+            return ""  # The local finalization pass will pick up this chunk.
+        return self._engine.transcribe_file(path, language=self._language)
+
+
+class _RecordingTranscriptionWorkers:
+    """Keep the local worker and route opt-in cloud recordings by session ID.
+
+    Stopping one session can leave queued work while another session starts.
+    Preloads follow the current session, but queued chunks always keep their
+    original worker.
+    """
+
+    def __init__(self, manager, local):
+        self._manager = manager
+        self._local = local
+        self._cloud = {}
+
+    def bind(self, session_id, preferences):
+        if preferences.get("transcription_battery_only") and on_battery() is not True:
+            return
+        engine = get_engine(preferences, db=self._manager.db, session_id=session_id,
+                            on_status=self._manager._update_status)
+        if not engine.is_local:
+            live_engine = _CloudLiveEngine(engine, preferences)
+            worker = TranscriptionWorker(
+                None, on_result=self._manager._on_live_result,
+                on_status=self._manager._update_status, engine=live_engine,
+            )
+            self._cloud[session_id] = (worker, live_engine)
+
+    def provider_names(self):
+        return {TRANSCRIPTION_SERVICES[engine.name][0]
+                for _worker, engine in self._cloud.copy().values()}
+
+    def has_cloud_worker(self, session_id):
+        return session_id in self._cloud
+
+    def _for_session(self, session_id):
+        route = self._cloud.get(session_id)
+        return route[0] if route else self._local
+
+    def preload(self):
+        session = self._manager.current_session
+        self._for_session(session.id if session else None).preload()
+
+    def submit(self, session_id, source, chunk):
+        self._for_session(session_id).submit(session_id, source, chunk)
+
+    def pending(self, session_id=None):
+        if session_id is not None:
+            return self._for_session(session_id).pending(session_id)
+        return self._local.pending() + sum(
+            worker.pending() for worker, _engine in self._cloud.copy().values())
+
+    def wait_idle(self, session_id):
+        return self._for_session(session_id).wait_idle(session_id)
+
+    def forget_session(self, session_id):
+        route = self._cloud.get(session_id)
+        if route is None:
+            self._local.forget_session(session_id)
+            return
+        worker, engine = route
+        worker.stop()
+        if self._cloud.pop(session_id, None):
+            engine.unload()
+
+    def stop(self, drain_timeout):
+        for session_id, (worker, engine) in self._cloud.copy().items():
+            worker.stop(drain_timeout=drain_timeout)
+            if not worker.is_running and self._cloud.pop(session_id, None):
+                engine.unload()
+        return self._local.stop(drain_timeout=drain_timeout)
+
+
+class _RecordingSessionManager(TemplateSessionManager):
+    def __init__(self, *args, read_preferences, **kwargs):
+        self._read_transcription_preferences = read_preferences
+        self._finalizing_cloud_sessions = set()
+        super().__init__(*args, **kwargs)
+        self._worker = _RecordingTranscriptionWorkers(self, self._worker)
+
+    def _live_callback_for(self, session_id):
+        self._worker.bind(session_id, self._read_transcription_preferences())
+        return super()._live_callback_for(session_id)
+
+    def cloud_transcription_providers(self):
+        return self._worker.provider_names()
+
+    def finalize_session(self, session_id, auto_transcribe=True):
+        if not self._worker.has_cloud_worker(session_id):
+            return super().finalize_session(session_id, auto_transcribe=auto_transcribe)
+        self._finalizing_cloud_sessions.add(session_id)
+        try:
+            return super().finalize_session(session_id, auto_transcribe=auto_transcribe)
+        finally:
+            try:
+                # Base finalization can exit early if the session was deleted.
+                if self._worker.has_cloud_worker(session_id):
+                    self._worker.wait_idle(session_id)
+                    self._worker.forget_session(session_id)
+            finally:
+                self._finalizing_cloud_sessions.discard(session_id)
+
+    def resume_stopped_session(self, session_id):
+        if (session_id in self._finalizing_cloud_sessions
+                or self._worker.has_cloud_worker(session_id)):
+            self._update_status("Wait for this session to finish processing before resuming it.",
+                                is_error=True)
+            return None
+        return super().resume_stopped_session(session_id)
+
+
 class MainWindow(QMainWindow):
     """Main application window with session controls."""
 
@@ -1250,7 +1381,8 @@ class MainWindow(QMainWindow):
             sessions_path: Path to sessions directory
         """
         try:
-            self.session_manager = TemplateSessionManager(
+            self.session_manager = _RecordingSessionManager(
+                read_preferences=self._read_preferences,
                 base_path=sessions_path,
                 db_path=str(paths.db_path()),
                 status_callback=self._on_status_update,
@@ -3080,6 +3212,11 @@ class MainWindow(QMainWindow):
         self.view_screenshots_icon_button.setVisible(False)
         controls.addWidget(self.view_screenshots_icon_button)
 
+        self._cloud_transcription_icon = QLabel("☁")
+        self._cloud_transcription_icon.setAlignment(Qt.AlignCenter)
+        self._cloud_transcription_icon.hide()
+        controls.addWidget(self._cloud_transcription_icon)
+
         self._sidebar_session_control_buttons = [
             self.play_stop_button,
             self.stop_visual_button,
@@ -4633,6 +4770,7 @@ class MainWindow(QMainWindow):
         """Report a background finalize's outcome and refresh anything that
         shows session status. UI thread only."""
         self._finalizing_session_ids.discard(session_id)
+        self._update_cloud_transcription_indicator()
         outcome = outcome or {}
         error = outcome.get('error')
         if error:
@@ -6574,6 +6712,14 @@ class MainWindow(QMainWindow):
             self._live_qa_answer_mode_chips = {}
             self._detached_documents_chip = None
 
+    def _update_cloud_transcription_indicator(self):
+        providers = self.session_manager.cloud_transcription_providers()
+        if providers:
+            message = "Cloud transcription sends audio to " + ", ".join(sorted(providers))
+            self._cloud_transcription_icon.setToolTip(message)
+            self._cloud_transcription_icon.setAccessibleName(message)
+        self._cloud_transcription_icon.setVisible(bool(providers))
+
     def _update_ui_state(self):
         """Update UI based on current session state."""
         if self.session_manager is None:
@@ -6626,6 +6772,7 @@ class MainWindow(QMainWindow):
         # capture and come back unmuted for a new session.
         self._update_mute_controls()
 
+        self._update_cloud_transcription_indicator()
         self._sync_notepad_session()
         self._sync_notes_shortcut(bool(active_session and active_session.status == Session.STATUS_ACTIVE))
 
