@@ -1528,3 +1528,37 @@ with model, language, key management, estimated cost, and a built-in sample test
   an isolated full rerun matched the baseline with 1,472 passed and 41 failed. Both timing
   tests passed when rerun together. The seventh collection error is the known headless
   SoundCard failure in `test_system_audio.py`.
+## BU174
+
+### Summary
+
+Added opt-in audio retention with a space estimate and confirmation in Settings, a per-session
+keep-audio toggle, and a text only badge in All Sessions. Cleanup runs on the session job runner at
+startup, after finalization, and when a confirmed policy takes effect.
+
+### Files Changed
+
+- `src/storage/database.py` adds the schema v11 migration for `audio_removed_at` and `keep_audio`.
+- `src/storage/retention.py` selects eligible sessions, verifies chunk coverage, and estimates bytes.
+- `src/app/session_manager.py` queues cleanup and coordinates it with recording, pins, and diarization.
+- `src/app/settings_dialog.py` and `src/app/window.py` add the setting, confirmation, pin, and badge.
+- `tests/test_bu174.py` covers policy, migration, cleanup, and confirmation. Updated the BU spec,
+  build-plan index, features, and current state.
+
+### Important Decisions
+
+- Forever is the default. Age uses the session's end time, with start time as the fallback for older
+  rows. Cleanup verifies that WAV or indexed Opus chunks have transcript entries because a session
+  can show a transcribed status even after a partial batch.
+- Cleanup detaches the audio directory before removing its contents. The worker rechecks the current
+  policy, pin, session state, and diarization at the point of detachment.
+
+### Recovery Notes
+
+- Migration uses the existing database backup. Successfully reclaimed audio can only be recovered
+  from an independent backup. If filesystem permissions prevent cleanup, correct the permissions
+  and let the next retention pass retry.
+- Offscreen verification passed all 13 BU174 tests and 76 related tests. The full run, excluding
+  `tests/test_summary.py` as requested, reported 1,478 passed, 42 failed, and six collection errors.
+  It reproduced the known OpenRouter and socket failures. The additional session lifecycle test
+  timed out while indexing and passed when rerun in isolation.

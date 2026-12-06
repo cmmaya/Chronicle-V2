@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Callable
 
 from .. import paths
+from ..storage import retention
 from ..storage.database import Database, SESSION_ORIGIN_TEXT, TRANSCRIPT_SOURCE_INSERTED
 from ..transcription.text_import import read_transcript_paragraphs
 from ..audio import compactor, session_audio
@@ -132,7 +133,8 @@ class SessionManager:
                  live_transcription_ui_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
                  session_finalized_callback: Optional[Callable[[int, Dict[str, Any]], None]] = None,
                  diarization_progress_callback: Optional[Callable[[int, int, str], None]] = None,
-                 diarization_finished_callback: Optional[Callable[[int, bool, Optional[str]], None]] = None):
+                 diarization_finished_callback: Optional[Callable[[int, bool, Optional[str]], None]] = None,
+                 audio_removed_callback: Optional[Callable[[], None]] = None):
         """Initialize SessionManager.
 
         Args:
@@ -179,6 +181,9 @@ class SessionManager:
         # Background work: one thread for live transcription, one for jobs.
         self._idle_unload_seconds = TRANSCRIPTION.get('idle_unload_seconds')
         self._jobs = _JobRunner(self.db)
+        self._retention_lock = threading.Lock()
+        self._reclaiming_audio = set()
+        self._audio_removed_callback = audio_removed_callback
         self._worker = TranscriptionWorker(
             LiveTranscriber(engine=get_shared_engine()),
             on_result=self._on_live_result,
@@ -192,6 +197,7 @@ class SessionManager:
             on_progress=diarization_progress_callback,
             on_finished=diarization_finished_callback,
         )
+        self.queue_audio_retention()
 
     def _recover_after_restart(self) -> None:
         """Close out sessions the last run didn't stop and drop leftovers of
@@ -671,9 +677,26 @@ class SessionManager:
             )
             return None
 
-        session = self.load_session(session_id)
-        session.status = Session.STATUS_ACTIVE
-        self.db.update_session(session_id, status=Session.STATUS_ACTIVE)
+        with self._retention_lock:
+            if session_id in self._reclaiming_audio:
+                self._update_status("Audio cleanup is finishing. Try resuming in a moment.", is_error=True)
+                return None
+            db_session = self.db.get_session(session_id)
+            if not db_session:
+                return None
+            folder = self._get_session_path(session_id)
+            staged = folder / '.audio-retention'
+            audio = folder / 'audio'
+            if (staged.is_dir() and not folder.is_symlink() and not staged.is_symlink()
+                    and not audio.exists() and not audio.is_symlink()):
+                staged.rename(audio)
+            self.db.update_session(session_id, status=Session.STATUS_ACTIVE)
+        try:
+            session = self.load_session(session_id)
+        except Exception:
+            self.db.update_session(session_id, status=db_session['status'])
+            raise
+        self.db.update_session(session_id, audio_removed_at=None)
         if db_session.get('diarization_status', 'none') != 'none':
             # New audio: the speaker copy no longer covers the whole session.
             self._diarization.cancel(session_id)
@@ -717,8 +740,8 @@ class SessionManager:
         # Stop recording first
         self.stop_recording(label='main')
 
-        self.current_session.stop()
         self.db.update_session(self.current_session.id, needs_finalize=1)
+        self.current_session.stop()
 
         # Update timeline
         if self.current_timeline:
@@ -789,7 +812,96 @@ class SessionManager:
             outcome['error'] = str(e)
             logger.exception(f'Finalizing session {session_id} failed')
             self._update_status(f'Finishing session {session_id} failed: {e}', is_error=True)
+        self.queue_audio_retention()
         return outcome
+
+    def audio_retention_policy(self):
+        return retention.normalize(self._audio_preference(retention.PREFERENCE, retention.DEFAULT))
+
+    def preview_audio_retention(self, policy):
+        return retention.preview(self.db, policy, datetime.now(), self._get_session_path)
+
+    def set_keep_audio(self, session_id: int, keep: bool) -> bool:
+        with self._retention_lock:
+            row = self.db.get_session(session_id)
+            if not row or row.get('audio_removed_at'):
+                return False
+            self.db.update_session(session_id, keep_audio=int(keep))
+        return True
+
+    def queue_audio_retention(self):
+        if self.audio_retention_policy() != retention.DEFAULT:
+            self.submit_job("apply audio retention", self._apply_audio_retention)
+
+    def _apply_audio_retention(self):
+        policy = self.audio_retention_policy()
+        if policy == retention.DEFAULT:
+            return
+        now = datetime.now()
+        removed = False
+        staged_for_removal = [
+            row['id'] for row in self.db.list_sessions()
+            if row.get('audio_removed_at') and row['status'] not in ('active', 'paused')
+        ]
+        candidates = retention.sessions_to_clean(self.db, policy, now)
+        for row in candidates:
+            session_id = row['id']
+            folder = self._get_session_path(session_id)
+            staged = folder / '.audio-retention'
+            audio = folder / 'audio'
+            try:
+                if not staged.exists() and not retention.audio_ready(self.db, session_id, folder):
+                    continue
+                with self._retention_lock:
+                    current = self.db.get_session(session_id)
+                    if (not retention.eligible(current, self.audio_retention_policy(), now)
+                            or current['end_time'] != row['end_time']
+                            or self.is_diarizing(session_id)):
+                        continue
+                    if folder.is_symlink() or audio.is_symlink() or staged.is_symlink():
+                        continue
+                    # Detach only the audio tree while holding the lock. Slow
+                    # recursive deletion runs outside it so UI actions can proceed.
+                    if not staged.exists():
+                        audio.rename(staged)
+                    elif audio.exists():
+                        continue
+                    try:
+                        self.db.update_session(session_id, audio_removed_at=int(now.timestamp()))
+                    except Exception:
+                        staged.rename(audio)
+                        raise
+                    staged_for_removal.append(session_id)
+                    removed = True
+            except Exception:
+                logger.exception("Could not prepare audio removal for session %s", session_id)
+                self._update_status("Could not remove session audio. Check the data folder permissions.",
+                                    is_error=True)
+        for session_id in staged_for_removal:
+            self._reclaim_staged_audio(session_id)
+        if removed and self._audio_removed_callback:
+            self._audio_removed_callback()
+
+    def _reclaim_staged_audio(self, session_id):
+        folder = self._get_session_path(session_id)
+        staged = folder / '.audio-retention'
+        if folder.is_symlink() or staged.is_symlink() or not staged.is_dir():
+            return
+        with self._retention_lock:
+            row = self.db.get_session(session_id)
+            if (not row or not row.get('audio_removed_at')
+                    or row['status'] not in ('stopped', 'completed')):
+                return
+            self._reclaiming_audio.add(session_id)
+        try:
+            shutil.rmtree(staged)
+        except OSError:
+            logger.exception("Could not reclaim audio space in %s", folder)
+            self._update_status("Could not reclaim audio space. Check the data folder permissions.",
+                                is_error=True)
+        finally:
+            with self._retention_lock:
+                self._reclaiming_audio.discard(session_id)
 
     # -- audio compaction (BU172) ----------------------------------------------
 
@@ -913,6 +1025,7 @@ class SessionManager:
         if self.db.has_transcripts(session_id):
             self.db.update_session(session_id, transcription_status='transcribed')
             index_session_content(self.db, session_id)
+            self.queue_audio_retention()
         return {'session_id': session_id, 'transcribed': count,
                 'has_transcripts': self.db.has_transcripts(session_id)}
 
@@ -970,10 +1083,11 @@ class SessionManager:
         Raises:
             ValueError: the session can't be diarized (message for the user).
         """
-        refusal = self.diarization_refusal(session_id)
-        if refusal:
-            raise ValueError(refusal)
-        return self._diarization.submit(session_id)
+        with self._retention_lock:
+            refusal = self.diarization_refusal(session_id)
+            if refusal:
+                raise ValueError(refusal)
+            return self._diarization.submit(session_id)
 
     def cancel_diarization(self, session_id: int) -> bool:
         """Stop a queued or running diarization; the session is left as it was."""

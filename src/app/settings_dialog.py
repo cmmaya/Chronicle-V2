@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF,
+    QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF, QSignalBlocker,
     Qt, QThread, QTimer, QVariantAnimation, Signal,
 )
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
@@ -1264,6 +1264,7 @@ class SettingsDialog(QDialog):
         card.body.addWidget(self.storage_breakdown_label)
         layout.addWidget(card)
         self._build_audio_files_cards(layout)
+        self._build_audio_retention_card(layout)
         self._build_screenshot_card(layout)
         layout.addWidget(_TranscriptionCard(self._window))
         layout.addWidget(_SettingCard("Background work", "Limits for memory and CPU used by background jobs will appear here."))
@@ -1310,6 +1311,89 @@ class SettingsDialog(QDialog):
         self.compact_status_label = _label("", MUTED, 9.5, wrap=True)
         card.body.addWidget(self.compact_status_label)
         layout.addWidget(card)
+
+    def _build_audio_retention_card(self, layout):
+        from ..storage import retention
+        self.retention_combo = QComboBox()
+        for key, (label, _) in retention.POLICIES.items():
+            self.retention_combo.addItem(label, key)
+        self._reset_retention_choice()
+        self.retention_combo.currentIndexChanged.connect(self._change_audio_retention)
+        card = _SettingCard(
+            "Keep audio",
+            "Automatically removes eligible audio after transcription. "
+            "Transcripts, summaries, screenshots and notes are kept.",
+            self.retention_combo)
+        self.retention_status = _label("", MUTED, 9.5, wrap=True)
+        card.body.addWidget(self.retention_status)
+        layout.addWidget(card)
+
+    def _reset_retention_choice(self):
+        from ..storage import retention
+        saved = retention.normalize(self._window._get_preference(retention.PREFERENCE, retention.DEFAULT))
+        with QSignalBlocker(self.retention_combo):
+            self.retention_combo.setCurrentIndex(self.retention_combo.findData(saved))
+        return saved
+
+    def _change_audio_retention(self, _index):
+        from ..storage import retention
+        from ..storage.usage import format_bytes
+
+        window = self._window
+        manager = getattr(window, "session_manager", None)
+        policy = self.retention_combo.currentData()
+        old = self._reset_retention_choice()
+        self.retention_status.clear()
+        if policy == old:
+            return
+
+        def save():
+            prefs = window._read_preferences()
+            prefs[retention.PREFERENCE] = policy
+            if window._write_preferences(prefs):
+                self._reset_retention_choice()
+                if manager is not None:
+                    manager.queue_audio_retention()
+            else:
+                self.retention_status.setText("Could not save this setting. Check the data folder and try again.")
+
+        if not retention.is_stricter(policy, old):
+            save()
+            return
+        if manager is None:
+            self.retention_status.setText("Chronicle is still starting. Try again in a moment.")
+            return
+        self.retention_combo.setEnabled(False)
+        self.retention_status.setText("Estimating how much space can be freed…")
+
+        def done(size, error):
+            def confirm():
+                if not self.isVisible():
+                    return
+                self.retention_combo.setEnabled(True)
+                if error is not None:
+                    self.retention_status.setText("Could not measure audio. Check the data folder and try again.")
+                    return
+                self.retention_status.clear()
+                label = retention.POLICIES[policy][0]
+                answer = QMessageBox.question(
+                    self, "Change audio retention",
+                    f"Switch to “{label}”? This can free about {format_bytes(size)} now. "
+                    "Chronicle will also remove future audio that meets this rule. "
+                    "Removed audio cannot be restored from Chronicle.",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+                if answer == QMessageBox.Yes:
+                    save()
+
+            def apply():
+                try:
+                    confirm()
+                except RuntimeError:  # Settings was closed during the preview.
+                    pass
+
+            window._post_to_ui(apply)
+
+        manager.submit_job("preview audio retention", lambda: manager.preview_audio_retention(policy), done)
 
     def _compact_existing_sessions(self):
         from ..storage.usage import format_bytes

@@ -17,6 +17,9 @@
   thumbnails. Settings → Storage & Performance → Screenshots offers format, quality, and a
   background conversion for existing PNGs where it saves space.
 - BU173 done. Batch transcription and speaker detection read indexed Opus and newer WAVs from resumed sessions. When a stopped session has no stored audio, its transcription and speaker detection actions are disabled.
+- BU174 done. Schema v11 adds audio retention timestamps and per-session pins. Settings → Storage &
+  Performance → Audio files controls retention, defaulting to Forever. Shorter policies require
+  confirmation after an estimate. Cleanup runs in the background and keeps partially transcribed audio.
 
 - BU193 done, owner check pending. Schema v9 adds summary templates and global and folder defaults.
   Manage templates in Settings → Templates, preview against a transcribed session, or apply a template

@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -709,6 +709,11 @@ class Database:
                     PRIMARY KEY (session_id, block_id)
                 )
             """)
+            conn.commit()
+
+        if from_version < 11:
+            self._add_column(cursor, 'sessions', 'audio_removed_at INTEGER')
+            self._add_column(cursor, 'sessions', 'keep_audio INTEGER NOT NULL DEFAULT 0')
             conn.commit()
 
     def get_session_notes(self, session_id: int) -> List[Dict[str, Any]]:

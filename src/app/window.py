@@ -1390,6 +1390,7 @@ class MainWindow(QMainWindow):
                 session_finalized_callback=self._on_session_finalized,
                 diarization_progress_callback=self._diarization_progress_ready.emit,
                 diarization_finished_callback=self._diarization_finished_ready.emit,
+                audio_removed_callback=lambda: self._post_to_ui(self._refresh_audio_retention_cards),
             )
 
             # Initialize Assistant Answer Service
@@ -8455,6 +8456,9 @@ class MainWindow(QMainWindow):
                         shot_count=session.get('screenshot_count', 0),
                         doc_count=session.get('document_count', 0),
                     )
+                    if session.get("audio_removed_at") and not live_state:
+                        card.transcript_chip.set_state("ready", "text only")
+                        card.transcript_chip.setToolTip(AUDIO_REMOVED)
                     card.screenshots_requested.connect(
                         lambda sid=session_id, name=session['name']:
                         self._show_screenshots_by_session_id(sid, name))
@@ -8661,6 +8665,7 @@ class MainWindow(QMainWindow):
             action.setEnabled(not is_live)
         if session.get('origin') != 'text':  # an inserted transcript has no audio
             self._add_diarization_action(menu, session, dialog, is_live, trans_ready)
+            self._add_keep_audio_action(menu, session)
         if sum_ready:
             menu.addAction("View summary",
                            lambda: self._show_summary_by_session_id(session_id, session_name))
@@ -8699,6 +8704,29 @@ class MainWindow(QMainWindow):
         )
         delete_action.setEnabled(not is_live)
         return menu
+
+    def _add_keep_audio_action(self, menu, session):
+        action = menu.addAction("Always keep this session's audio")
+        action.setCheckable(True)
+        action.setChecked(bool(session.get("keep_audio")))
+        action.setEnabled(not session.get("audio_removed_at"))
+
+        def toggle(checked):
+            try:
+                if self.session_manager.set_keep_audio(session["id"], checked):
+                    self._refresh_audio_retention_cards()
+                    return
+            except Exception:
+                logger.exception("Could not save the audio pin")
+            action.setChecked(not checked)
+            self._on_status_update("Could not change whether this session keeps audio. "
+                                   "Refresh All Sessions and try again.", is_error=True)
+
+        action.triggered.connect(toggle)
+
+    def _refresh_audio_retention_cards(self):
+        if self._all_sessions_dialog is not None:
+            self._refresh_all_sessions_window(self._all_sessions_dialog)
 
     # -- diarization (BU166, BU167) ------------------------------------------
 
