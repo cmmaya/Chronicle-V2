@@ -50,6 +50,7 @@ from ..transcription.engines import get_engine
 from ..transcription.worker import TranscriptionWorker
 from ..transcription.text_import import SUPPORTED_EXTENSIONS as UPLOAD_TRANSCRIPT_EXTENSIONS
 from .session import Session
+from .session_manager import PROCESSING_LIGHT, default_processing_mode, live_engine_preferences
 from ..summarization import SummaryGenerator
 from ..summarization.templates import parse_custom_summary
 from ..config import (ASSISTANT_AGENTS, SESSION, SCREENSHOT, ALLOWED_MODELS,
@@ -966,7 +967,9 @@ class _RecordingSessionManager(TemplateSessionManager):
         self._worker = _RecordingTranscriptionWorkers(self, self._worker)
 
     def _live_callback_for(self, session_id):
-        self._worker.bind(session_id, self._read_transcription_preferences())
+        # BU180: Live forces this computer, Live (cloud) the cloud service.
+        self._worker.bind(session_id, live_engine_preferences(
+            self.session_processing_mode(session_id), self._read_transcription_preferences()))
         return super()._live_callback_for(session_id)
 
     def cloud_transcription_providers(self):
@@ -4979,6 +4982,8 @@ class MainWindow(QMainWindow):
                 bits.append('summary generated')
             detail = ', '.join(bits) if bits else 'already up to date'
             self._on_status_update(f"Session {session_id} finalized ({detail})")
+            if outcome.get('processing_mode') == PROCESSING_LIGHT:
+                self._notify_transcript_ready(session_id)
 
         self._refresh_session_completer()
         self._update_summary_icon_state()
@@ -4987,6 +4992,24 @@ class MainWindow(QMainWindow):
         # 600ms live-indicator tick), so refresh it here too.
         if self._all_sessions_dialog is not None:
             self._refresh_all_sessions_window(self._all_sessions_dialog)
+
+    def _notify_transcript_ready(self, session_id: int):
+        """Desktop notification once a Light session is transcribed (BU180)."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+        try:
+            row = self.session_manager.db.get_session(session_id) or {}
+        except Exception:  # noqa: BLE001
+            row = {}
+        message = f"The transcript of '{row.get('name') or f'session {session_id}'}' is ready."
+        QApplication.alert(self)
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        tray = getattr(self, '_notification_tray', None)
+        if tray is None:
+            tray = self._notification_tray = QSystemTrayIcon(self.windowIcon(), self)
+            tray.setToolTip('Chronicle')
+        tray.show()
+        tray.showMessage('Transcript ready', message, QSystemTrayIcon.Information, 8000)
 
     def _post_to_ui(self, fn: Callable[[], None]) -> None:
         """Schedule ``fn()`` to run on the UI thread.
@@ -6976,9 +6999,10 @@ class MainWindow(QMainWindow):
                 Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
         ))
 
-    def _on_start_session(self, session_name: Optional[str] = None, documents=()):
+    def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None):
         """Start a session, attaching ``documents`` (already extracted
-        ``ExtractedDocument``s from the Start Session popover)."""
+        ``ExtractedDocument``s from the Start Session popover) in the
+        popover's processing ``mode`` (BU180)."""
         try:
             # Clear live transcription display for new session
             self._clear_transcription_view()
@@ -6986,8 +7010,9 @@ class MainWindow(QMainWindow):
             session_name = (session_name or '').strip() or default_session_name()
 
             # Start session via manager (auto-starts recording)
-            enable_live = self.live_transcription_action.isChecked()
-            self.session_manager.start_session(session_name, auto_record=True, enable_live_transcription=enable_live)
+            enable_live = self.live_transcription_action.isChecked() and mode != PROCESSING_LIGHT
+            self.session_manager.start_session(session_name, auto_record=True, enable_live_transcription=enable_live,
+                                               processing_mode=mode)
             
             # Update UI
             self._update_ui_state()
@@ -7049,7 +7074,11 @@ class MainWindow(QMainWindow):
             # Update UI via icon buttons
             self._update_ui_state()
 
-            if session:
+            if session and self.session_manager.is_light_queued(session.id):
+                self._on_status_update(  # BU180
+                    f"Session '{session.name}' stopped. Light mode: it will be transcribed "
+                    f"{self.session_manager.light_trigger_phrase()}.")
+            elif session:
                 self._finalizing_session_ids.add(session.id)
                 self._on_status_update(f"Session '{session.name}' stopped. Finalizing…")
 
@@ -7255,7 +7284,8 @@ class MainWindow(QMainWindow):
         popover = StartSessionPopover(
             self, self.play_stop_button, self._run_document_job,
             folders=[(f["id"], folder_label(f)) for f in self._list_folders()],
-            folder_id=self._new_session_folder_id())
+            folder_id=self._new_session_folder_id(),
+            mode=default_processing_mode(self._read_preferences()))
         popover.start_requested.connect(self._on_start_session)
         # BU190: after the session exists, file it in the chosen folder.
         popover.start_requested.connect(
@@ -8359,6 +8389,20 @@ class MainWindow(QMainWindow):
         ("needs_summary", "Needs summary"),
     )
 
+    def _apply_light_card_state(self, card, session_id, waiting=None):
+        """A Light session's Transcript chip: waiting, or progress (BU180)."""
+        manager = self.session_manager
+        percent = manager.processing_progress(session_id)
+        if waiting is None:
+            waiting = manager.light_waiting_ids()
+        if percent is not None:
+            card.transcript_chip.set_state('busy', f'Transcribing… {percent}%')
+        elif session_id in waiting:
+            card.transcript_chip.set_state('busy', 'Transcribe later')
+            card.transcript_chip.setToolTip(
+                'Light mode: transcribed automatically when the condition in '
+                'Settings > Storage & Performance > Processing mode is met.')
+
     def _live_session_state(self):
         """``(session_id, "recording" | "paused")`` for the session being
         captured right now, or None. Read from the in-memory session manager,
@@ -8688,6 +8732,7 @@ class MainWindow(QMainWindow):
                     groups.append((label, []))
                 groups[-1][1].append(session)
 
+            light_waiting = self.session_manager.light_waiting_ids()  # BU180
             for label, members in groups:
                 list_layout.addWidget(pixel_group_header(label, len(members)))
                 for session in members:
@@ -8717,6 +8762,7 @@ class MainWindow(QMainWindow):
                     busy = state['busy'].get(session_id)
                     if busy is not None:
                         getattr(card, busy[0]).set_state('busy', busy[1])
+                    self._apply_light_card_state(card, session_id, light_waiting)
                     self._apply_diarization_card_state(card, session)
                     card.progress.done.connect(
                         lambda sid=session_id: self._on_diarization_strip_done(sid))
@@ -8802,6 +8848,10 @@ class MainWindow(QMainWindow):
             if live != state['live']:
                 reload()
                 return
+            waiting = self.session_manager.light_waiting_ids()
+            for sid in waiting | self.session_manager.sessions_in_progress():
+                if sid in state['cards']:
+                    self._apply_light_card_state(state['cards'][sid], sid, waiting)
             if not live:
                 return
             card = state['cards'].get(live[0])

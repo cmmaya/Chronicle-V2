@@ -25,7 +25,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QVBoxLayout, QWidget,
 )
 
@@ -35,6 +35,7 @@ from ..assistant.session_documents import (
 )
 from ..config import SESSION_DOCUMENTS
 from . import theme
+from .session_manager import PROCESSING_LIVE, PROCESSING_MODES
 from .pixel_widgets import (
     ATTACH_ERROR, ATTACH_OK, BORDER_BLUE_ACTIVE, FILE_ROW_QSS, NAVY_INNER,
     PANEL_GLOW, PRIMARY_BUTTON_QSS, PixelDropZone, PixelElidedLabel, _label_qss,
@@ -76,6 +77,26 @@ QLineEdit#StartSessionName:focus {
     border: 2px solid #FFF0BF;
 }
 """
+
+# BU180: the Mode row's buttons, styled like small toggle chips.
+_MODE_QSS = """
+QPushButton#ProcessingMode {
+    background: transparent;
+    color: #8EA7D8;
+    border: 2px solid #274F9B;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-family: 'Courier New';
+    font-size: 8.5pt;
+    font-weight: 700;
+}
+QPushButton#ProcessingMode:checked {
+    background: #274F9B;
+    color: #FFF0BF;
+    border-color: #3A67C7;
+}
+"""
+
 
 def default_session_name(now: Optional[datetime] = None) -> str:
     return f"Session {(now or datetime.now()).strftime('%Y-%m-%d %H:%M')}"
@@ -196,7 +217,7 @@ class _Card(QWidget):
 class StartSessionPopover(QWidget):
     """Name a session and attach its context, then start it."""
 
-    start_requested = Signal(str, list)  # name, [ExtractedDocument]
+    start_requested = Signal(str, list, str)  # name, [ExtractedDocument], processing mode
     closed = Signal()
 
     OPEN_MS = 230
@@ -205,12 +226,13 @@ class StartSessionPopover(QWidget):
     def __init__(self, window: QWidget, anchor: QWidget, run_job: Callable,
                  default_name: Optional[str] = None,
                  folders: Optional[List[tuple]] = None,
-                 folder_id: Optional[int] = None):
+                 folder_id: Optional[int] = None, mode: Optional[str] = None):
         super().__init__(window)
         self._anchor = anchor
         # BU190: [(folder_id, label)] for the Folder picker; empty hides it.
         self._folders = list(folders or [])
         self._initial_folder_id = folder_id
+        self._initial_mode = mode if mode in PROCESSING_MODES else PROCESSING_LIVE
         self._run_job = run_job
         self._default_name = default_name or default_session_name()
         self._items: Dict[int, _Staged] = {}
@@ -277,6 +299,8 @@ class StartSessionPopover(QWidget):
         context.addWidget(self.count_label)
         root.addLayout(context)
 
+        self._build_mode_row(root)
+
         hint = "  ".join(e.lstrip(".") for e in attachment_extensions() if e != ".jpeg")
         self.drop_zone = PixelDropZone("+  Drop files or browse", hint)
         self.drop_zone.clicked.connect(self._pick_files)
@@ -329,6 +353,45 @@ class StartSessionPopover(QWidget):
     def selected_folder_id(self) -> Optional[int]:
         """Folder chosen for the new session, or None for Unfiled (BU190)."""
         return self.folder_combo.currentData()
+
+    def _build_mode_row(self, root: QVBoxLayout):
+        """Live / Light / Live (cloud), with the chosen one explained below (BU180)."""
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 3, 0, 0)
+        header.addWidget(pixel_caption("MODE", MUTED, 8.5, True, 2))
+        header.addStretch(1)
+        root.addLayout(header)
+        row = QHBoxLayout()
+        row.setSpacing(5)
+        self.mode_group = QButtonGroup(self)
+        self.mode_buttons: Dict[str, QPushButton] = {}
+        for mode, (label, explanation) in PROCESSING_MODES.items():
+            button = QPushButton(label)
+            button.setObjectName("ProcessingMode")
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setStyleSheet(_MODE_QSS)
+            button.setToolTip(explanation)
+            button.setAccessibleName(f"{label} mode")
+            button.setChecked(mode == self._initial_mode)
+            button.toggled.connect(self._show_mode_hint)
+            self.mode_group.addButton(button)
+            self.mode_buttons[mode] = button
+            row.addWidget(button, 1)
+        root.addLayout(row)
+        self.mode_hint = pixel_caption("", MUTED, 8)
+        self.mode_hint.setWordWrap(True)
+        root.addWidget(self.mode_hint)
+        self._show_mode_hint()
+
+    @property
+    def mode(self) -> str:
+        return next((m for m, b in self.mode_buttons.items() if b.isChecked()), PROCESSING_LIVE)
+
+    def _show_mode_hint(self, *_args):
+        self.mode_hint.setText(PROCESSING_MODES[self.mode][1])
+        if self.isVisible():
+            self._fit()
 
     def _fit(self):
         """Size the card to its content and keep its tail on the button; the
@@ -561,7 +624,7 @@ class StartSessionPopover(QWidget):
             return
         name = self.name_input.text().strip() or self._default_name
         documents = [i.document for i in self._items.values() if i.state == "ready"]
-        self.start_requested.emit(name, documents)
+        self.start_requested.emit(name, documents, self.mode)
         self._close()
 
     # -- drag and drop --------------------------------------------------------

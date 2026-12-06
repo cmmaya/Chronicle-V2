@@ -1645,3 +1645,44 @@ after each summary on the background job thread and on demand.
 - Migration is additive (`CREATE TABLE IF NOT EXISTS`); nothing to roll back except dropping the table.
 - Owner check: judge quality of extracted items on real sessions; confirm Send to calendar and the
   Settings → General → Action items card.
+
+## BU180
+
+### Summary
+
+Added processing modes. The start pop-up offers Live (this computer), Light (record only, transcribe
+after the meeting) and Live (cloud). Settings → Storage & Performance → Processing mode sets the
+default mode and when Light sessions are transcribed: right after the meeting, when plugged in, or
+when idle for N minutes. All Sessions shows "Transcribe later" and "Transcribing… N%", and a desktop
+notification announces the transcript.
+
+### Files Changed
+
+- `src/app/session_manager.py`: mode constants, per-session mode storage, Light recording without the
+  live worker, the Light queue with trigger checks on a one-minute daemon thread, progress reporting.
+- `src/app/start_session_popover.py`: Mode row with tooltips and a one-line explanation; the
+  `start_requested` signal now carries the mode.
+- `src/app/settings_dialog.py`: `_ProcessingModeCard` (default mode, Light trigger, idle minutes).
+- `src/app/window.py` (small additive edits): pass the mode to `start_session`, bind the live engine
+  per mode, Light stop message, card progress state, tray notification.
+- `tests/test_bu180.py`; BU spec, index, features, current state.
+
+### Important Decisions
+
+- No schema change: the mode is stored in `session_NNN/processing.json`. The queue reuses
+  `needs_finalize`, so a waiting or interrupted Light session is picked up on the next start and the
+  audio is never removed by retention before it is transcribed.
+- Live and Live (cloud) follow the Transcription engine card. The Settings default stores only
+  `processing_mode` = `live` or `light`; choosing Live/Live (cloud) flips the engine card, so the two
+  never disagree. Sessions started without a mode (older code paths) keep the Settings engine.
+- Idle uses keyboard/mouse idle time on Windows; elsewhere it uses sustained low CPU load
+  (load average below 25% per core) because there is no portable input-idle API. Plugged-in treats
+  an unknown power state (desktops) as plugged in. Deferred triggers never start during a recording.
+
+### Recovery Notes
+
+- Deleting `processing.json` makes a session behave like a pre-BU180 session (finalized normally).
+- Offscreen verification: 11 BU180 tests pass. Full suite (excluding `tests/test_summary.py`):
+  1537 passed, 30 failed, 5 collection errors, all in the known list (assistant service,
+  OpenRouter client, BU114/116/117/147/149/152; BU034, fetch_transcripts, process_session12,
+  recorder, recorder_simple).

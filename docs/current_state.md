@@ -7,6 +7,10 @@
 - BU171 done: Settings → "Storage & Performance" page (between Audio and Model) shows disk usage from `src/storage/usage.py` (`total_usage(data_dir)`, run on `UsageThread`) and the data folder. Later Track A BUs add their controls to its placeholder cards (Audio files, Screenshots, Transcription engine, Background work). `MainWindow._get_preference(key, default)` / `_set_preference(key, value)` are the shared preference helpers.
 - BU178 done (owner check pending). Groq, OpenAI and Deepgram engines support opt-in transcription with system keychain credentials. Live failures can mark the session for later transcription.
 - BU179 done (owner check pending). Settings → Storage & Performance selects the live engine, model, cloud language, key and battery policy. A recording keeps its selected engine through pause and resume. The recording bar names the cloud provider, and missing chunks are handled locally after recording.
+- BU180 done (owner check pending). The start pop-up picks Live, Light or Live (cloud); the mode is stored in
+  `sessions/session_NNN/processing.json` (no schema change). Light records without the transcription worker and
+  keeps `needs_finalize` until a trigger (pref `light_mode_trigger`: after meeting / plugged in / idle) is met;
+  a one-minute daemon timer in SessionManager checks it, and waiting sessions survive restarts.
 - BU189 done. Schema v7 adds local folders and tags. Deleting a folder unfiles its sessions, and retrieval tools can search within a folder. BU190 adds the interface.
 - BU190 done (owner check pending). All Sessions has a folder sidebar with drag-and-drop, tag chips and a
   tag filter; Start Session has a Folder picker (pref `new_session_folder_id`); the assistant scope list

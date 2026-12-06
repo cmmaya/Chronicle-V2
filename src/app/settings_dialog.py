@@ -23,7 +23,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea, QSlider,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import config, paths
@@ -655,6 +655,92 @@ class _TranscriptionCard(_SettingCard):
         if message in ("API key saved.", "API key removed."):
             self.key.clear()
         self.result.setText(message)
+
+
+class _ProcessingModeCard(_SettingCard):
+    """Default processing mode and when Light sessions are transcribed (BU180).
+
+    Live and Live (cloud) follow the Transcription engine card, so the two
+    never disagree: picking one here flips that card's choice and back.
+    """
+
+    def __init__(self, window, transcription_card=None):
+        from . import session_manager as sm
+
+        self.mode = QComboBox()
+        super().__init__("Processing mode",
+                         "The mode new sessions start in. You can change it for one session in the start pop-up.",
+                         self.mode)
+        self._window = window
+        self._sm = sm
+        self._engine_card = transcription_card
+        self.mode.setAccessibleName("Default processing mode")
+        for mode, (label, explanation) in sm.PROCESSING_MODES.items():
+            self.mode.addItem(label, mode)
+            self.mode.setItemData(self.mode.count() - 1, explanation, Qt.ToolTipRole)
+        prefs = {key: window._get_preference(key) for key in (
+            sm.PROCESSING_MODE_PREFERENCE, "transcription_engine")}
+        self.mode.setCurrentIndex(max(self.mode.findData(sm.default_processing_mode(prefs)), 0))
+        self.explanation = _label("", MUTED, 9.5, wrap=True)
+        self.body.addWidget(self.explanation)
+
+        self.trigger = QComboBox()
+        self.trigger.setAccessibleName("Transcribe Light sessions")
+        for key, label in sm.LIGHT_TRIGGERS.items():
+            self.trigger.addItem(label, key)
+        self.trigger.setCurrentIndex(max(self.trigger.findData(
+            window._get_preference(sm.LIGHT_TRIGGER_PREFERENCE, sm.LIGHT_AFTER_MEETING)), 0))
+        self.body.addWidget(_label("Transcribe Light sessions", CREAM, 9.5))
+        self.body.addWidget(self.trigger)
+        self.idle_minutes = QSpinBox()
+        self.idle_minutes.setAccessibleName("Idle minutes before transcribing")
+        self.idle_minutes.setRange(1, 240)
+        self.idle_minutes.setSuffix(" min idle")
+        self.idle_minutes.setValue(int(window._get_preference(
+            sm.LIGHT_IDLE_MINUTES_PREFERENCE, sm.DEFAULT_LIGHT_IDLE_MINUTES) or sm.DEFAULT_LIGHT_IDLE_MINUTES))
+        self.body.addWidget(self.idle_minutes)
+        self.trigger_hint = _label("", MUTED, 9.5, wrap=True)
+        self.body.addWidget(self.trigger_hint)
+        self._refresh()
+
+        self.mode.currentIndexChanged.connect(self._mode_changed)
+        self.trigger.currentIndexChanged.connect(self._trigger_changed)
+        self.idle_minutes.valueChanged.connect(
+            lambda value: window._set_preference(sm.LIGHT_IDLE_MINUTES_PREFERENCE, value))
+        if transcription_card is not None:
+            transcription_card.cloud.toggled.connect(self._engine_changed)
+
+    def _mode_changed(self):
+        sm, mode = self._sm, self.mode.currentData()
+        self._window._set_preference(
+            sm.PROCESSING_MODE_PREFERENCE, sm.PROCESSING_LIGHT if mode == sm.PROCESSING_LIGHT else sm.PROCESSING_LIVE)
+        if mode != sm.PROCESSING_LIGHT and self._engine_card is not None:
+            cloud = mode == sm.PROCESSING_LIVE_CLOUD
+            (self._engine_card.cloud if cloud else self._engine_card.local).setChecked(True)
+        self._refresh()
+
+    def _engine_changed(self, cloud):
+        sm = self._sm
+        if self.mode.currentData() == sm.PROCESSING_LIGHT:
+            return
+        with QSignalBlocker(self.mode):
+            self.mode.setCurrentIndex(self.mode.findData(sm.PROCESSING_LIVE_CLOUD if cloud else sm.PROCESSING_LIVE))
+        self._refresh()
+
+    def _trigger_changed(self):
+        self._window._set_preference(self._sm.LIGHT_TRIGGER_PREFERENCE, self.trigger.currentData())
+        self._refresh()
+
+    def _refresh(self):
+        sm = self._sm
+        self.explanation.setText(sm.PROCESSING_MODES[self.mode.currentData()][1])
+        trigger = self.trigger.currentData()
+        self.idle_minutes.setVisible(trigger == sm.LIGHT_IDLE)
+        self.trigger_hint.setText({
+            sm.LIGHT_AFTER_MEETING: "Transcription starts as soon as you stop recording.",
+            sm.LIGHT_PLUGGED_IN: "Waits until the laptop runs on external power. Desktops start right away.",
+            sm.LIGHT_IDLE: "Waits until you have not used the computer for this long (low CPU use on macOS and Linux).",
+        }[trigger])
 
 
 def _transcription_operation(operation, prefs, provider, key):
@@ -1297,7 +1383,9 @@ class SettingsDialog(QDialog):
         self._build_audio_files_cards(layout)
         self._build_audio_retention_card(layout)
         self._build_screenshot_card(layout)
-        layout.addWidget(_TranscriptionCard(self._window))
+        engine_card = _TranscriptionCard(self._window)
+        layout.addWidget(engine_card)
+        layout.addWidget(_ProcessingModeCard(self._window, engine_card))
         layout.addWidget(_SettingCard("Background work", "Limits for memory and CPU used by background jobs will appear here."))
         self._usage_thread = UsageThread(folder)
         self._usage_thread.measured.connect(self._on_usage_measured)

@@ -33,7 +33,7 @@ Design rules for every feature:
 | Pause / resume / stop; unfinished sessions repaired on next start | Available | |
 | Upload audio (WAV, M4A/Voice Memos, MP3, FLAC, OGG, Opus/WhatsApp notes) as a session | Available | All Sessions → Upload Audio |
 | Upload a text transcript as a session | Available | All Sessions → Upload Transcript |
-| Processing modes: Live / Light (transcribe after) / Live cloud | Planned (BU180) | Start pop-up and Settings → Storage & Performance |
+| Processing modes: Live / Light (transcribe after) / Live cloud | Available (BU180, owner check pending) | The start pop-up has a **Mode** row: **Live** (transcript and live answers on this computer), **Light** (records only, transcribes after the meeting, live answers off) and **Live (cloud)** (live transcript from the service set under Transcription engine). Settings → Storage & Performance → **Processing mode** sets the default and when Light sessions are transcribed: right after the meeting (default), when the laptop is plugged in, or when the computer is idle for N minutes (keyboard and mouse idle on Windows; low CPU load on macOS and Linux). A waiting session shows **Transcribe later** in All Sessions, then **Transcribing… 40%**, and a desktop notification says when the transcript is ready. Waiting sessions survive closing the app. |
 | Detect meetings automatically and offer to record | Planned (BU202) | Settings: apps to watch, auto-start, auto-stop |
 | macOS and Linux recording | Planned (BU203, BU204) | Currently Windows-first |
 
