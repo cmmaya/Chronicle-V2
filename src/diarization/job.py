@@ -25,7 +25,8 @@ import numpy as np
 from .. import model_manager
 from ..audio.session_audio import Segment, list_segments
 from ..rag.indexer import index_session_content
-from .engine import (SAMPLE_RATE, DiarizationCancelled, DiarizationError, Turn, _chunk_start,
+from . import voiceprints
+from .engine import (EMBED_SECONDS, SAMPLE_RATE, DiarizationCancelled, DiarizationError, Turn, _chunk_start,
                      _resample, diarize_session)
 
 logger = logging.getLogger(__name__)
@@ -123,6 +124,53 @@ def transcribe_turns(audio_dir: Path, turns: List[Turn], engine, progress: Progr
     return rows
 
 
+# -- remembered voices (BU197) -------------------------------------------------------
+
+VOICE_SECONDS_PER_SPEAKER = 30.0  # enough speech for a stable voice, cheap to embed
+
+
+def speaker_voices(audio_dir: Path, turns: List[Turn], segments: Optional[Dict[str, Segment]],
+                   extractor, cancel_event: threading.Event) -> voiceprints.Voices:
+    """``{label: (embedding, seconds)}`` from each speaker's longest turns."""
+    by_speaker: Dict[int, List[Turn]] = {}
+    for turn in turns:
+        by_speaker.setdefault(turn.speaker, []).append(turn)
+    voices: voiceprints.Voices = {}
+    for speaker, items in by_speaker.items():
+        pieces, used = [], 0.0
+        for turn in sorted(items, key=lambda t: t.end_abs - t.start_abs, reverse=True):
+            if cancel_event.is_set() or used >= VOICE_SECONDS_PER_SPEAKER:
+                break
+            for samples, _start, _end, _file in turn_pieces(audio_dir, turn, segments)[:1]:
+                pieces.append(samples)
+                used += min(len(samples) / SAMPLE_RATE, EMBED_SECONDS)
+        voice = voiceprints.embed_speech(extractor, pieces)
+        if voice:
+            voices[speaker] = voice
+    return voices
+
+
+def suggest_known_voices(session_id: int, session_path, turns: List[Turn],
+                         segments: Optional[Dict[str, Segment]], cancel_event: threading.Event,
+                         store: Optional[voiceprints.VoiceStore] = None, extractor=None) -> Dict[int, str]:
+    """When "Remember voices" is on, keep this session's speaker voices and
+    suggest names of people confirmed before. Never raises: the transcript is
+    already saved and suggestions are a bonus. Does nothing (and stores
+    nothing) while the setting is off."""
+    enabled, strictness = voiceprints.preferences()
+    if not enabled:
+        return {}
+    try:
+        extractor = extractor or voiceprints.load_extractor()
+        voices = speaker_voices(Path(session_path) / "audio", turns, segments, extractor, cancel_event)
+        if cancel_event.is_set() or not voices:
+            return {}
+        return (store or voiceprints.VoiceStore()).record_session(session_id, voices, strictness)
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not recognise voices in session %s", session_id)
+        return {}
+
+
 # -- the whole run -----------------------------------------------------------------
 
 def _find_speakers(session_path, segments, progress, cancel_event):
@@ -208,6 +256,9 @@ def run_diarization(db, session_id: int, session_path, progress: Progress,
         index_session_content(db, session_id)
     except Exception:  # noqa: BLE001 - the transcript is stored; search catches up later
         logger.exception("Re-indexing diarized session %s failed", session_id)
+    suggest_known_voices(session_id, session_path, turns,
+                         segments if any(segment.compacted for segment in segments.values()) else None,
+                         cancel_event)
     progress(SAVE_RANGE[1], "Done")
     return len(rows)
 
