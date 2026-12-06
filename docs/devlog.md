@@ -1399,3 +1399,38 @@ New screenshots use WebP by default with JPEG fallback. The viewer reads cached 
 
 - Nine BU176 tests and 132 related tests passed. The full offscreen suite with the headless ALSA null configuration and `--ignore=tests/test_summary.py` reported 1,466 passed, 41 failed, and six collection errors. Failures were in the known assistant, OpenRouter, decoding, and socket groups. The collection errors included `test_system_audio.py`.
 - If conversion is interrupted, use the path recorded for the screenshot in the database. An interruption can leave either the old PNG or a staged replacement on disk.
+## BU197
+
+### Summary
+
+Added opt-in voice memory. With "Remember voices" on (Settings -> Privacy), diarization embeds each
+speaker's longest turns with the existing TitaNet model, compares them with stored person centroids by
+cosine similarity and shows matches as "Name (suggested)". Renaming a speaker confirms or corrects the
+name and teaches the person's centroid. Strictness Normal (0.50) or Strict (0.65); one name goes to one
+speaker per session. Settings lists remembered people with Forget per person and Forget all, both after a
+confirmation.
+
+### Files Changed
+
+- `src/diarization/voiceprints.py` (new): `VoiceStore`, `match_voices`, preferences, extractor loading.
+- `src/diarization/job.py`: `speaker_voices` and `suggest_known_voices`, called after the transcript is saved.
+- `src/app/settings_dialog.py`: new Privacy page. `src/app/window.py`: small edits to mark suggestions
+  and to learn the voice when a speaker is renamed.
+- `tests/test_bu197.py` (12 tests, synthetic embeddings). Docs: BU197 spec, index, features, current_state.
+
+### Important Decisions
+
+- No schema change (BU174 is bumping the schema): voices live in `voiceprints.json`, written atomically.
+- While the setting is off nothing is read, computed or written; turning it off keeps stored voices until
+  the user forgets them (stated in Settings).
+- Suggestions are not written to `session_speakers`; they are display-only until the user confirms.
+- Speaker voices of the last 30 diarized sessions are kept so a later rename can learn without re-reading
+  audio. Voices need at least 3 s of speech to be matched or learned.
+- Suggestions are recomputed only when diarization runs again; sessions diarized before the setting was
+  turned on have no stored voice to learn from.
+
+### Recovery Notes
+
+- Delete `voiceprints.json` in the data folder to forget everything. A corrupt file is treated as empty.
+- Owner check pending: with the setting on, diarize and name a speaker in one real session, diarize a
+  second session with the same person, and check the "(suggested)" name appears; also try Strict and Forget.

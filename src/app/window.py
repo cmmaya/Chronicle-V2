@@ -4343,6 +4343,7 @@ class MainWindow(QMainWindow):
             # Get transcripts from database
             db = self.session_manager.db
             transcripts = db.get_transcripts(session_id)
+            self._mark_suggested_voices(session_id, transcripts)
             self._speaker_layout = speaker_layout(transcripts)
             if self._speaker_layout:
                 self._default_microphone_name(session_id)
@@ -4454,9 +4455,28 @@ class MainWindow(QMainWindow):
                                   Qt.AlignRight if align == "right" else Qt.AlignLeft)
         label.clicked.connect(lambda: self._rename_speaker(session_id, speaker, name))
 
+    @staticmethod
+    def _mark_suggested_voices(session_id, transcripts) -> None:
+        """BU197: unnamed speakers whose voice matches a remembered person show
+        that name followed by "(suggested)"."""
+        from ..diarization import voiceprints
+        try:
+            if not (voiceprints.preferences()[0] and any(r.get('speaker') for r in transcripts)):
+                return
+            suggestions = voiceprints.VoiceStore().suggestions(session_id)
+        except Exception:
+            logger.exception("Could not read voice suggestions")
+            return
+        for row in transcripts:
+            name = suggestions.get(row.get('speaker'))
+            if name and not row.get('speaker_name'):
+                row['speaker_name'] = name + voiceprints.SUGGESTED_SUFFIX
+
     def _rename_speaker(self, session_id: int, speaker: int, current_name: str):
         if session_id is None:
             return
+        from ..diarization import voiceprints
+        current_name = current_name.removesuffix(voiceprints.SUGGESTED_SUFFIX)
         db = self.session_manager.db
         dialog = QInputDialog(self)
         dialog.setWindowTitle("Rename speaker")
@@ -4476,8 +4496,17 @@ class MainWindow(QMainWindow):
         if not name:
             self._on_status_update("Enter a name to rename this speaker.", is_error=True)
             return
-        self._queue_speaker_name_change(
-            session_id, lambda: db.set_speaker_name(session_id, speaker, name) or True)
+
+        def save():
+            db.set_speaker_name(session_id, speaker, name)
+            if voiceprints.preferences()[0]:  # BU197: learn this voice (local only)
+                try:
+                    voiceprints.VoiceStore().confirm(session_id, speaker, name)
+                except Exception:
+                    logger.exception("Could not remember this voice")
+            return True
+
+        self._queue_speaker_name_change(session_id, save)
 
     def _default_microphone_name(self, session_id: int):
         name = self._get_preference("speaker_display_name", "").strip()

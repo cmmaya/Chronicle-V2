@@ -208,7 +208,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU194 | Export Sessions | Done (owner check pending) | BU157 | BU195 |
 | BU195 | Send To Notion | Pending | BU194 | BU196 |
 | BU196 | Name The Speakers | Done | BU169 | BU197 |
-| BU197 | Remember Voices Across Sessions | In Progress (Claude subagent) | BU196 | BU198 |
+| BU197 | Remember Voices Across Sessions | Done (owner check pending) | BU196 | BU198 |
 | BU198 | Action Items | Pending | BU185 | BU199 |
 | BU199 | Study Mode | Pending | BU190, BU193 | BU200 |
 | BU200 | Read The Calendar To Prepare Sessions | Pending | BU189 | BU201 |

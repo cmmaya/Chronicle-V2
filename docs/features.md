@@ -46,7 +46,7 @@ Design rules for every feature:
 | Voice activity detection skips silence | Available | Settings → Audio |
 | Speaker detection ("Speaker 1, 2…") on this computer | Available (QA in progress, BU170) | Session ••• menu → enable/disable |
 | Name the speakers | Available (BU196) | Click a speaker label to rename that speaker across the session. Speaker names appear in text downloads, assistant evidence, and transcript search. Setup asks for an optional display name for the main microphone speaker. Settings → General changes that name and controls suggestions from earlier sessions. |
-| Remember voices across sessions (off by default) | Planned (BU197) | Settings → Privacy |
+| Remember voices across sessions (off by default) | Available (BU197) | Settings → Privacy → Remember voices. When you name a speaker, Chronicle keeps that voice on this computer only (a small file in the data folder, never uploaded). After speaker detection in a later session, people it recognises show as "Name (suggested)"; click the label and press OK to confirm, or type another name to correct it. Match strictness: Normal or Strict. "Forget" removes one person and "Forget all voices" removes everything, each after a confirmation. Nothing is stored while the switch is off, and turning it off keeps what is already stored until you forget it. Voices are learned from sessions diarized while the switch is on. |
 | Cloud transcription with your own key (Groq Whisper, OpenAI Whisper/GPT-4o, Deepgram Nova) | Engines implemented (BU178). Settings and live use planned (BU179–BU180) | Settings → Storage & Performance → Transcription engine |
 | Transcription and output language, mixed ES/EN sessions, Spanish interface | Planned (BU205) | Settings → General |
 

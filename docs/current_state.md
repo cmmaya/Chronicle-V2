@@ -28,6 +28,11 @@
   autosave. Notes open from the session or recording shortcut, and saved notes supply Specific
   Session assistant evidence and searchable RAG chunks.
 
+- BU197 done (owner check pending). Settings → Privacy → "Remember voices" (off by default, strictness
+  Normal/Strict, Forget per person and Forget all). Voice centroids live in `voiceprints.json` in the data
+  folder (`src/diarization/voiceprints.py`), not in the database. Diarization computes speaker embeddings
+  only while the setting is on and suggests names, shown as "Name (suggested)" until confirmed by renaming.
+
 ## Target Architecture
 
 Chronicle is a local-first desktop app for developers and students (see docs/project_brief.md).
