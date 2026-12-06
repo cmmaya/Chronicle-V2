@@ -196,7 +196,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU182 | Low-Resource Tuning | Pending | BU181 | BU183 |
 | BU183 | GPU Acceleration | Pending | BU177, BU181 | BU184 |
 | BU184 | Resource Benchmark | Pending | BU182 | BU185 |
-| BU185 | AI Provider Layer | In Progress (Claude subagent) | BU122 | BU186 |
+| BU185 | AI Provider Layer | Done (owner check pending) | BU122 | BU186 |
 | BU186 | AI Provider Settings | Pending | BU185 | BU187 |
 | BU187 | MCP Server: Let Coding Agents Read Your Sessions | Pending | BU185 | BU188 |
 | BU188 | Connect To Claude Code / Codex Settings Page | Pending | BU186, BU187 | BU189 |
