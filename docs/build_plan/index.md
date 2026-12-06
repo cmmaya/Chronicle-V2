@@ -202,7 +202,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU188 | Connect To Claude Code / Codex Settings Page | Pending | BU186, BU187 | BU189 |
 | BU189 | Folders And Tags (Data Model) | Done | BU105 | BU190 |
 | BU190 | Folders In The Interface And Folder-Wide Questions | Pending | BU189 | BU191 |
-| BU191 | Live Notepad | Pending | BU157 | BU192 |
+| BU191 | Live Notepad | In Progress (Codex agent) | BU157 | BU192 |
 | BU192 | Enhance My Notes | Pending | BU185, BU191 | BU193 |
 | BU193 | Custom Templates | Done (owner check pending) | BU189 | BU194 |
 | BU194 | Export Sessions | In Progress (Codex agent) | BU157 | BU195 |
