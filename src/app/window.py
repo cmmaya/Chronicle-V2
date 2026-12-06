@@ -106,6 +106,7 @@ from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
 from .notepad import DEFAULT_HOTKEY, NotesAssistantService, SessionGlobalHotkey, SessionNotepad
 from .notepad import add_enhance_settings
+from .study_dialog import StudyDialog, add_study_settings  # BU199
 from ..screenshots.hotkeys import ClipboardDeduper, is_reserved_by_windows, parse_hotkey
 
 logger = logging.getLogger(__name__)
@@ -869,6 +870,7 @@ class SpeakerSettingsDialog(SettingsDialog):
         layout.addWidget(hotkey_card)
         if getattr(window, "session_manager", None) is not None:  # BU192
             add_enhance_settings(layout, window, _SettingCard, window.session_manager.db)
+        add_study_settings(layout, window, _SettingCard)  # BU199
 
 
 class _CloudLiveEngine:
@@ -8542,6 +8544,10 @@ class MainWindow(QMainWindow):
         open_items_btn.setToolTip("Everything still to do across your sessions")
         open_items_btn.clicked.connect(lambda: self._open_action_items(None, "", dialog))
         title_row.addWidget(open_items_btn, 0)
+        study_folder_btn = QPushButton("Study Folder…")  # BU199
+        study_folder_btn.setToolTip("Make a study guide, flashcards and practice questions from a course folder")
+        study_folder_btn.clicked.connect(lambda: self._study_folder(dialog))
+        title_row.addWidget(study_folder_btn, 0)
         layout.addLayout(title_row)
 
         # Filter row: free-text search plus the segmented status filter.
@@ -9009,6 +9015,8 @@ class MainWindow(QMainWindow):
         if trans_ready:  # BU198
             menu.addAction("Action items…",
                            lambda: self._open_action_items(session_id, session_name, dialog))
+        if trans_ready:  # BU199
+            menu.addAction("Study…", lambda: self._open_study(session_id=session_id))
         menu.addAction("Export…", lambda: self._export_session(session, dialog))
         self._add_folder_actions(menu, session, dialog)  # BU190
         menu.addAction("Rename…",
@@ -9263,6 +9271,7 @@ class MainWindow(QMainWindow):
                 folder = None
             if folder is not None:
                 menu.addAction("Edit folder…", lambda: self._edit_folder(parent, folder))
+                menu.addAction("Study…", lambda: self._open_study(folder_id=folder["id"]))  # BU199
                 menu.addSeparator()
                 menu.addAction("Delete folder…", lambda: self._delete_folder(parent, folder))
         menu.exec(sidebar.viewport().mapToGlobal(pos))
@@ -9437,6 +9446,29 @@ class MainWindow(QMainWindow):
         box, button = self._diarization_popup(parent, title, text, primary)
         box.exec()
         return box.clickedButton() is button
+
+    def _open_study(self, session_id=None, folder_id=None):
+        """Study mode (BU199) for a lecture or a course folder; non-modal."""
+        dialog = StudyDialog(self.session_manager.db, session_id=session_id, folder_id=folder_id,
+                             prefs=self._read_preferences(),
+                             on_open_session=self._select_session_by_id,
+                             on_open_screenshot=self._open_screenshot_reference, parent=self)
+        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+        self._present_window(dialog)
+        return dialog
+
+    def _study_folder(self, parent):
+        """Pick a folder (course folders first) and open Study mode for it (BU199)."""
+        folders = sorted(self._list_folders(), key=lambda f: (f.get('kind') != 'course',
+                                                              (f.get('name') or '').lower()))
+        if not folders:
+            QMessageBox.information(parent, "Study Folder",
+                                    "Create a folder for your course first, then move its lectures into it.")
+            return
+        labels = [folder_label(folder) for folder in folders]
+        label, accepted = QInputDialog.getItem(parent, "Study Folder", "Folder", labels, 0, False)
+        if accepted:
+            self._open_study(folder_id=folders[labels.index(label)]["id"])
 
     def _export_session(self, session, parent):
         options = self._choose_export_options(parent)

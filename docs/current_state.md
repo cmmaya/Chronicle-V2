@@ -50,6 +50,12 @@
   all, accept selected and undo. Preferences: `enhance_style`, `enhance_template_id`,
   `enhance_language`. No schema change.
 
+- BU199 done (owner check pending). Study mode (`src/study/generator.py`, `src/app/study_dialog.py`):
+  Study… on a transcribed session or a folder makes a study guide, flashcards, practice questions and
+  key terms, each cited to a lecture moment and the slide screenshot on screen then. A folder gets an
+  equal per-lecture share of a 120k-character budget (evenly spaced passages). Material and flashcard
+  review results live in `<data>/study/*.json`; Anki CSV export. Prefs `study_difficulty`, `study_count`,
+  `study_language`, `study_folder_sessions` (Settings → General). No schema change.
 - BU197 done (owner check pending). Settings → Privacy → "Remember voices" (off by default, strictness
   Normal/Strict, Forget per person and Forget all). Voice centroids live in `voiceprints.json` in the data
   folder (`src/diarization/voiceprints.py`), not in the database. Diarization computes speaker embeddings

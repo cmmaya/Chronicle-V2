@@ -1735,3 +1735,48 @@ also lists downloaded model sizes and confirms removal of idle model caches.
   errors and 85 subtests passed. Failures were in the known assistant, OpenRouter, decoding,
   configuration and socket groups. Collection errors included the legacy summary script's
   missing database table and SoundCard's headless PulseAudio initialization.
+## BU199
+
+### Summary
+
+Study mode. In All Sessions, **Study…** on a transcribed session's ••• menu, **Study…** on a folder's
+right-click menu, or **Study Folder…** in the title row opens a non-modal Study window. It generates
+(off the UI thread) a study guide, flashcards, practice questions (answers hidden until clicked) and a
+key-terms glossary. Every item links to its lecture moment (shows the nearby transcript, with "Open
+session") and to the slide screenshot on screen at that time. Flashcards can be flipped and marked
+"Knew it" / "Didn't know" (saved), and exported as an Anki CSV. Settings → General has difficulty,
+number of questions, output language and which lectures of a folder are ticked by default.
+
+### Files Changed
+
+- `src/study/__init__.py`, `src/study/generator.py` (new): sources with L1..Ln labels, per-lecture
+  context budget, prompts per output type, citation resolution, `generate`, `StudyStore`, `anki_csv`.
+- `src/app/study_dialog.py` (new): `StudyDialog`, `FlashcardReview`, `add_study_settings`.
+- `src/app/window.py` (outside Allowed Files, additive only): import, Study menu actions (card and folder
+  context menu), "Study Folder…" button, `_open_study`, `_study_folder`, one settings line.
+- `tests/test_bu199.py` (new); BU spec, index, features, current state.
+
+### Important Decisions
+
+- No schema change: generated material and review results are JSON files in `<data folder>/study`
+  (`session-<id>.json`, `folder-<id>.json`), written atomically. Regenerating flashcards drops reviews
+  of cards that no longer exist; other outputs are kept.
+- Citations: the model cites `L<n> HH:MM:SS`; the label is snapped to the nearest real transcript line
+  of that lecture. Items that cannot be resolved are dropped. The slide is the cited IMG when it
+  belongs to that lecture, otherwise the latest screenshot taken at or before the moment.
+- Folder fit ("routed retrieval"): instead of routing by a query (study has none), each lecture gets
+  an equal share of a 120k-character budget and, when longer, contributes evenly spaced 6-line
+  passages, so all 10 lectures of a course are covered in one call per output type.
+- AI calls go through `SummaryGenerator._call_api` (BU185/186 routing), like Enhance notes.
+- window.py hooks were needed for the Study entry points and the Settings cards (window.py hosts the
+  General page subclass); `database.py` was not changed.
+- "Lecture moment" opens a transcript excerpt and "Open session" (selects the session); the main
+  window has no scroll-to-time API yet.
+
+### Recovery Notes
+
+- Owner check pending: on a real course folder, run Study Folder…, judge the guide, flashcards,
+  questions and terms, click several time and Slide links to confirm they match, review flashcards,
+  export to Anki and import the CSV (File → Import), and try difficulty/count/language settings.
+- Tests: 11 BU199 tests pass (AI calls mocked). Full suite: known failures only (test_assistant_service,
+  test_openrouter_client, test_bu114/116/117/147/149/152); collection errors unchanged.
