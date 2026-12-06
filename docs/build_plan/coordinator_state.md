@@ -9,7 +9,6 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 | BU | Worker | Where | Schema |
 |---|---|---|---|
 | BU174 | Codex (resumed session 01a24a5e-f1d0-7da0-ab76-cea8292140fe) | chronicle-codex1 | v11 |
-| BU205 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU205) | none |
 | BU179 | Codex (relaunched) | chronicle-codex2 | none |
 | BU190 | Claude subagent (default model) | worktree | none |
 | BU192 | Claude subagent (default model) | worktree | none |
@@ -41,7 +40,7 @@ Main folder: `pytest tests --continue-on-collection-errors --ignore=tests/test_s
 Expected failures only: test_assistant_service, test_openrouter_client, test_bu114/116/117/147/149/152; collection errors test_bu034, test_fetch_transcripts, test_process_session12, test_recorder, test_recorder_simple.
 
 ## Next (startable)
-BU198 (schema v12, start after BU174 merges). After BU179: BU180. After BU174: BU175. After BU190: BU199.
+Schema queue: BU174 v11 (running) -> BU198 v12 -> BU205 v13 (needs a language column on transcript rows; coordinator allows additive edits to the per-session picker, assistant prompt and Qt translation files; first attempt stopped with no changes). Run schema BUs one at a time. After BU179: BU180. After BU174: BU175. After BU190: BU199.
 Next schema number: v12. After BU179 + BU173: BU180.
 
 ## Notes
