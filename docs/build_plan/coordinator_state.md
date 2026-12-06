@@ -8,8 +8,8 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 ## Running
 | BU | Worker | Where | Schema |
 |---|---|---|---|
-| BU176 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU176) | none |
-| BU174 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU174) | v11 |
+| BU176 | Codex — STOPPED by usage limit, nearly done, uncommitted (8 tests pass, status not set); resume session 01a24a5b-2918-72a3-8307-ac8b599fa796 | chronicle-codex3 | none |
+| BU174 | Codex — STOPPED by usage limit, partial uncommitted (database.py, retention.py); resume session 01a24a5e-f1d0-7da0-ab76-cea8292140fe | chronicle-codex1 | v11 |
 
 ## Integrating
 (none)
