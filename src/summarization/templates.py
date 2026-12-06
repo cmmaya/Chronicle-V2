@@ -11,6 +11,7 @@ class TemplateType(Enum):
     DECISIONS = "decisions"
     FULL = "full"
     GENERAL_TRANSCRIPT = "general_transcript"
+    CUSTOM = "custom"
 
 
 @dataclass
@@ -264,4 +265,107 @@ class TemplateRegistry:
         Returns:
             List of template types
         """
-        return list(TemplateType)
+        return list(cls.get_all_templates())
+
+
+BUILTIN_TEMPLATE_NAMES = (
+    ("Full", TemplateType.FULL),
+    ("Key Points", TemplateType.KEY_POINTS),
+    ("Action Items", TemplateType.ACTION_ITEMS),
+    ("Decisions", TemplateType.DECISIONS),
+)
+
+
+def builtin_template_rows():
+    for name, kind in BUILTIN_TEMPLATE_NAMES:
+        template = TemplateRegistry.get_template(kind)
+        instructions = template.system_prompt + "\n\n" + template.format_user_message("[session transcript]")
+        yield name, kind.value, instructions, template.fields
+
+
+def validate_template(data):
+    """Validate the editable, portable fields shared by storage and JSON."""
+    if not isinstance(data, dict):
+        raise ValueError("Choose a JSON file containing a template.")
+    result = {}
+    for key in ("name", "icon", "instructions", "example_output"):
+        value = data.get(key, "")
+        if not isinstance(value, str):
+            raise ValueError(f"Enter text for {key.replace('_', ' ')}.")
+        result[key] = value.strip()
+    if not result["name"] or not result["instructions"]:
+        raise ValueError("Enter a name and instructions.")
+    sections = data.get("sections", [])
+    if not isinstance(sections, list) or any(not isinstance(section, str) for section in sections):
+        raise ValueError("Enter sections as a list of text labels.")
+    result["sections"] = [section.strip() for section in sections if section.strip()]
+    return result
+
+
+def export_template(path, template):
+    import json
+
+    path.write_text(json.dumps(validate_template(template), ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+
+
+def import_template(path):
+    import json
+
+    return validate_template(json.loads(path.read_text(encoding="utf-8")))
+
+
+def make_summary_template(record):
+    if record["builtin"]:
+        return TemplateRegistry.get_template(TemplateType(record["builtin"]))
+
+    instructions = [
+        "Summarize the session using only information in the transcript.",
+        record["instructions"],
+    ]
+    if record["sections"]:
+        instructions.append("Use these Markdown headings in order:\n"
+                            + "\n".join(f"## {section}" for section in record["sections"]))
+    if record["example_output"]:
+        instructions.append(
+            "Follow this example's format. Use facts from the session transcript.\n"
+            + record["example_output"]
+        )
+    return SummaryTemplate(
+        TemplateType.CUSTOM, "\n\n".join(instructions),
+        "Transcript:\n{transcript}{context}", record["sections"],
+    )
+
+
+def generate_template_summary(db, session_id, record):
+    """Run a template on a transcript without saving any output."""
+    from .generator import SummaryGenerator
+
+    transcript = " ".join(row["text"] for row in db.get_transcripts(session_id) if row.get("text"))
+    if not transcript.strip():
+        raise ValueError("No transcript text found. Transcribe the session first.")
+    generator = SummaryGenerator(db=db)
+    recording_date = generator._recording_date(session_id)
+    context = {"Recording date": recording_date} if recording_date else None
+    return generator.generate(transcript, make_summary_template(record), context)
+
+
+def parse_custom_summary(text):
+    """Preserve prose and turn Markdown headings into collapsible sections."""
+    import re
+
+    sections = []
+    title = "Summary"
+    lines = []
+    for line in text.splitlines():
+        heading = re.fullmatch(r"#{1,6}\s+(.+)", line.strip())
+        if heading:
+            if any(part.strip() for part in lines):
+                sections.append((title, "\n".join(lines).strip()))
+            title = heading[1]
+            lines = []
+        else:
+            lines.append(line)
+    if any(part.strip() for part in lines):
+        sections.append((title, "\n".join(lines).strip()))
+    return sections

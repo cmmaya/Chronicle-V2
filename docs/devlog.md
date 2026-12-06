@@ -1189,3 +1189,32 @@ Added Groq Whisper, OpenAI GPT-4o/Whisper and Deepgram Nova engines behind the B
 
 - The seven BU178 tests and 55 related tests passed with a temporary ALSA null device for headless collection. The full suite reported 1,371 passed, 41 failed and seven collection errors. The failing tests and collection errors match the BU196 follow-up run.
 - Check real providers with test keys and a short recording once cloud selection is wired. Interrupt the connection mid-recording, confirm the status message and continued recording, then restore connectivity and verify that the post-meeting job fills the missing transcript.
+## BU193
+
+### Summary
+
+Added Settings → Templates for creating and editing summary formats, viewing and duplicating built-ins,
+sharing template JSON, and previewing a format on a transcribed session. The Summary window offers a
+template picker and Regenerate. A folder default takes priority over the global default.
+
+### Files Changed
+
+- `src/storage/database.py` adds the schema v9 migration, template storage, and default selection.
+- `src/summarization/templates.py` adds template validation, JSON exchange, and custom prompts.
+- `src/app/templates_dialog.py` adds the editor, preview, default controls, and template-aware session summary jobs.
+- `src/app/settings_dialog.py` and `src/app/window.py` wire the Settings page and Summary controls into the desktop app.
+- `tests/test_bu193.py` covers migration, CRUD, default selection, preview, generation, section rendering, JSON, and the Qt controls.
+- Updated the BU spec, build-plan index, feature list, and current state.
+
+### Important Decisions
+
+- Fresh installations use the existing Full prompt and summary flow. The order of preference is folder default, global default, then Full.
+- Preview runs on the session job thread and leaves the saved summary intact. Regenerate saves a new summary and displays the latest template run. Deleting a template clears defaults that used it and keeps previous summaries.
+- Shared JSON contains the editable template fields. Templates and defaults are stored in the local database.
+
+### Recovery Notes
+
+- Chronicle backs up the database before migrating. The v8 migration test verified the backup and preserved folder assignments and speaker names.
+- Eight BU193 tests passed. The related run passed 70 tests, including BU164. The full offscreen run reported 1,371 passed, 42 failed, and 7 collection errors. Failures include the existing AI, encoding, socket and legacy test problems, plus BU196's out-of-scope assertion that expects schema v8 after migration. BU193 requires v9.
+- The offscreen runs used disabled host audio discovery after PortAudio stalled during collection.
+- The owner still needs to visually check Settings → Templates and exercise preview and regeneration with a configured AI service.

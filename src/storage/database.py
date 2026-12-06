@@ -1,5 +1,6 @@
 from pathlib import Path
 import logging
+import json
 import sqlite3
 import os
 import re
@@ -12,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -666,6 +667,36 @@ class Database:
             """)
             conn.commit()
 
+        if from_version < 9:
+            from ..summarization.templates import builtin_template_rows
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS templates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    icon TEXT NOT NULL DEFAULT '',
+                    instructions TEXT NOT NULL,
+                    sections TEXT NOT NULL DEFAULT '[]',
+                    example_output TEXT NOT NULL DEFAULT '',
+                    builtin TEXT UNIQUE
+                )
+            """)
+            columns = {row[1] for row in cursor.execute("PRAGMA table_info(folders)")}
+            if 'default_template_id' not in columns:
+                cursor.execute("ALTER TABLE folders ADD COLUMN default_template_id INTEGER")
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS template_defaults (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    template_id INTEGER NOT NULL
+                )
+            """)
+            cursor.executemany("""
+                INSERT INTO templates (name, builtin, instructions, sections)
+                VALUES (?, ?, ?, ?) ON CONFLICT(builtin) DO NOTHING
+            """, ((name, kind, instructions, json.dumps(sections))
+                  for name, kind, instructions, sections in builtin_template_rows()))
+            conn.commit()
+
     def create_session(self, name: str, start_time: datetime, status: str = 'active', 
                        transcription_status: str = 'none', summary_status: str = 'none',
                        origin: str = SESSION_ORIGIN_RECORDED) -> int:
@@ -1016,6 +1047,106 @@ class Database:
             self.connection.commit()
         except sqlite3.Error as e:
             raise DatabaseError(f'Document deletion failed: {str(e)}')
+
+    @staticmethod
+    def _template_record(row):
+        if row is None:
+            return None
+        record = dict(row)
+        record["sections"] = json.loads(record["sections"])
+        return record
+
+    def list_templates(self):
+        return [self._template_record(row) for row in self.connection.execute(
+            "SELECT * FROM templates ORDER BY builtin IS NULL, id"
+        )]
+
+    def get_template(self, template_id):
+        return self._template_record(self.connection.execute(
+            "SELECT * FROM templates WHERE id = ?", (template_id,)
+        ).fetchone())
+
+    def save_template(self, data, template_id=None):
+        from ..summarization.templates import validate_template
+
+        fields = validate_template(data)
+        values = (fields["name"], fields["icon"], fields["instructions"],
+                  json.dumps(fields["sections"]), fields["example_output"])
+        with self.connection as conn:
+            if template_id is None:
+                return conn.execute("""
+                    INSERT INTO templates (name, icon, instructions, sections, example_output)
+                    VALUES (?, ?, ?, ?, ?)
+                """, values).lastrowid
+            result = conn.execute("""
+                UPDATE templates SET name = ?, icon = ?, instructions = ?, sections = ?,
+                    example_output = ? WHERE id = ? AND builtin IS NULL
+            """, (*values, template_id))
+            if not result.rowcount:
+                raise ValueError("Choose an existing custom template to edit.")
+        return template_id
+
+    def delete_template(self, template_id):
+        with self.connection as conn:
+            result = conn.execute(
+                "DELETE FROM templates WHERE id = ? AND builtin IS NULL", (template_id,)
+            )
+            if not result.rowcount:
+                raise ValueError("Choose an existing custom template to delete.")
+            conn.execute("DELETE FROM template_defaults WHERE template_id = ?", (template_id,))
+            conn.execute("UPDATE folders SET default_template_id = NULL WHERE default_template_id = ?",
+                         (template_id,))
+
+    def get_default_template_id(self):
+        row = self.connection.execute("SELECT template_id FROM template_defaults WHERE id = 1").fetchone()
+        return row[0] if row else None
+
+    def set_default_template(self, template_id, folder_id=None):
+        with self.connection as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if template_id is not None and self.get_template(template_id) is None:
+                raise ValueError("Choose an existing template.")
+            if folder_id is not None:
+                result = conn.execute("UPDATE folders SET default_template_id = ? WHERE id = ?",
+                                      (template_id, folder_id))
+                if not result.rowcount:
+                    raise ValueError("Choose an existing folder.")
+            elif template_id is None:
+                conn.execute("DELETE FROM template_defaults WHERE id = 1")
+            else:
+                conn.execute("""
+                    INSERT INTO template_defaults (id, template_id) VALUES (1, ?)
+                    ON CONFLICT(id) DO UPDATE SET template_id = excluded.template_id
+                """, (template_id,))
+
+    def resolve_summary_template(self, session_id):
+        """Return the first available template in folder, global, and built-in order."""
+        row = self.connection.execute("""
+            WITH defaults AS (
+                SELECT 1 AS priority, folders.default_template_id AS template_id
+                FROM sessions JOIN folders ON folders.id = sessions.folder_id
+                WHERE sessions.id = ?
+                UNION ALL SELECT 2, template_id FROM template_defaults WHERE id = 1
+                UNION ALL SELECT 3, id FROM templates WHERE builtin = 'full'
+            )
+            SELECT templates.* FROM defaults JOIN templates ON templates.id = defaults.template_id
+            ORDER BY defaults.priority
+            LIMIT 1
+        """, (session_id,)).fetchone()
+        return self._template_record(row)
+
+    def store_template_summary(self, session_id, template_id, content, model_used):
+        """Append a generated summary and mark its session summarized together."""
+        with self.connection as conn:
+            result = conn.execute("""
+                INSERT INTO summaries (session_id, summary_type, content, model_used, created_at)
+                SELECT id, ?, ?, ?, ? FROM sessions WHERE id = ?
+            """, (f"template:{template_id}", content, model_used,
+                  int(datetime.now().timestamp()), session_id))
+            if not result.rowcount:
+                raise ValueError("The session was deleted while the summary was generating.")
+            conn.execute("UPDATE sessions SET summary_status = 'summarized' WHERE id = ?", (session_id,))
+            return result.lastrowid
 
     def create_folder(self, name: str, color: Optional[str] = None,
                       icon: Optional[str] = None, kind: str = 'other') -> int:

@@ -517,7 +517,7 @@ class SettingsDialog(QDialog):
     """The Settings pop-up. ``window`` is the ``MainWindow`` whose state it edits."""
 
     PAGES = ("General", "Appearance", "Audio", "Storage & Performance", "Model", "API Key", "Calendar",
-             "Maintenance", "About")
+             "Maintenance", "Templates", "About")
 
     def __init__(self, window):
         super().__init__(window)
@@ -558,7 +558,7 @@ class SettingsDialog(QDialog):
         builders = (self._build_general, self._build_appearance, self._build_audio,
                     self._build_storage, self._build_model,
                     self._build_api_key, self._build_calendar,
-                    self._build_maintenance, self._build_about)
+                    self._build_maintenance, self._build_templates, self._build_about)
         for index, (name, build) in enumerate(zip(self.PAGES, builders)):
             button = QPushButton()
             button.setObjectName("SettingsNav")
@@ -1238,6 +1238,15 @@ class SettingsDialog(QDialog):
         if ok:
             self._window._on_status_update("Google account disconnected")
         self._refresh_calendar()
+
+    def _build_templates(self, layout) -> str:
+        from .templates_dialog import TemplatesPage
+
+        manager = getattr(self._window, "session_manager", None)
+        if getattr(manager, "db", None) is None:
+            return "Open your local session library to manage templates."
+        layout.addWidget(TemplatesPage(self._window))
+        return "Create and share summary formats. Folder defaults take priority over the global default."
 
     def _build_maintenance(self, layout) -> str:
         action = self._window._reindex_action

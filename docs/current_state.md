@@ -12,6 +12,10 @@
 - BU196 done. Schema v8 adds session speaker names. Names appear in transcripts, text downloads, assistant evidence, and search. First-run setup accepts an optional display name, and Settings → General controls the name and suggestions from earlier sessions.
 - BU172 done: `src/audio/compactor.py` merges a session's WAV chunks into `audio/<source>.opus` + `<source>.index.json` after finalization (pref `compress_audio_after_session`, quality `audio_compression_quality`; Settings → Storage & Performance → Audio files). Diarization/re-transcription of compacted sessions waits for BU173.
 
+- BU193 done, owner check pending. Schema v9 adds summary templates and global and folder defaults.
+  Manage templates in Settings → Templates, preview against a transcribed session, or apply a template
+  from the Summary dropdown. Full is the default for a fresh setup.
+
 ## Target Architecture
 
 Chronicle is a local-first desktop app for developers and students (see docs/project_brief.md).

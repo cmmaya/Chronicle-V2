@@ -88,7 +88,7 @@ Local Parakeet is the default. Cloud transcription sends recorded audio to the p
 | Speaker-aware answers ("what did Speaker 2 ask?") | Available | |
 | Choose the AI service: OpenRouter, OpenAI, Anthropic, local (Ollama / LM Studio), custom URL; a model per feature | Planned (BU185, BU186) | Settings → AI. Currently: OpenRouter + model picker |
 | Enhance my notes (merge your notes with the transcript) | Planned (BU192) | Style, template, language |
-| Custom templates (standup, 1:1, lecture, interview…) with per-folder defaults | Planned (BU193) | Settings → Templates |
+| Custom summary templates (BU193) | Available (owner check pending) | Settings → Templates to create, edit, duplicate built-ins, import or export JSON, and set global or folder defaults. Try on a session sends its transcript to your configured AI service for a preview. In a session Summary, choose a template and click Regenerate to save a new summary. |
 | Action items with owner, due date and transcript link; cross-session list | Planned (BU198) | Auto-extract, your name |
 | Study mode: study guide, flashcards, practice questions, Anki export | Planned (BU199) | Difficulty, count, language |
 
@@ -168,7 +168,7 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 | Audio | Devices, speech threshold, noise filter |
 | Storage & Performance | Disk usage, audio compression and retention, screenshots format, transcription engine, processing mode, background work, GPU (BU171–BU183) |
 | AI | Service, keys/URL, model per feature, advanced instructions (BU186; replaces Model + API Key) |
-| Templates | Built-in and custom templates (BU193) |
+| Templates | Built-in and custom templates, JSON import and export, and global and folder defaults (BU193). Folder defaults take priority. |
 | Calendar | Google account, target calendar, reading and folder rules (BU200) |
 | Integrations | AI coding tools (MCP), Notion (BU188, BU195) |
 | Account | Sign-in, plan, usage, sync, data controls (BU207–BU215) |

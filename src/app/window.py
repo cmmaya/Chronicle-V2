@@ -21,7 +21,7 @@ import os
 import re
 from datetime import datetime, timedelta
 
-from .session_manager import SessionManager
+from .templates_dialog import TemplateSessionManager, fill_template_combo, show_template_error
 from .documents_dialog import SessionDocumentsDialog
 from .start_session_popover import StartSessionPopover, default_session_name
 from .pixel_theme import app_qss, asset_path
@@ -46,6 +46,7 @@ from ..audio.importer import SUPPORTED_EXTENSIONS as UPLOAD_AUDIO_EXTENSIONS
 from ..transcription.text_import import SUPPORTED_EXTENSIONS as UPLOAD_TRANSCRIPT_EXTENSIONS
 from .session import Session
 from ..summarization import SummaryGenerator
+from ..summarization.templates import parse_custom_summary
 from ..config import (ASSISTANT_AGENTS, SESSION, SCREENSHOT, ALLOWED_MODELS,
                       LIVE_QA, SESSION_DOCUMENTS, get_selected_model,
                       set_selected_model)
@@ -857,7 +858,7 @@ class MainWindow(QMainWindow):
         sessions_path = str(paths.sessions_dir())
         
         # Session manager
-        self.session_manager: SessionManager = None
+        self.session_manager: TemplateSessionManager = None
         
         # UI state
         self._is_recording = False
@@ -1181,7 +1182,7 @@ class MainWindow(QMainWindow):
             sessions_path: Path to sessions directory
         """
         try:
-            self.session_manager = SessionManager(
+            self.session_manager = TemplateSessionManager(
                 base_path=sessions_path,
                 db_path=str(paths.db_path()),
                 status_callback=self._on_status_update,
@@ -1763,6 +1764,56 @@ class MainWindow(QMainWindow):
         """Handle double-click on a session row to view summary."""
         self._show_session_summary(row)
     
+    def _add_summary_template_controls(self, layout, dialog, session_id, session_name, applied):
+        from shiboken6 import isValid
+
+        db = self.session_manager.db
+        row = QHBoxLayout()
+        label = QLabel("&Template")
+        label.setStyleSheet("QLabel { color: #FFF0BF; background: transparent; }")
+        combo = QComboBox()
+        label.setBuddy(combo)
+        selected = applied or db.resolve_summary_template(session_id)
+        fill_template_combo(combo, db.list_templates(), selected["id"])
+        regenerate = QPushButton("Regenerate")
+        regenerate.setToolTip("Send this session transcript to your configured AI model.")
+        row.addWidget(label)
+        row.addWidget(combo, 1)
+        row.addWidget(regenerate)
+        layout.addLayout(row)
+
+        def done(result, error):
+            def apply():
+                if not isValid(dialog) or not dialog.isVisible():
+                    return
+                if error is not None:
+                    combo.setEnabled(True)
+                    regenerate.setEnabled(True)
+                    regenerate.setText("Regenerate")
+                    show_template_error(dialog, error)
+                    return
+                dialog.destroyed.connect(
+                    lambda: QTimer.singleShot(0, lambda: self._open_summary_window(session_id, session_name))
+                )
+                dialog.close()
+            self._post_to_ui(apply)
+
+        def start():
+            template_id = combo.currentData()
+            combo.setEnabled(False)
+            regenerate.setEnabled(False)
+            regenerate.setText("Generating…")
+            try:
+                self.session_manager.submit_job(
+                    f"regenerate summary for session {session_id}",
+                    lambda: self.session_manager.summarize_with_template(session_id, template_id),
+                    done,
+                )
+            except Exception as error:
+                done(None, error)
+
+        regenerate.clicked.connect(start)
+
     def _open_summary_window(self, session_id: int, session_name: str) -> bool:
         """Open the summary for a session as a collapsible, scalable view (BU100).
 
@@ -1788,9 +1839,10 @@ class MainWindow(QMainWindow):
                 )
                 return False
 
-            # Oldest-first ordering from the database; index 0 is the summary
-            # the previous plain-text view showed.
-            summary = summaries[0]
+            # A template run becomes the displayed summary. Legacy sessions
+            # keep their original view until a new template is applied.
+            template_runs = [row for row in summaries if row['summary_type'].startswith('template:')]
+            summary = max(template_runs, key=lambda row: row['id']) if template_runs else summaries[0]
             summary_content = summary.get('content', '')
             summary_type = summary.get('summary_type', 'full')
             model_used = summary.get('model_used', 'unknown')
@@ -1835,7 +1887,10 @@ class MainWindow(QMainWindow):
             name_label.setStyleSheet("QLabel { color: #FFF0BF; background: transparent; }")
             layout.addWidget(name_label)
 
-            meta_bits = [f"Type: {summary_type}", f"Model: {model_used}"]
+            db = self.session_manager.db
+            applied = db.get_template(int(summary_type.partition(':')[2])) if template_runs else None
+            template_name = applied["name"] if applied else ("Deleted template" if template_runs else summary_type)
+            meta_bits = [f"Type: {template_name}", f"Model: {model_used}"]
             if created_at:
                 from datetime import datetime
                 meta_bits.append(
@@ -1846,7 +1901,11 @@ class MainWindow(QMainWindow):
             meta_label.setStyleSheet("QLabel { color: #8EA7D8; background: transparent; }")
             layout.addWidget(meta_label)
 
-            sections_data = parse_summary_sections(summary_content)
+            self._add_summary_template_controls(layout, dialog, session_id, session_name, applied)
+            if template_runs and (applied is None or not applied["builtin"]):
+                sections_data = parse_custom_summary(summary_content)
+            else:
+                sections_data = parse_summary_sections(summary_content)
 
             # Scrolling column of collapsible sections.
             scroll = QScrollArea()
@@ -1856,8 +1915,6 @@ class MainWindow(QMainWindow):
             container_layout = QVBoxLayout(container)
             container_layout.setContentsMargins(0, 0, 6, 0)
             container_layout.setSpacing(12)
-
-            db = self.session_manager.db
 
             def link_for(fingerprint):
                 try:
