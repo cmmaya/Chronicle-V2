@@ -994,3 +994,26 @@ Recovery Notes:
 - Ready for BU024 to handle deduplication of overlapping transcriptions
 - Chunks are saved to `session_path/audio/<source>/` directory
 - Total chunks logged after recording stops
+
+---
+
+## BU171
+
+Summary:
+Added the "Storage & Performance" Settings page (between Audio and Model). It shows "Chronicle is using X on disk", a per-category breakdown, the data folder path and an Open folder button, plus placeholder cards for Audio files, Screenshots, Transcription engine and Background work. Disk usage is measured on a worker thread so the dialog opens instantly.
+
+Files Changed:
+- src/storage/usage.py (new): total_usage(data_dir) -> Usage(audio, screenshots, documents, database, models), format_bytes
+- src/app/settings_dialog.py: UsageThread, _build_storage page, PAGES entry
+- src/app/window.py: _get_preference / _set_preference helpers
+- tests/test_bu171.py (new)
+- docs: BU171.md, index.md, features.md, current_state.md, devlog.md
+
+Important Decisions:
+- Categories: sessions/*/audio -> audio, sessions/*/screenshots -> screenshots, everything else under sessions/ -> documents, chronicle.db(+wal/shm/journal) -> database, models/ -> models. Preferences/logs are not counted.
+- UsageThread is unparented and kept alive in a class-level set until finished, so closing Settings mid-measurement cannot destroy a running QThread.
+- Measurement failure shows a plain-language message, never a traceback.
+
+Recovery Notes:
+- Later BUs (BU172-BU183) replace the placeholder cards in _build_storage with real controls.
+- Pre-existing test failures unchanged (OpenRouter/assistant tests and legacy collection errors).

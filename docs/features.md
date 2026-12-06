@@ -107,7 +107,7 @@ Design rules for every feature:
 | Background processing (stop/close never freeze the window) | Available | |
 | API keys in the system credential store | Available | Settings → API Key |
 | Data folder separate from the install folder | Available | Chosen in the setup wizard |
-| Storage & Performance page with disk usage | Planned (BU171) | |
+| Storage & Performance page with disk usage | Available (BU171) | Settings → Storage & Performance: total disk used, split into audio, screenshots, documents, database and models; data folder path with an Open folder button. Measured in the background |
 | Compress audio after each session (~10× smaller) | Planned (BU172, BU173) | On by default; quality choice |
 | Keep audio forever / N days / until transcribed; per-session pin | Planned (BU174) | Default: forever |
 | Per-session storage breakdown and clean-up | Planned (BU175) | |
