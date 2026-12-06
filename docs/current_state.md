@@ -5,6 +5,7 @@
 - Next BU: see docs/build_plan/roadmap.md — Phase 1, Lane A starts at BU171, Lane B at BU185
 - Roadmap: BU171–BU222 (see docs/build_plan/index.md)
 - BU171 done: Settings → "Storage & Performance" page (between Audio and Model) shows disk usage from `src/storage/usage.py` (`total_usage(data_dir)`, run on `UsageThread`) and the data folder. Later Track A BUs add their controls to its placeholder cards (Audio files, Screenshots, Transcription engine, Background work). `MainWindow._get_preference(key, default)` / `_set_preference(key, value)` are the shared preference helpers.
+- BU189 done. Schema v7 adds local folders and tags. Deleting a folder unfiles its sessions, and retrieval tools can search within a folder. BU190 adds the interface.
 
 ## Target Architecture
 

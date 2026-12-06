@@ -200,7 +200,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU186 | AI Provider Settings | In Progress (Claude subagent) | BU185 | BU187 |
 | BU187 | MCP Server: Let Coding Agents Read Your Sessions | In Progress (Claude subagent) | BU185 | BU188 |
 | BU188 | Connect To Claude Code / Codex Settings Page | Pending | BU186, BU187 | BU189 |
-| BU189 | Folders And Tags (Data Model) | In Progress (Codex agent) | BU105 | BU190 |
+| BU189 | Folders And Tags (Data Model) | Done | BU105 | BU190 |
 | BU190 | Folders In The Interface And Folder-Wide Questions | Pending | BU189 | BU191 |
 | BU191 | Live Notepad | Pending | BU157 | BU192 |
 | BU192 | Enhance My Notes | Pending | BU185, BU191 | BU193 |

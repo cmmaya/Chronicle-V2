@@ -38,16 +38,17 @@ class DatabaseLike(Protocol):
     def get_summaries(self, session_id: int) -> List[Dict[str, Any]]: ...
     def get_screenshots(self, session_id: int) -> List[Dict[str, Any]]: ...
     def get_transcripts(self, session_id: int) -> List[Dict[str, Any]]: ...
-    def find_sessions(self, query: str, limit: int) -> List[Dict[str, Any]]: ...
+    def find_sessions(self, query: str, limit: int, *, folder_id: Optional[int] = None) -> List[Dict[str, Any]]: ...
     def search_transcripts(
-        self, query: str, limit: int, session_id: Optional[int]
+        self, query: str, limit: int, session_id: Optional[int], *, folder_id: Optional[int] = None
     ) -> List[Dict[str, Any]]: ...
     def search_summaries(
-        self, query: str, limit: int, session_id: Optional[int]
+        self, query: str, limit: int, session_id: Optional[int], *, folder_id: Optional[int] = None
     ) -> List[Dict[str, Any]]: ...
-    def list_sessions(self) -> List[Dict[str, Any]]: ...
+    def list_sessions(self, *, folder_id: Optional[int] = None) -> List[Dict[str, Any]]: ...
     def search_rag_fts(
-        self, query: str, limit: int, session_id: Optional[int], source_types: Optional[List[str]]
+        self, query: str, limit: int, session_id: Optional[int], source_types: Optional[List[str]],
+        *, folder_id: Optional[int] = None
     ) -> List[Dict[str, Any]]: ...
 
 
@@ -70,7 +71,7 @@ class AssistantRetrievalTools:
         self._retriever = AssistantContextRetriever(db)
 
     def find_sessions(
-        self, query: str, limit: int = DEFAULT_SESSION_LIMIT
+        self, query: str, limit: int = DEFAULT_SESSION_LIMIT, *, folder_id: Optional[int] = None
     ) -> List[Dict[str, Any]]:
         """
         Find sessions by name, summary, or transcript content.
@@ -78,7 +79,8 @@ class AssistantRetrievalTools:
         Args:
             query: Search term to match against session data.
             limit: Maximum number of sessions to return (capped at 50).
-            
+            folder_id: Optional folder ID to restrict results.
+
         Returns:
             List of session dictionaries with id, name, start_time, and matched content.
             
@@ -99,8 +101,9 @@ class AssistantRetrievalTools:
         # Sanitize query
         query = query.strip()
 
+        scope = self._folder_scope(folder_id)
         try:
-            results = self._db.find_sessions(query, limit=limit)
+            results = self._db.find_sessions(query, limit=limit, **scope)
             return [
                 {
                     "id": r.get("id"),
@@ -115,14 +118,15 @@ class AssistantRetrievalTools:
             return [{"error": f"Search failed: {str(e)}"}]
 
     def list_sessions(
-        self, limit: int = DEFAULT_SESSION_LIMIT
+        self, limit: int = DEFAULT_SESSION_LIMIT, *, folder_id: Optional[int] = None
     ) -> List[Dict[str, Any]]:
         """
         List all sessions with metadata.
         
         Args:
             limit: Maximum number of sessions to return (capped at 50).
-            
+            folder_id: Optional folder ID to restrict results.
+
         Returns:
             List of session dictionaries with id, name, start_time, 
             transcription_status, and summary_status.
@@ -134,8 +138,9 @@ class AssistantRetrievalTools:
             raise ValueError("Limit must be at least 1")
         limit = min(limit, MAX_SESSION_LIMIT)
 
+        scope = self._folder_scope(folder_id)
         try:
-            results = self._db.list_sessions()
+            results = self._db.list_sessions(**scope)
             # Apply limit and format results
             return [
                 {
@@ -201,6 +206,8 @@ class AssistantRetrievalTools:
         query: str,
         limit: int = DEFAULT_TRANSCRIPT_LIMIT,
         session_id: Optional[int] = None,
+        *,
+        folder_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """
         Search transcripts by text content.
@@ -209,7 +216,8 @@ class AssistantRetrievalTools:
             query: Search term to match against transcript text.
             limit: Maximum number of results (capped at 50).
             session_id: Optional session ID to limit search to specific session.
-            
+            folder_id: Optional folder ID to restrict results.
+
         Returns:
             List of transcript dictionaries with session metadata.
             
@@ -235,8 +243,9 @@ class AssistantRetrievalTools:
         # Sanitize query
         query = query.strip()
 
+        scope = self._folder_scope(folder_id)
         try:
-            results = self._db.search_transcripts(query, limit=limit, session_id=session_id)
+            results = self._db.search_transcripts(query, limit=limit, session_id=session_id, **scope)
             return [
                 {
                     "session_id": r.get("session_id"),
@@ -255,6 +264,8 @@ class AssistantRetrievalTools:
         query: str,
         limit: int = DEFAULT_SUMMARY_LIMIT,
         session_id: Optional[int] = None,
+        *,
+        folder_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """
         Search summaries by content.
@@ -263,7 +274,8 @@ class AssistantRetrievalTools:
             query: Search term to match against summary content.
             limit: Maximum number of results (capped at 50).
             session_id: Optional session ID to limit search to specific session.
-            
+            folder_id: Optional folder ID to restrict results.
+
         Returns:
             List of summary dictionaries with session metadata.
             
@@ -289,8 +301,9 @@ class AssistantRetrievalTools:
         # Sanitize query
         query = query.strip()
 
+        scope = self._folder_scope(folder_id)
         try:
-            results = self._db.search_summaries(query, limit=limit, session_id=session_id)
+            results = self._db.search_summaries(query, limit=limit, session_id=session_id, **scope)
             return [
                 {
                     "session_id": r.get("session_id"),
@@ -436,6 +449,8 @@ class AssistantRetrievalTools:
         limit: int = DEFAULT_SEARCH_LIMIT,
         session_id: Optional[int] = None,
         source_types: Optional[List[str]] = None,
+        *,
+        folder_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """
         Unified full-text search across all RAG-indexed content.
@@ -449,6 +464,7 @@ class AssistantRetrievalTools:
             session_id: Optional session ID to filter results to a specific session.
             source_types: Optional list of source types to filter results.
                          Allowed: transcript, summary, screenshot, assistant_message.
+            folder_id: Optional folder ID to restrict results.
 
         Returns:
             List of result dictionaries with chunk_id, document_id, source_type,
@@ -485,12 +501,14 @@ class AssistantRetrievalTools:
         # Sanitize query
         query = query.strip()
 
+        scope = self._folder_scope(folder_id)
         try:
             results = self._db.search_rag_fts(
                 query=query,
                 limit=limit,
                 session_id=session_id,
                 source_types=source_types,
+                **scope,
             )
             return [
                 {
@@ -508,3 +526,12 @@ class AssistantRetrievalTools:
             ]
         except Exception as e:
             return [{"error": f"Unified search failed: {str(e)}"}]
+
+    @staticmethod
+    def _folder_scope(folder_id: Optional[int]) -> Dict[str, int]:
+        # Keep unscoped calls compatible with existing DatabaseLike adapters.
+        if folder_id is None:
+            return {}
+        if type(folder_id) is not int or folder_id < 1:
+            raise ValueError("Invalid folder_id")
+        return {"folder_id": folder_id}

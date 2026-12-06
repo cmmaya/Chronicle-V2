@@ -69,7 +69,7 @@ Design rules for every feature:
 | All Sessions list with status (transcribed, summarised, speakers) | Available | |
 | Session documents (.txt, .md, .pdf, .docx) attached to a session and used by the assistant | Available | All Sessions → session menu → Documents |
 | Detached transcript window (stay-on-top) | Available | |
-| Folders (projects, clients, courses), tags, folder-wide questions | Planned (BU189, BU190) | Folder names, colours, default folder |
+| Folders (projects, clients, courses), tags, folder-wide questions | Planned (BU190) | Local folder and tag storage is ready. BU190 adds the interface and folder-wide questions. Deleting a folder leaves its sessions under Unfiled. |
 | Live notepad with timestamped notes | Planned (BU191) | Position, font size, focus hotkey |
 | Read the calendar to name and file sessions | Planned (BU200) | Calendars, matching rules |
 | Pre-meeting brief from related past sessions | Planned (BU201) | On/off, lead time |

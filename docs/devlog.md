@@ -1065,3 +1065,26 @@ Important Decisions:
 Recovery Notes:
 - Later BUs (BU172-BU183) replace the placeholder cards in _build_storage with real controls.
 - Pre-existing test failures unchanged (OpenRouter/assistant tests and legacy collection errors).
+
+## BU189
+
+### Summary
+
+Schema v7 adds local folders, reusable tags, and folder-scoped assistant retrieval. Existing sessions start unfiled. Deleting a folder unfiles its sessions and preserves their content. BU190 adds the interface.
+
+### Files Changed
+
+- `src/storage/database.py` and `src/storage/models.py` add the migration, folder and tag operations, and the optional session folder.
+- `src/assistant/tools.py` adds folder scope to session discovery, listing, and content searches.
+- `tests/test_bu189.py` covers migration, backup, folder and tag operations, and folder-scoped retrieval.
+- `docs/build_plan/BU189.md`, `docs/build_plan/index.md`, `docs/current_state.md`, and `docs/features.md` record the change.
+
+### Important Decisions
+
+- SQLite triggers maintain folder and tag relationships using Chronicle's existing foreign-key settings.
+- Folder filters apply before result limits and can be combined with a session filter. Leaving out the folder ID searches across folders.
+
+### Recovery Notes
+
+- Verified migration on a copy of the real v6 database. The v7 copy preserved both sessions and passed SQLite's integrity check. The automatic `chronicle.db.bak-v6-*` backup was readable and retained the v6 schema and both sessions.
+- All six BU189 tests and 191 related tests passed. The full offscreen run stalled in the BU153 theme subprocess. With the six theme-subprocess test files excluded, the run reported 1,316 passed, 42 failed, and seven collection errors. The starting revision had 41 failures and the same collection errors. BU164's legacy migration test hard-codes version 6 and now sees version 7. Updating that test requires a file outside BU189's allowed scope.

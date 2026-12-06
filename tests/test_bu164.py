@@ -50,7 +50,7 @@ class MigrationTests(unittest.TestCase):
             db = Database(path)
             db.connect()
             try:
-                self.assertEqual(db.connection.execute('PRAGMA user_version').fetchone()[0], 6)
+                self.assertEqual(db.connection.execute('PRAGMA user_version').fetchone()[0], dbmod.SCHEMA_VERSION)
                 [session] = db.list_sessions_with_flags()
                 self.assertEqual(session['diarization_status'], 'none')
                 self.assertIs(session['diarization_enabled'], False)

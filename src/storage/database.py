@@ -12,7 +12,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -579,6 +579,75 @@ class Database:
             self._add_column(cursor, 'sessions', 'diarization_enabled INTEGER NOT NULL DEFAULT 0')
             conn.commit()
 
+        if from_version < 7:
+            # BU189: preserve the existing foreign-key mode for legacy tables.
+            # Triggers enforce the new relationships on every connection.
+            with conn:
+                cursor.execute('BEGIN IMMEDIATE')
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS folders (
+                        id INTEGER PRIMARY KEY,
+                        name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+                        color TEXT,
+                        icon TEXT,
+                        kind TEXT NOT NULL DEFAULT 'other'
+                            CHECK (kind IN ('project', 'course', 'other')),
+                        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+                    )
+                """)
+                self._add_column(
+                    cursor, 'sessions',
+                    'folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL',
+                )
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS tags (
+                        id INTEGER PRIMARY KEY,
+                        name TEXT NOT NULL COLLATE NOCASE UNIQUE
+                            CHECK (length(trim(name)) > 0)
+                    )
+                """)
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS session_tags (
+                        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                        tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+                        PRIMARY KEY (session_id, tag_id)
+                    )
+                """)
+                cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_folder ON sessions(folder_id)')
+                cursor.execute('CREATE INDEX IF NOT EXISTS idx_session_tags_tag ON session_tags(tag_id)')
+                for event in ('INSERT', 'UPDATE OF folder_id'):
+                    operation = event.split()[0].lower()
+                    cursor.execute(f"""
+                        CREATE TRIGGER IF NOT EXISTS validate_session_folder_{operation}
+                        BEFORE {event} ON sessions
+                        WHEN NEW.folder_id IS NOT NULL AND
+                            NOT EXISTS (SELECT 1 FROM folders WHERE id = NEW.folder_id)
+                        BEGIN
+                            SELECT RAISE(ABORT, 'Folder does not exist');
+                        END
+                    """)
+                cursor.execute("""
+                    CREATE TRIGGER IF NOT EXISTS validate_session_tag
+                    BEFORE INSERT ON session_tags
+                    WHEN NOT EXISTS (SELECT 1 FROM sessions WHERE id = NEW.session_id)
+                        OR NOT EXISTS (SELECT 1 FROM tags WHERE id = NEW.tag_id)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'Session or tag does not exist');
+                    END
+                """)
+                for table, cleanup in (
+                    ('folders', 'UPDATE sessions SET folder_id = NULL WHERE folder_id = OLD.id'),
+                    ('sessions', 'DELETE FROM session_tags WHERE session_id = OLD.id'),
+                    ('tags', 'DELETE FROM session_tags WHERE tag_id = OLD.id'),
+                ):
+                    cursor.execute(f"""
+                        CREATE TRIGGER IF NOT EXISTS cleanup_after_delete_{table}
+                        AFTER DELETE ON {table}
+                        BEGIN
+                            {cleanup};
+                        END
+                    """)
+
     def create_session(self, name: str, start_time: datetime, status: str = 'active', 
                        transcription_status: str = 'none', summary_status: str = 'none',
                        origin: str = SESSION_ORIGIN_RECORDED) -> int:
@@ -930,10 +999,87 @@ class Database:
         except sqlite3.Error as e:
             raise DatabaseError(f'Document deletion failed: {str(e)}')
 
-    def list_sessions(self) -> List[Dict[str, Any]]:
+    def create_folder(self, name: str, color: Optional[str] = None,
+                      icon: Optional[str] = None, kind: str = 'other') -> int:
+        with self.connection as conn:
+            return conn.execute(
+                'INSERT INTO folders (name, color, icon, kind) VALUES (?, ?, ?, ?)',
+                (name.strip(), color, icon, kind),
+            ).lastrowid
+
+    def get_folder(self, folder_id: int) -> Optional[Dict[str, Any]]:
+        row = self.connection.execute('SELECT * FROM folders WHERE id = ?', (folder_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_folders(self) -> List[Dict[str, Any]]:
+        return [dict(row) for row in self.connection.execute(
+            'SELECT * FROM folders ORDER BY name COLLATE NOCASE, id'
+        )]
+
+    def update_folder(self, folder_id: int, **changes: Any) -> None:
+        if not changes:
+            return
+        if changes.keys() - {'name', 'color', 'icon', 'kind'}:
+            raise ValueError('Unknown folder field')
+        if 'name' in changes:
+            changes['name'] = changes['name'].strip()
+        assignments = ', '.join(f'{field} = ?' for field in changes)
+        with self.connection as conn:
+            conn.execute(f'UPDATE folders SET {assignments} WHERE id = ?',
+                         (*changes.values(), folder_id))
+
+    def delete_folder(self, folder_id: int) -> None:
+        """Unfile sessions in the deleted folder."""
+        with self.connection as conn:
+            conn.execute('DELETE FROM folders WHERE id = ?', (folder_id,))
+
+    def set_session_folder(self, session_id: int, folder_id: Optional[int]) -> None:
+        """Move a session to a folder, or unfile it with None."""
+        with self.connection as conn:
+            conn.execute('UPDATE sessions SET folder_id = ? WHERE id = ?', (folder_id, session_id))
+
+    def create_tag(self, name: str) -> int:
+        with self.connection as conn:
+            return conn.execute('INSERT INTO tags (name) VALUES (?)', (name.strip(),)).lastrowid
+
+    def list_tags(self, session_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        sql = 'SELECT t.* FROM tags t'
+        params = ()
+        if session_id is not None:
+            sql += ' JOIN session_tags st ON st.tag_id = t.id WHERE st.session_id = ?'
+            params = (session_id,)
+        return [dict(row) for row in self.connection.execute(
+            sql + ' ORDER BY t.name COLLATE NOCASE, t.id', params
+        )]
+
+    def update_tag(self, tag_id: int, name: str) -> None:
+        with self.connection as conn:
+            conn.execute('UPDATE tags SET name = ? WHERE id = ?', (name.strip(), tag_id))
+
+    def delete_tag(self, tag_id: int) -> None:
+        with self.connection as conn:
+            conn.execute('DELETE FROM tags WHERE id = ?', (tag_id,))
+
+    def add_session_tag(self, session_id: int, tag_id: int) -> None:
+        with self.connection as conn:
+            conn.execute("""
+                INSERT INTO session_tags (session_id, tag_id) VALUES (?, ?)
+                ON CONFLICT (session_id, tag_id) DO NOTHING
+            """, (session_id, tag_id))
+
+    def remove_session_tag(self, session_id: int, tag_id: int) -> None:
+        with self.connection as conn:
+            conn.execute('DELETE FROM session_tags WHERE session_id = ? AND tag_id = ?',
+                         (session_id, tag_id))
+
+    def list_sessions(self, *, folder_id: Optional[int] = None) -> List[Dict[str, Any]]:
         try:
             cursor = self.connection.cursor()
-            cursor.execute('SELECT * FROM sessions ORDER BY start_time DESC')
+            if folder_id is None:
+                cursor.execute('SELECT * FROM sessions ORDER BY start_time DESC')
+            else:
+                cursor.execute('SELECT * FROM sessions WHERE folder_id = ? ORDER BY start_time DESC',
+                               (folder_id,))
             return [dict(row) for row in cursor.fetchall()]
         except sqlite3.Error as e:
             raise DatabaseError(f'Session listing failed: {str(e)}')
@@ -1845,6 +1991,8 @@ class Database:
             cursor.execute('DELETE FROM screenshots')
             cursor.execute('DELETE FROM summaries')
             cursor.execute('DELETE FROM sessions')
+            cursor.execute('DELETE FROM tags')
+            cursor.execute('DELETE FROM folders')
             self.connection.commit()
         except sqlite3.Error as e:
             raise DatabaseError(f'Database reset failed: {str(e)}')
@@ -1867,7 +2015,8 @@ class Database:
             patterns.append(f'%{escaped}%')
         return patterns
 
-    def search_transcripts(self, query: str, limit: int = 10, session_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    def search_transcripts(self, query: str, limit: int = 10, session_id: Optional[int] = None,
+                           *, folder_id: Optional[int] = None) -> List[Dict[str, Any]]:
         """Search transcripts by text content using parameterized LIKE queries.
 
         The query is split on whitespace into terms which are AND-matched: a
@@ -1880,6 +2029,7 @@ class Database:
             query: One or more space-separated keywords to match against transcript text
             limit: Maximum number of results to return
             session_id: Optional session ID to limit search to a specific session
+            folder_id: Optional folder ID to restrict results before applying the limit
 
         Returns:
             List of transcript dictionaries with session metadata, sorted by timestamp DESC
@@ -1895,10 +2045,13 @@ class Database:
             text_conditions = ' AND '.join("t.text LIKE ? ESCAPE '\\'" for _ in patterns)
             if session_id is not None:
                 where = f't.session_id = ? AND {text_conditions}'
-                params = [session_id, *patterns, limit]
+                params = [session_id, *patterns]
             else:
                 where = text_conditions
-                params = [*patterns, limit]
+                params = [*patterns]
+            if folder_id is not None:
+                where += ' AND s.folder_id = ?'
+                params.append(folder_id)
             cursor.execute(f'''
                 SELECT t.*, s.name as session_name
                 FROM transcripts t
@@ -1906,7 +2059,7 @@ class Database:
                 WHERE {where}
                 ORDER BY t.timestamp DESC
                 LIMIT ?
-            ''', params)
+            ''', (*params, limit))
             return [dict(row) for row in cursor.fetchall()]
         except sqlite3.Error as e:
             raise DatabaseError(f'Transcript search failed: {str(e)}')
@@ -1976,7 +2129,8 @@ class Database:
         except sqlite3.Error as e:
             raise DatabaseError(f'Conversation search failed: {str(e)}')
 
-    def search_summaries(self, query: str, limit: int = 10, session_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    def search_summaries(self, query: str, limit: int = 10, session_id: Optional[int] = None,
+                           *, folder_id: Optional[int] = None) -> List[Dict[str, Any]]:
         """Search summaries by content using parameterized LIKE queries.
 
         Same matching rule as ``search_transcripts``: whitespace-separated
@@ -1987,6 +2141,7 @@ class Database:
             query: One or more space-separated keywords to match against summary content
             limit: Maximum number of results to return
             session_id: Optional session ID to limit search to a specific session
+            folder_id: Optional folder ID to restrict results before applying the limit
 
         Returns:
             List of summary dictionaries with session metadata (``session_name``,
@@ -2005,6 +2160,9 @@ class Database:
             if session_id is not None:
                 conditions = f'su.session_id = ? AND {conditions}'
                 params.insert(0, session_id)
+            if folder_id is not None:
+                conditions += ' AND s.folder_id = ?'
+                params.append(folder_id)
             cursor.execute(f'''
                 SELECT su.*, s.name as session_name, s.start_time as session_start_time
                 FROM summaries su
@@ -2017,7 +2175,8 @@ class Database:
         except sqlite3.Error as e:
             raise DatabaseError(f'Summary search failed: {str(e)}')
 
-    def find_sessions(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    def find_sessions(self, query: str, limit: int = 10,
+                      *, folder_id: Optional[int] = None) -> List[Dict[str, Any]]:
         """Find sessions by name, summary content, or transcript text.
 
         Searches across session names, summary content, and transcript text
@@ -2026,6 +2185,7 @@ class Database:
         Args:
             query: Search term to match against session names, summaries, or transcripts
             limit: Maximum number of sessions to return
+            folder_id: Optional folder ID to restrict results before applying the limit
 
         Returns:
             List of session dictionaries with matched content preview
@@ -2036,18 +2196,22 @@ class Database:
         try:
             cursor = self.connection.cursor()
             search_pattern = f'%{query}%'
-            # Search across session names, summaries, and transcripts
-            cursor.execute('''
+            folder_condition = ''
+            params = [search_pattern] * 5
+            if folder_id is not None:
+                folder_condition = 'AND s.folder_id = ?'
+                params.append(folder_id)
+            cursor.execute(f'''
                 SELECT DISTINCT s.*,
                        (SELECT su.content FROM summaries su WHERE su.session_id = s.id ORDER BY su.created_at DESC LIMIT 1) as matched_summary,
                        (SELECT t.text FROM transcripts t WHERE t.session_id = s.id ORDER BY t.timestamp DESC LIMIT 1) as matched_transcript
                 FROM sessions s
                 LEFT JOIN summaries su ON s.id = su.session_id AND su.content LIKE ?
                 LEFT JOIN transcripts t ON s.id = t.session_id AND t.text LIKE ?
-                WHERE s.name LIKE ? OR su.content LIKE ? OR t.text LIKE ?
+                WHERE (s.name LIKE ? OR su.content LIKE ? OR t.text LIKE ?) {folder_condition}
                 ORDER BY s.start_time DESC
                 LIMIT ?
-            ''', (search_pattern, search_pattern, search_pattern, search_pattern, search_pattern, limit))
+            ''', (*params, limit))
             return [dict(row) for row in cursor.fetchall()]
         except sqlite3.Error as e:
             raise DatabaseError(f'Session search failed: {str(e)}')
@@ -2269,7 +2433,8 @@ class Database:
 
     def search_rag_fts(self, query: str, limit: int = 20, session_id: Optional[int] = None,
                        source_types: Optional[List[str]] = None,
-                       terms: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+                       terms: Optional[List[str]] = None,
+                       *, folder_id: Optional[int] = None) -> List[Dict[str, Any]]:
         """Search the RAG FTS index and return source-aware results.
 
         Args:
@@ -2279,6 +2444,7 @@ class Database:
             source_types: Optional list of source types to filter results
             terms: Search terms already reduced by ``fts_terms``; searched
                 as given instead of re-deriving them from ``query``.
+            folder_id: Optional folder ID to restrict results before applying the limit.
 
         Returns:
             List of result dictionaries with keys:
@@ -2351,6 +2517,13 @@ class Database:
             if session_id is not None:
                 where_clauses.append('f.session_id = ?')
                 params.append(session_id)
+
+            if folder_id is not None:
+                where_clauses.append(
+                    'COALESCE(f.session_id, rd.session_id) IN '
+                    '(SELECT id FROM sessions WHERE folder_id = ?)'
+                )
+                params.append(folder_id)
 
             # Add source_types filter if provided
             if source_types:
