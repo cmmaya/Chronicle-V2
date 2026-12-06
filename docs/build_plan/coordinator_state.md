@@ -10,7 +10,6 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 |---|---|---|---|
 | BU176 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU176) | none |
 | BU174 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU174) | v11 |
-| BU179 | Codex | chronicle-codex2 (~/.codex-agents/chronicle-BU179) | none |
 
 ## Integrating
 (none)
@@ -30,11 +29,17 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
-(none)
+- 03:02 Codex hit its usage limit ("try again at 6:15 AM"). BU179 failed at start with no changes; claim reverted to Pending, clone2 clean. BU174 (clone1) and BU176 (clone3) were still running but their logs may show the limit: on resume, check ~/.codex-agents/chronicle-BU17{4,6}/ and either resume the session (codex exec resume <id>) or commit partial work only if tests pass.
+- BU179 agent tried to download espeak-ng packages for test audio (no network, failed). Tell the next BU179 agent: no downloads; use synthetic/mocked audio.
 
 ## Known test baseline
 Main folder: `pytest tests --continue-on-collection-errors --ignore=tests/test_summary.py` (test_summary calls exit(1) at import).
 Expected failures only: test_assistant_service, test_openrouter_client, test_bu114/116/117/147/149/152; collection errors test_bu034, test_fetch_transcripts, test_process_session12, test_recorder, test_recorder_simple.
+
+## Resume plan (after 06:20)
+1. Check Claude usage; Claude window resets 06:20, Codex 06:15.
+2. Handle BU174/BU176 (see above).
+3. Restart BU179 (prompt in scratchpad is gone after reboot; rebuild from the template in docs/coordinator_prompt.md).
 
 ## Next (startable)
 BU190, BU192, BU197, BU198 (schema v12). After BU179: BU180 (also needs BU173, done).

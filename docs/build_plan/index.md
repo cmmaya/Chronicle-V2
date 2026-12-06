@@ -190,7 +190,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU176 | Lighter Screenshots | In Progress (Codex agent) | BU171 | BU177 |
 | BU177 | Transcription Engine Interface | Done | BU105 | BU178 |
 | BU178 | Cloud Transcription Engines | Done (owner check pending) | BU177 | BU179 |
-| BU179 | Transcription Settings And Privacy Notice | In Progress (Codex agent) | BU171, BU178 | BU180 |
+| BU179 | Transcription Settings And Privacy Notice | Pending | BU171, BU178 | BU180 |
 | BU180 | Processing Modes: Live, Light, Or After The Meeting | Pending | BU173, BU179 | BU181 |
 | BU181 | Hardware Check And Recommended Setup | Pending | BU180 | BU182 |
 | BU182 | Low-Resource Tuning | Pending | BU181 | BU183 |
