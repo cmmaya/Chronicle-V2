@@ -1562,3 +1562,41 @@ startup, after finalization, and when a confirmed policy takes effect.
   `tests/test_summary.py` as requested, reported 1,478 passed, 42 failed, and six collection errors.
   It reproduced the known OpenRouter and socket failures. The additional session lifecycle test
   timed out while indexing and passed when rerun in isolation.
+
+## BU198
+
+### Summary
+
+Added action items: structured AI extraction (task, owner, due date, transcript moment), a checklist
+for each session, an open list across sessions and settings for the automatic run. Extraction runs
+after each summary on the background job thread and on demand.
+
+### Files Changed
+
+- `src/storage/database.py` adds schema v12 (`action_items`) and CRUD and list methods.
+- `src/summarization/action_items.py` (new) holds the prompt, JSON parsing, relative date resolution,
+  chunking and the after-summary hook.
+- `src/app/action_items_dialog.py` (new, outside the BU's Allowed Files) holds the list and edit dialogs.
+- `src/app/window.py`, `src/app/settings_dialog.py` add the entry points and the Settings card.
+- `src/app/session_manager.py` (outside Allowed Files, three lines) calls the hook after a summary so
+  every summary path, including auto-after-stop, extracts items.
+- `src/mcp_server/server.py` and `src/export/exporter.py` read the new table first.
+- `tests/test_bu198.py`, plus the BU spec, index, features and current state.
+
+### Important Decisions
+
+- "next Friday" means the Friday of the calendar week after the session's. A bare weekday is its next
+  occurrence after the session date. The model gets the session date and weekday, and the code
+  re-resolves the spoken phrase so dates do not depend on model arithmetic.
+- Re-extracting replaces only AI items. Items added by hand stay, and items with the same text keep
+  their ticked state. Hand-edited AI items are replaced, which the button tooltip states.
+- The hook never fails a summary; extraction errors are logged. The table is not in the orphan purge
+  used during migration (it runs before the table exists); delete and purge remove its rows.
+- The transcript link is a "Show where it was said" button that shows the transcript lines around the
+  moment, since no transcript viewer with seek exists.
+
+### Recovery Notes
+
+- Migration is additive (`CREATE TABLE IF NOT EXISTS`); nothing to roll back except dropping the table.
+- Owner check: judge quality of extracted items on real sessions; confirm Send to calendar and the
+  Settings → General → Action items card.
