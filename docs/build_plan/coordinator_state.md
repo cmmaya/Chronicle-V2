@@ -6,13 +6,14 @@ Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in 
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-- Maintenance: make flaky tests deterministic (bu182 idle-unload, bu174 startup queue) — Codex, chronicle-codex3, log ~/.codex-agents/chronicle-flaky
+(none — waiting for owner: remaining BUs are 🔴; proposed next: Linux parts of BU203/BU204)
 
 Done this round:
 - Legacy test collection errors fixed (f04fc9b).
 - Suite passes offline (059128d): injected AI client honoured in src/assistant/service.py (test-only path; app never injects), stale test expectations updated.
 - BU213 sync data model merged (c10cbb2), schema v14; BU207 dependency waived (no account data). unixepoch() replaced by strftime('%s','now') for older SQLite. Migration verified on a copy of the real chronicle.db.
-- Suite now: 1684-1686 passed, 0 known failures; only intermittent bu174/bu182 flakes.
+- Flaky bu174/bu182 tests made deterministic (test-only).
+- Suite now: 1686 passed, 5 skipped, 0 failed, offline.
 
 ## Integrating
 (none)
