@@ -7,7 +7,8 @@ from typing import Optional, List, Dict, Any, Set, Callable
 import glob as glob_module
 import threading
 
-from .parakeet import ParakeetEngine, ParakeetError, ModelLoadError, get_shared_engine
+from .parakeet import ParakeetEngine as _ParakeetModel, ParakeetError, ModelLoadError
+from .engines import TranscriptionEngine, as_engine, get_engine
 from ..audio.importer import IMPORTED_CHUNK_SUFFIX
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ class TranscriptionProcessor:
                  model_path: Optional[str] = None,
                  scorer_path: Optional[str] = None,
                  language: str = 'en',
-                 engine: Optional[ParakeetEngine] = None):
+                 engine: Optional[TranscriptionEngine] = None):
 
         """Initialize transcription processor.
 
@@ -45,7 +46,8 @@ class TranscriptionProcessor:
             scorer_path: Not used for Parakeet (kept for API compatibility)
             language: Optional language code kept for API compatibility. Parakeet v3 can
                       auto-detect supported languages.
-            engine: Engine to use instead of the shared one.
+            engine: Engine to use instead of the configured one (an older
+                    file-API engine is wrapped as a TranscriptionEngine).
         """
         self.session_path = Path(session_path)
         self.audio_path = self.session_path / 'audio'
@@ -54,15 +56,15 @@ class TranscriptionProcessor:
         self.system_audio_path = self.audio_path / 'system'
         self.db = db
         if engine is not None:
-            self.whisper = engine
+            self.engine = as_engine(engine)
         elif model_path:
-            self.whisper = ParakeetEngine(
+            self.engine = as_engine(_ParakeetModel(
                 model_path=model_path,
                 scorer_path=scorer_path,
                 language=language,
-            )
+            ))
         else:
-            self.whisper = get_shared_engine()
+            self.engine = get_engine()
         self._is_loaded = False
         
         # Track processed chunks to avoid re-transcription
@@ -88,7 +90,7 @@ class TranscriptionProcessor:
             return
         
         try:
-            self.whisper.load()
+            self.engine.load()
             self._is_loaded = True
             logger.info("TranscriptionProcessor model loaded")
         except ModelLoadError as e:
@@ -199,7 +201,7 @@ class TranscriptionProcessor:
         if not self._is_loaded:
             self.load_model()
         
-        return self.whisper.transcribe(audio_path, initial_prompt=initial_prompt)
+        return self.engine.transcribe_file(audio_path, prompt=initial_prompt)
     
     def process_microphone_audio(self, session_id: int) -> List[Dict[str, Any]]:
         """Process all microphone audio files for a session.
@@ -730,13 +732,16 @@ class TranscriptionProcessor:
         Returns:
             Dictionary with model metadata
         """
-        return self.whisper.get_model_info()
+        info = getattr(self.engine, 'get_model_info', None)
+        if info is not None:
+            return info()
+        return {'name': self.engine.name, 'is_local': self.engine.is_local}
     
     def unload_model(self) -> None:
         """Unload model to free memory (never the shared engine, which live
         transcription may be using; the app unloads that when idle)."""
-        if self.whisper is not get_shared_engine():
-            self.whisper.unload()
+        if not getattr(self.engine, 'uses_shared_model', False):
+            self.engine.unload()
         self._is_loaded = False
         logger.info("TranscriptionProcessor model unloaded")
     

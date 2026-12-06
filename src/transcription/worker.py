@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Optional
 
 from ..audio_capture.chunk import AudioChunk
+from .engines import FileEngineView, TranscriptionEngine, as_engine
 from .live import LiveTranscriber
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,11 @@ class TranscriptionWorker:
 
     Args:
         transcriber: Does the actual transcription (and per-stream dedup).
+            None builds a ``LiveTranscriber``.
+        engine: The TranscriptionEngine to use. Defaults to the transcriber's
+            own engine (an older file-API engine is wrapped). Either way the
+            transcriber is pointed at it, so live speech-to-text goes through
+            the TranscriptionEngine interface.
         on_result: Called on the worker thread as
             ``(session_id, source, chunk, result)`` for every chunk with text.
         on_status: Optional ``(message, is_error)`` callback.
@@ -52,12 +58,17 @@ class TranscriptionWorker:
 
     def __init__(
         self,
-        transcriber: LiveTranscriber,
+        transcriber: Optional[LiveTranscriber],
         on_result: ResultCallback,
         on_status: Optional[Callable[[str, bool], None]] = None,
         on_idle: Optional[Callable[[], None]] = None,
         idle_poll_seconds: float = 15.0,
+        engine: Optional[TranscriptionEngine] = None,
     ):
+        if transcriber is None:
+            transcriber = LiveTranscriber()
+        self._engine = as_engine(engine if engine is not None else transcriber.engine)
+        transcriber.engine = FileEngineView(self._engine)
         self._transcriber = transcriber
         self._on_result = on_result
         self._on_status = on_status
@@ -150,7 +161,7 @@ class TranscriptionWorker:
                 logger.warning(f"status callback raised: {exc}")
 
     def _load_model(self) -> None:
-        if self._transcriber.engine.is_loaded():
+        if self._engine.is_loaded():
             return
         self._status("Loading speech model…", False)
         started = time.perf_counter()
@@ -181,7 +192,7 @@ class TranscriptionWorker:
 
             job: _Job = item
             try:
-                if not self._transcriber.engine.is_loaded():
+                if not self._engine.is_loaded():
                     self._load_model()
                 result = self._transcriber.transcribe_chunk(
                     job.chunk, stream=(job.session_id, job.source)
