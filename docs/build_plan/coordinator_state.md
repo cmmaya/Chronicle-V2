@@ -6,9 +6,7 @@ Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in 
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-| BU | Worker | Where | Schema |
-|---|---|---|---|
-| BU184 | Claude subagent (sonnet) | worktree | none |
+(none — phases 1–3 complete; remaining BUs are 🔴 or owner checks)
 
 ## Integrating
 (none)
@@ -38,6 +36,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU181 (hardware check; see git log)
 - BU182 (08474c6; int8 check inert until assets/samples/parakeet_check.wav is supplied)
 - BU205 (schema v13; Spanish catalog assets/translations/chronicle_es.ts needs owner review)
+- BU184 (merge 167ace7)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
