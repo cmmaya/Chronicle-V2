@@ -6,7 +6,8 @@ Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in 
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-(none — phases 1–3 complete; remaining BUs are 🔴 or owner checks)
+- BU213 Sync data model (schema v14) — Codex, chronicle-codex1, log ~/.codex-agents/chronicle-BU213 (BU207 dependency waived: no account fields used)
+- Maintenance: fix 5 legacy test collection errors — Codex, chronicle-codex2, log ~/.codex-agents/chronicle-testfix
 
 ## Integrating
 (none)
