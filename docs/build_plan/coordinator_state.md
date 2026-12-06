@@ -8,7 +8,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 ## Running
 | BU | Worker | Where | Schema |
 |---|---|---|---|
-| BU182 | Claude subagent (sonnet) | worktree | none |
+| BU184 | Claude subagent (sonnet) | worktree | none |
 | BU205 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU205) | v13 |
 
 ## Integrating
@@ -37,6 +37,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU175 (57ac242)
 - BU199 (merge, study data in <data>/study/*.json)
 - BU181 (hardware check; see git log)
+- BU182 (08474c6; int8 check inert until assets/samples/parakeet_check.wav is supplied)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
