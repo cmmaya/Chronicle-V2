@@ -29,7 +29,7 @@ class TestOpenRouterClient:
                 with pytest.raises(MissingAPIKeyError) as exc_info:
                     OpenRouterClient(api_key=None)
                 
-                assert "Settings > API Key" in str(exc_info.value)
+                assert "Settings > AI" in str(exc_info.value)
     
     def test_missing_model_raises_error(self):
         """Test that missing model raises InvalidResponseError."""

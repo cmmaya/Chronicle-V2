@@ -30,6 +30,7 @@ from .session_resolver import (
     ScopeResolution,
 )
 from .tools import AssistantRetrievalTools
+from .. import config as _config
 from ..config import ANSWER_TEMPERATURE, ANY_SESSION_TEMPERATURE, ASSISTANT_AGENTS, get_selected_model
 from ..storage.database import Database
 
@@ -238,7 +239,7 @@ class AssistantAnswerService:
             # Use selected model from settings (don't pass explicit model)
             answer = self._call_openrouter(
                 messages,
-                temperature=ANY_SESSION_TEMPERATURE if is_any_session else ANSWER_TEMPERATURE,
+                temperature=self._answer_temperature(is_any_session),
             )
         except Exception as e:
             return AnswerResponse(
@@ -267,6 +268,7 @@ class AssistantAnswerService:
         on_delta: Optional[Callable[[str], None]] = None,
         reasoning_effort: Optional[str] = None,
         max_tokens: Optional[int] = None,
+        task: str = "assistant",
     ) -> AnswerResponse:
         """
         Process a user question and return an answer.
@@ -288,6 +290,8 @@ class AssistantAnswerService:
                 a worker thread. The finished response is still returned.
             reasoning_effort: Passed to reasoning models ("low" thinks less).
             max_tokens: Caps the answer length; setting it streams the answer.
+            task: AI task whose per-feature model (Settings > AI) applies:
+                "assistant", or "live_answer" for live answers (BU186).
 
         Returns:
             AnswerResponse with either:
@@ -386,10 +390,11 @@ class AssistantAnswerService:
             answer = await self._call_openrouter_async(
                 messages,
                 model=model,
-                temperature=ANY_SESSION_TEMPERATURE if is_any_session else ANSWER_TEMPERATURE,
+                temperature=self._answer_temperature(is_any_session),
                 on_delta=on_delta,
                 reasoning_effort=reasoning_effort,
                 max_tokens=max_tokens,
+                task=task,
             )
         except Exception as e:
             return AnswerResponse(
@@ -930,6 +935,9 @@ class AssistantAnswerService:
             # question of a session that has screenshots lists them, so this
             # does not change between questions.
             system_content = f"{system_content}\n\n{SCREENSHOT_CONTRACT}"
+        custom = (_config.ASSISTANT_CUSTOM_INSTRUCTIONS or "").strip()
+        if custom:  # BU186: Settings > AI > Advanced
+            system_content = f"{system_content}\n\nAdditional instructions from the user:\n{custom}"
         messages.append({"role": "system", "content": system_content})
 
         # Add conversation history if continuing, capped to the most recent
@@ -967,11 +975,19 @@ class AssistantAnswerService:
             system_content = f"{system_content}\n\n{documents['block']}"
         return system_content
 
+    @staticmethod
+    def _answer_temperature(is_any_session: bool) -> float:
+        """The temperature from Settings > AI > Advanced, else the feature default."""
+        if _config.AI_TEMPERATURE is not None:
+            return _config.AI_TEMPERATURE
+        return ANY_SESSION_TEMPERATURE if is_any_session else ANSWER_TEMPERATURE
+
     def _call_openrouter(
         self,
         messages: List[Dict[str, str]],
         model: str = None,
         temperature: Optional[float] = None,
+        task: str = "assistant",
     ) -> str:
         """Call OpenRouter API and return the answer.
 
@@ -986,7 +1002,7 @@ class AssistantAnswerService:
 
         # Create new client each time to ensure fresh model selection
         openrouter_client = OpenRouterClient(
-            model=effective_model, temperature=temperature
+            model=effective_model, temperature=temperature, task=task
         )
 
         return openrouter_client.chat(messages)
@@ -999,6 +1015,7 @@ class AssistantAnswerService:
         on_delta: Optional[Callable[[str], None]] = None,
         reasoning_effort: Optional[str] = None,
         max_tokens: Optional[int] = None,
+        task: str = "assistant",
     ) -> str:
         """Call OpenRouter API and return the answer (see _call_openrouter).
 
@@ -1012,7 +1029,7 @@ class AssistantAnswerService:
 
         # Create new client each time to ensure fresh model selection
         openrouter_client = OpenRouterClient(
-            model=effective_model, temperature=temperature
+            model=effective_model, temperature=temperature, task=task
         )
 
         if on_delta is not None or reasoning_effort or max_tokens:

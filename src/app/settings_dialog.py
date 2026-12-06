@@ -18,11 +18,11 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QScrollArea, QSlider, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
+    QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from .. import paths
+from .. import config, paths
 from ..config import ALLOWED_MODELS, APP_VERSION, get_selected_model
 from . import theme
 from .pixel_theme import asset_path
@@ -40,22 +40,162 @@ FOCUS = theme.hex("#6FD3FF")
 VAD_APPLY_DELAY_MS = 300
 
 
-class ApiKeyCheckThread(QThread):
-    """Runs secrets.check_api_key off the UI thread (BU122)."""
+# --- Settings > AI (BU186) ---------------------------------------------------
 
-    result_signal = Signal(bool, str)  # (ok, message)
+# Services in the order the AI page lists them.
+AI_SERVICES = ("openrouter", "openai", "anthropic", "ollama", "lmstudio", "custom")
+AI_SERVICE_LABELS = {
+    "openrouter": "OpenRouter (recommended)",
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "ollama": "Ollama (local, offline)",
+    "lmstudio": "LM Studio (local, offline)",
+    "custom": "Custom URL",
+}
+AI_SERVICE_HINTS = {
+    "openrouter": "One key for hundreds of models. Get one at openrouter.ai/keys.",
+    "openai": "Use your OpenAI account. Get a key at platform.openai.com/api-keys.",
+    "anthropic": "Use your Anthropic account. Get a key at console.anthropic.com.",
+    "ollama": "Runs models on this computer; nothing leaves it. Install Ollama, "
+              "then run 'ollama pull llama3.2'.",
+    "lmstudio": "Runs models on this computer; nothing leaves it. Start the server "
+                "in LM Studio's Developer tab.",
+    "custom": "Any OpenAI-compatible server (vLLM, llama.cpp, a company gateway...).",
+}
+LOCAL_AI_SERVICES = ("ollama", "lmstudio")
+# The features a user can give their own model (Advanced). The live question
+# detector follows "live_answer" on every service but OpenRouter.
+AI_FEATURES = (("summary", "Summaries"), ("assistant", "Assistant"),
+               ("live_answer", "Live answers"), ("vision", "Screenshot descriptions"))
+AI_TEMPERATURES = ((None, "Automatic (recommended)"), (0.0, "0.0 - precise"), (0.2, "0.2"),
+                   (0.4, "0.4"), (0.7, "0.7"), (1.0, "1.0 - creative"))
+INSTRUCTIONS_SAVE_DELAY_MS = 600
 
-    def __init__(self, key: str):
+
+def ai_uses_key(name: str) -> bool:
+    """Does the service take an API key? (Custom URL: optional.)"""
+    return name not in LOCAL_AI_SERVICES
+
+
+def ai_uses_url(name: str) -> bool:
+    return name in LOCAL_AI_SERVICES or name == "custom"
+
+
+def is_local_url(url: str) -> bool:
+    from urllib.parse import urlparse
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or host.endswith(".localhost")
+
+
+def ai_is_offline(name: str, url: str = "") -> bool:
+    """True when every AI feature runs on this computer (the "Offline" badge)."""
+    return name in LOCAL_AI_SERVICES or (name == "custom" and is_local_url(url))
+
+
+def apply_ai_preferences(prefs: dict) -> None:
+    """Put the Settings > AI choices from ``prefs`` in force (startup and
+    every change). Missing keys mean the defaults, so a preferences.json from
+    before BU186 keeps OpenRouter, its saved key and ``selected_model``."""
+    provider = prefs.get("ai_provider") or config.DEFAULT_AI_PROVIDER
+    if not config.set_ai_provider(provider):
+        provider = config.DEFAULT_AI_PROVIDER
+        config.set_ai_provider(provider)
+    config.AI_BASE_URLS.clear()
+    config.AI_BASE_URLS.update({k: v for k, v in (prefs.get("ai_base_urls") or {}).items()
+                                if k in config.AI_PROVIDERS and isinstance(v, str) and v.strip()})
+    # OpenRouter's main model is selected_model; other services keep their own.
+    main = None if provider == "openrouter" else (prefs.get("ai_models") or {}).get(provider)
+    chosen = (prefs.get("ai_task_models") or {}).get(provider) or {}
+    for task in config.AI_TASKS:
+        if task == "live_detector":
+            model = None if provider == "openrouter" else (chosen.get("live_answer") or main)
+        else:
+            model = chosen.get(task) or main
+        config.set_task_model(task, model or None)
+    temperature = prefs.get("ai_temperature")
+    config.AI_TEMPERATURE = float(temperature) if isinstance(temperature, (int, float)) else None
+    config.ASSISTANT_CUSTOM_INSTRUCTIONS = str(prefs.get("assistant_custom_instructions") or "")
+
+
+def _friendly_ai_error(name: str, url: str, error) -> str:
+    """A provider error as a plain sentence with a next step."""
+    from .. import secrets
+    label = config.AI_PROVIDERS[name]["label"].replace(" (local)", "")
+    text = secrets.redact(error)
+    if text.startswith(("HTTP 401", "HTTP 403")):
+        return "Key rejected. Check that it was copied completely."
+    if text.startswith("HTTP 402"):
+        return "The key works but the account has no credits left."
+    if "timed out" in text:
+        return f"{label} did not answer in time. Try again."
+    if text.startswith("API request failed"):
+        if name == "ollama":
+            return "Ollama is not running - start it and try again."
+        if name == "lmstudio":
+            return "LM Studio's server is not running - start it in LM Studio and try again."
+        if name == "custom":
+            return f"Nothing answered at {url}. Check the address and that the server is running."
+        return f"Could not reach {label}. Check your internet connection and try again."
+    if text.startswith("HTTP 404"):
+        return f"{url} does not look like an AI server. Check the address (it usually ends in /v1)."
+    return f"{label} gave an unexpected answer ({text[:120]}). Try again later."
+
+
+def check_ai_connection(name: str, key: str = "", url: str = ""):
+    """Check that service ``name`` answers with this key / URL.
+
+    Returns ``(ok, message, models)``; blocking, so run it on a thread.
+    """
+    from .. import secrets
+    from ..ai import providers
+    spec = config.AI_PROVIDERS[name]
+    url = (url or "").strip() or config.get_ai_base_url(name)
+    key = (key or "").strip() or (secrets.get_provider_key(name) or "")
+    if spec.get("needs_key", True) and not key:
+        return False, "Enter an API key first.", []
+    if name == "openrouter":
+        # OpenRouter lists models without a key, so check the key itself.
+        ok, message = secrets.check_api_key(key)
+        if ok:
+            message = "Connected. The key works."
+        return ok, message, list(ALLOWED_MODELS) if ok else []
+    if spec["kind"] == "anthropic":
+        provider = providers.AnthropicProvider(key or None, base_url=url, name=name)
+    else:
+        provider = providers.OpenAICompatibleProvider(url, key or None, name=name)
+    try:
+        models = sorted(provider.list_models())
+    except providers.ProviderError as e:
+        return False, _friendly_ai_error(name, url, e), []
+    except Exception as e:  # noqa: BLE001 - never show a traceback
+        return False, _friendly_ai_error(name, url, f"unexpected error: {type(e).__name__}"), []
+    if not models:
+        if name == "ollama":
+            return True, "Connected, but no models are installed. Run 'ollama pull llama3.2'.", []
+        return True, "Connected, but the server lists no models. Load one, then test again.", []
+    return True, f"Connected. {len(models)} models available.", models
+
+
+class AiConnectionThread(QThread):
+    """Runs check_ai_connection off the UI thread (BU186)."""
+
+    result_signal = Signal(str, bool, str, list)  # (service, ok, message, models)
+
+    def __init__(self, name: str, key: str = "", url: str = ""):
         super().__init__()
-        self._key = key
+        self._args = (name, key, url)
 
     def run(self):
         from .. import secrets
+        key = self._args[1]
         try:
-            ok, message = secrets.check_api_key(self._key)
+            ok, message, models = check_ai_connection(*self._args)
         except Exception as e:  # noqa: BLE001
-            ok, message = False, f"Could not test the key: {secrets.redact(e, self._key)}"
-        self.result_signal.emit(ok, message)
+            ok, message, models = False, f"Could not test the connection: {secrets.redact(e, key)}", []
+        self.result_signal.emit(self._args[0], ok, message, models)
 
 
 class GoogleCallThread(QThread):
@@ -516,7 +656,7 @@ class UsageThread(QThread):
 class SettingsDialog(QDialog):
     """The Settings pop-up. ``window`` is the ``MainWindow`` whose state it edits."""
 
-    PAGES = ("General", "Appearance", "Audio", "Storage & Performance", "Model", "API Key", "Calendar",
+    PAGES = ("General", "Appearance", "Audio", "Storage & Performance", "AI", "Calendar",
              "Maintenance", "About")
 
     def __init__(self, window):
@@ -556,8 +696,7 @@ class SettingsDialog(QDialog):
         self.nav_group.setExclusive(True)
         self.nav_buttons = []
         builders = (self._build_general, self._build_appearance, self._build_audio,
-                    self._build_storage, self._build_model,
-                    self._build_api_key, self._build_calendar,
+                    self._build_storage, self._build_ai, self._build_calendar,
                     self._build_maintenance, self._build_about)
         for index, (name, build) in enumerate(zip(self.PAGES, builders)):
             button = QPushButton()
@@ -835,50 +974,59 @@ class SettingsDialog(QDialog):
         from PySide6.QtGui import QDesktopServices
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
-    def _build_model(self, layout) -> str:
-        self.model_combo = QComboBox()
-        self.model_combo.setMinimumWidth(280)
-        chevron = asset_path("icon_chevron_down_dark.svg").replace("\\", "/")
-        self.model_combo.setStyleSheet(
-            f"QComboBox::down-arrow {{ image: url({chevron}); width: 12px; height: 8px;"
-            " border: none; margin-right: 10px; }")
-        for model_id in ALLOWED_MODELS:
-            self.model_combo.addItem(model_id, model_id)
-        index = self.model_combo.findData(get_selected_model())
-        if index >= 0:
-            self.model_combo.setCurrentIndex(index)
-        self.model_combo.currentIndexChanged.connect(self._on_model_changed)
-        card = _SettingCard(
-            "Language model",
-            "Used for summaries and the assistant. Kept across restarts.")
-        card.body.addWidget(self.model_combo)
-        layout.addWidget(card)
-        return "Which OpenRouter model Chronicle talks to."
+    # -- AI (BU186): service, connection, models ------------------------------
 
-    def _on_model_changed(self, _index):
-        model_id = self.model_combo.currentData()
-        if model_id:
-            self._window._apply_selected_model(model_id)
-
-    def _build_api_key(self, layout) -> str:
+    def _build_ai(self, layout) -> str:
         from .. import secrets
+        self._secrets = secrets
+        prefs = self._window._read_preferences()
+        self._ai = {
+            "ai_provider": config.get_ai_provider(),
+            "ai_base_urls": dict(prefs.get("ai_base_urls") or {}),
+            "ai_models": dict(prefs.get("ai_models") or {}),
+            "ai_task_models": {k: dict(v) for k, v in (prefs.get("ai_task_models") or {}).items()},
+            "ai_temperature": prefs.get("ai_temperature"),
+            "assistant_custom_instructions": prefs.get("assistant_custom_instructions") or "",
+        }
+        self._ai_model_lists = {"openrouter": list(ALLOWED_MODELS)}
+        self._ai_thread = None
+        self._ai_filling = False
 
-        card = _SettingCard(
-            "OpenRouter API key",
-            "Stored in the Windows Credential Manager. The saved key is never "
-            "shown - only its last 4 characters.")
+        # Step 1: the service.
+        self.ai_offline_badge = _value_chip("OFFLINE")
+        self.ai_offline_badge.setToolTip("Every AI feature runs on this computer; nothing is sent online.")
+        card = _SettingCard("1. AI service",
+                            "Which service writes summaries and answers questions.",
+                            self.ai_offline_badge)
+        self.ai_service_combo = self._combo()
+        for name in AI_SERVICES:
+            self.ai_service_combo.addItem(AI_SERVICE_LABELS[name], name)
+        self.ai_service_combo.setCurrentIndex(
+            max(0, self.ai_service_combo.findData(self._ai["ai_provider"])))
+        card.body.addWidget(self.ai_service_combo)
+        self.ai_hint_label = _label("", MUTED, 9.5, wrap=True)
+        card.body.addWidget(self.ai_hint_label)
+        layout.addWidget(card)
+
+        # Step 2: key or URL, and a connection test.
+        card = _SettingCard("2. Connect",
+                            "Keys are stored in the system credential store, never in a "
+                            "file; only their last 4 characters are shown.")
+        self.ai_url_label = _label("Server address", CREAM, 10)
+        self.ai_url_input = QLineEdit()
+        self.ai_url_input.setToolTip("Where the model server listens. Leave empty for the usual address.")
+        card.body.addWidget(self.ai_url_label)
+        card.body.addWidget(self.ai_url_input)
         self.key_input = QLineEdit()
         self.key_input.setEchoMode(QLineEdit.Password)
-        self.key_input.setPlaceholderText("sk-or-...")
         card.body.addWidget(self.key_input)
         self.key_current_label = _label("", MUTED, 9.5, wrap=True)
         card.body.addWidget(self.key_current_label)
-
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.key_test_button = _centered_button("Test", 96)
-        self.key_save_button = _centered_button("Save", 96)
-        self.key_remove_button = _centered_button("Remove", 96)
+        self.key_test_button = _centered_button("Test connection", 150)
+        self.key_save_button = _centered_button("Save key", 110)
+        self.key_remove_button = _centered_button("Remove key", 120)
         for button in (self.key_test_button, self.key_save_button, self.key_remove_button):
             buttons.addWidget(button)
         buttons.addStretch(1)
@@ -887,53 +1035,280 @@ class SettingsDialog(QDialog):
         card.body.addWidget(self.key_result_label)
         layout.addWidget(card)
 
-        self._key_check_thread = None
+        # Step 3: the model.
+        self.model_combo = self._combo()
+        self.ai_refresh_button = _centered_button("Refresh list", 120)
+        self.ai_refresh_button.setToolTip("Ask the service which models it offers.")
+        card = _SettingCard("3. Model",
+                            "Used by every AI feature unless you choose one per feature "
+                            "under Advanced. Kept across restarts.",
+                            self.ai_refresh_button)
+        card.body.addWidget(self.model_combo)
+        layout.addWidget(card)
+
+        # Advanced, folded away.
+        self.ai_advanced_button = _centered_button("Show advanced", 150)
+        self.ai_advanced_button.setCheckable(True)
+        row = QHBoxLayout()
+        row.addWidget(self.ai_advanced_button)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self.ai_advanced = QWidget()
+        advanced = QVBoxLayout(self.ai_advanced)
+        advanced.setContentsMargins(0, 0, 0, 0)
+        advanced.setSpacing(10)
+        card = _SettingCard("Model per feature",
+                            "Give a feature its own model, e.g. a cheaper one for "
+                            "screenshot descriptions.")
+        self.ai_feature_combos = {}
+        for task, title in AI_FEATURES:
+            line = QHBoxLayout()
+            line.addWidget(_label(title, CREAM, 10), 1)
+            combo = self._combo(220)
+            combo.currentIndexChanged.connect(lambda _i, t=task: self._on_ai_feature_model_changed(t))
+            self.ai_feature_combos[task] = combo
+            line.addWidget(combo)
+            card.body.addLayout(line)
+        advanced.addWidget(card)
+        self.ai_temperature_combo = self._combo(200)
+        for value, text in AI_TEMPERATURES:
+            self.ai_temperature_combo.addItem(text, value)
+        saved = self._ai["ai_temperature"]
+        index = next((i for i, (v, _t) in enumerate(AI_TEMPERATURES)
+                      if v is not None and isinstance(saved, (int, float)) and abs(v - saved) < 1e-6), 0)
+        self.ai_temperature_combo.setCurrentIndex(index)
+        self.ai_temperature_combo.currentIndexChanged.connect(self._on_ai_temperature_changed)
+        advanced.addWidget(_SettingCard(
+            "Temperature",
+            "How free the assistant and live answers are to improvise. Lower stays "
+            "closer to what was said.",
+            self.ai_temperature_combo))
+        card = _SettingCard("Assistant instructions",
+                            "Added to every assistant question, e.g. 'Answer in Spanish' "
+                            "or 'Keep answers short'.")
+        self.ai_instructions_input = QPlainTextEdit()
+        self.ai_instructions_input.setPlaceholderText("Optional")
+        self.ai_instructions_input.setFixedHeight(80)
+        self.ai_instructions_input.setPlainText(self._ai["assistant_custom_instructions"])
+        card.body.addWidget(self.ai_instructions_input)
+        advanced.addWidget(card)
+        self.ai_advanced.setVisible(False)
+        layout.addWidget(self.ai_advanced)
+
+        self._ai_instructions_timer = QTimer(self)
+        self._ai_instructions_timer.setSingleShot(True)
+        self._ai_instructions_timer.setInterval(INSTRUCTIONS_SAVE_DELAY_MS)
+        self._ai_instructions_timer.timeout.connect(self._save_ai_instructions)
+        self.ai_instructions_input.textChanged.connect(self._ai_instructions_timer.start)
+        self.ai_advanced_button.toggled.connect(self._on_ai_advanced_toggled)
+        self.ai_service_combo.currentIndexChanged.connect(self._on_ai_service_changed)
+        self.ai_url_input.editingFinished.connect(self._on_ai_url_edited)
+        self.model_combo.currentIndexChanged.connect(self._on_model_changed)
         self.key_test_button.clicked.connect(self._on_key_test)
         self.key_save_button.clicked.connect(self._on_key_save)
         self.key_remove_button.clicked.connect(self._on_key_remove)
-        self._secrets = secrets
+        self.ai_refresh_button.clicked.connect(self._on_key_test)
+        self._refresh_ai()
+        return "Choose the AI service and models. Local services keep everything offline."
+
+    @staticmethod
+    def _combo(min_width: int = 280) -> QComboBox:
+        combo = QComboBox()
+        combo.setMinimumWidth(min_width)
+        chevron = asset_path("icon_chevron_down_dark.svg").replace(chr(92), "/")
+        combo.setStyleSheet(
+            f"QComboBox::down-arrow {{ image: url({chevron}); width: 12px; height: 8px;"
+            " border: none; margin-right: 10px; }")
+        return combo
+
+    def _ai_service(self) -> str:
+        return self.ai_service_combo.currentData() or config.DEFAULT_AI_PROVIDER
+
+    def _save_ai(self, key: str):
+        """Persist one AI preference and put every AI choice in force."""
+        self._window._update_preferences({key: self._ai[key]})
+        apply_ai_preferences(self._ai)
+
+    def _refresh_ai(self):
+        """Show the fields, key, URL, models and badge for the chosen service."""
+        name = self._ai_service()
+        spec = config.AI_PROVIDERS[name]
+        self.ai_hint_label.setText(AI_SERVICE_HINTS[name])
+        uses_url = ai_uses_url(name)
+        self.ai_url_label.setVisible(uses_url)
+        self.ai_url_input.setVisible(uses_url)
+        self.ai_url_input.setText(self._ai["ai_base_urls"].get(name, ""))
+        self.ai_url_input.setPlaceholderText(spec["base_url"])
+        uses_key = ai_uses_key(name)
+        for widget in (self.key_input, self.key_current_label, self.key_save_button,
+                       self.key_remove_button):
+            widget.setVisible(uses_key)
+        self.key_input.clear()
+        self.key_input.setPlaceholderText(
+            {"openrouter": "sk-or-...", "openai": "sk-...", "anthropic": "sk-ant-..."}.get(
+                name, "API key (optional)"))
+        self.key_result_label.setText("")
         self._refresh_key()
-        return "Chronicle needs a key for summaries and the assistant."
+        self._fill_ai_models()
+        self._refresh_ai_badge()
+        if name != "openrouter" and name not in self._ai_model_lists:
+            self._start_ai_test(quiet=True)  # load the model list in the background
+
+    def _refresh_ai_badge(self):
+        name = self._ai_service()
+        self.ai_offline_badge.setVisible(ai_is_offline(name, config.get_ai_base_url(name)))
 
     def _refresh_key(self):
-        secrets = self._secrets
-        source = secrets.key_source()
-        current = secrets.get_api_key()
+        secrets, name = self._secrets, self._ai_service()
+        if not ai_uses_key(name):
+            return
+        source = secrets.provider_key_source(name)
+        current = secrets.get_provider_key(name)
         if source == "environment":
             self.key_current_label.setText(
-                f"In use: {secrets.mask(current)} (from OPENROUTER_API_KEY / .env, "
+                f"In use: {secrets.mask(current)} (from {secrets.provider_env_var(name)} / .env, "
                 "which takes priority over a saved key).")
         elif source == "keyring":
             self.key_current_label.setText(f"Saved: {secrets.mask(current)}")
+        elif name == "custom":
+            self.key_current_label.setText("No key saved (fine for servers that need none).")
         else:
             self.key_current_label.setText("No API key is set.")
-        self.key_remove_button.setEnabled(secrets.has_saved_key())
+        self.key_remove_button.setEnabled(secrets.has_saved_provider_key(name))
 
-    def _on_key_test(self):
-        key = self.key_input.text().strip() or (self._secrets.get_api_key() or "")
-        if not key:
-            self.key_result_label.setText("Enter an API key first.")
+    def _fill_ai_models(self):
+        """Fill the main and per-feature model lists for the chosen service."""
+        name = self._ai_service()
+        models = list(self._ai_model_lists.get(name) or [])
+        if name == "openrouter":
+            current = get_selected_model()
+        else:
+            current = self._ai["ai_models"].get(name) or ""
+        chosen = self._ai["ai_task_models"].get(name) or {}
+        for model in [current, *chosen.values()]:
+            if model and model not in models:
+                models.append(model)  # keep a saved model visible before the list loads
+        self._ai_filling = True
+        try:
+            self.model_combo.clear()
+            if not models:
+                self.model_combo.addItem("Test the connection to load models", "")
+            for model in models:
+                self.model_combo.addItem(model, model)
+            self.model_combo.setCurrentIndex(max(0, self.model_combo.findData(current)))
+            for task, combo in self.ai_feature_combos.items():
+                combo.clear()
+                combo.addItem("Same as main model", "")
+                for model in models:
+                    combo.addItem(model, model)
+                combo.setCurrentIndex(max(0, combo.findData(chosen.get(task, ""))))
+        finally:
+            self._ai_filling = False
+
+    def _on_ai_service_changed(self, _index):
+        name = self._ai_service()
+        self._ai["ai_provider"] = name
+        self._save_ai("ai_provider")
+        self._window._on_status_update(f"AI service: {config.AI_PROVIDERS[name]['label']}")
+        self._refresh_ai()
+
+    def _on_ai_url_edited(self):
+        name, url = self._ai_service(), self.ai_url_input.text().strip()
+        if not ai_uses_url(name) or url == self._ai["ai_base_urls"].get(name, ""):
             return
+        if url:
+            self._ai["ai_base_urls"][name] = url
+        else:
+            self._ai["ai_base_urls"].pop(name, None)
+        self._save_ai("ai_base_urls")
+        self._ai_model_lists.pop(name, None)
+        self._refresh_ai_badge()
+
+    def _on_model_changed(self, _index):
+        if self._ai_filling:
+            return
+        model_id = self.model_combo.currentData()
+        if not model_id:
+            return
+        name = self._ai_service()
+        if name == "openrouter":
+            self._window._apply_selected_model(model_id)
+            return
+        self._ai["ai_models"][name] = model_id
+        self._save_ai("ai_models")
+        self._window._on_status_update(f"Model changed to: {model_id}")
+
+    def _on_ai_feature_model_changed(self, task: str):
+        if self._ai_filling:
+            return
+        name = self._ai_service()
+        model_id = self.ai_feature_combos[task].currentData()
+        chosen = self._ai["ai_task_models"].setdefault(name, {})
+        if model_id:
+            chosen[task] = model_id
+        else:
+            chosen.pop(task, None)
+        self._save_ai("ai_task_models")
+
+    def _on_ai_temperature_changed(self, _index):
+        self._ai["ai_temperature"] = self.ai_temperature_combo.currentData()
+        self._save_ai("ai_temperature")
+
+    def _save_ai_instructions(self):
+        self._ai_instructions_timer.stop()
+        text = self.ai_instructions_input.toPlainText().strip()
+        if text != self._ai["assistant_custom_instructions"]:
+            self._ai["assistant_custom_instructions"] = text
+            self._save_ai("assistant_custom_instructions")
+
+    def _on_ai_advanced_toggled(self, shown: bool):
+        self.ai_advanced.setVisible(shown)
+        self.ai_advanced_button.setText("Hide advanced" if shown else "Show advanced")
+
+    def _start_ai_test(self, quiet: bool = False):
+        """Test the connection and load the model list on a thread. ``quiet``
+        is the automatic load when a service is picked."""
+        if self._ai_thread is not None:
+            return
+        self._on_ai_url_edited()  # a typed-but-unconfirmed URL counts
+        name = self._ai_service()
         self.key_test_button.setEnabled(False)
-        self.key_result_label.setText("Testing...")
-        thread = ApiKeyCheckThread(key)
-        thread.result_signal.connect(self._on_key_tested)
+        self.ai_refresh_button.setEnabled(False)
+        self.key_result_label.setText("Loading models..." if quiet else "Testing...")
+        thread = AiConnectionThread(name, self.key_input.text().strip(),
+                                    self.ai_url_input.text().strip())
+        thread.result_signal.connect(self._on_ai_tested)
         thread.finished.connect(thread.deleteLater)
-        self._key_check_thread = thread  # keep alive while running
+        self._ai_thread = thread  # keep alive while running
         thread.start()
 
-    def _on_key_tested(self, ok: bool, message: str):
-        self.key_result_label.setText(("✓ " if ok else "✗ ") + message)
+    def _on_key_test(self):
+        self._start_ai_test(quiet=False)
+
+    def _on_ai_tested(self, name: str, ok: bool, message: str, models: list):
+        self._ai_thread = None
         self.key_test_button.setEnabled(True)
+        self.ai_refresh_button.setEnabled(True)
+        if name != self._ai_service():
+            return  # the user moved on to another service meanwhile
+        self.key_result_label.setText(("✓ " if ok else "✗ ") + message)
+        if not ok or not models:
+            return
+        self._ai_model_lists[name] = list(models)
+        if name != "openrouter" and not self._ai["ai_models"].get(name):
+            # Friendly default: the first model, so the service works at once.
+            self._ai["ai_models"][name] = models[0]
+            self._save_ai("ai_models")
+        self._fill_ai_models()
 
     def _on_key_save(self):
-        secrets = self._secrets
+        secrets, name = self._secrets, self._ai_service()
         key = self.key_input.text().strip()
         if not key:
-            self.key_result_label.setText("Type the new key in the field above, then Save.")
+            self.key_result_label.setText("Type the new key in the field above, then Save key.")
             return
         try:
-            secrets.set_api_key(key)
+            secrets.set_provider_key(name, key)
         except Exception as e:  # noqa: BLE001
             self.key_result_label.setText(f"✗ Could not save the key: {secrets.redact(e, key)}")
             return
@@ -943,8 +1318,9 @@ class SettingsDialog(QDialog):
         self._refresh_key()
 
     def _on_key_remove(self):
+        name = self._ai_service()
         try:
-            self._secrets.clear_api_key()
+            self._secrets.clear_provider_key(name)
         except Exception as e:  # noqa: BLE001
             self.key_result_label.setText(f"✗ Could not remove the key: {type(e).__name__}")
             return
@@ -1242,17 +1618,18 @@ class SettingsDialog(QDialog):
 
     def done(self, result):
         self._apply_vad()  # a slider moved within the debounce window
+        self._save_ai_instructions()  # typed within the debounce window
         if self._scrim is not None:
             self._scrim.deleteLater()
             self._scrim = None
-        thread = self._key_check_thread
+        thread = self._ai_thread
         if thread is not None:
             try:
                 thread.result_signal.disconnect()
                 thread.wait()
             except RuntimeError:
                 pass  # already finished and deleted
-            self._key_check_thread = None
+            self._ai_thread = None
         if self._google_flow is not None:
             self._google_flow.cancel()  # closing mid sign-in cancels it
         thread = self._google_thread

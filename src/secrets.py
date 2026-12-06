@@ -28,7 +28,7 @@ KEY_INFO_URL = "https://openrouter.ai/api/v1/key"
 CHECK_TIMEOUT_SECONDS = 10
 
 MISSING_KEY_MESSAGE = (
-    "No OpenRouter API key is set. Add it in Settings > API Key."
+    "No OpenRouter API key is set. Add it in Settings > AI."
 )
 
 
@@ -121,6 +121,83 @@ def clear_google_refresh_token() -> None:
     except PasswordDeleteError:
         return
     logger.info("Google refresh token removed from the credential store")
+
+
+# --- keys for the other AI services (BU186) ---------------------------------
+# One credential-store entry per service, under the service name as the user
+# (OpenRouter's entry is the original ``openrouter`` one, so upgrading keeps
+# the key). An environment variable (``AI_PROVIDERS[name]["key_env"]``) still
+# wins, as OPENROUTER_API_KEY does.
+
+def provider_env_var(name: str) -> Optional[str]:
+    if name == KEYRING_USER:
+        return ENV_VAR
+    from .config import AI_PROVIDERS
+    return (AI_PROVIDERS.get(name) or {}).get("key_env")
+
+
+def provider_key_source(name: str) -> Optional[str]:
+    """Where the key for AI service ``name`` comes from: ``"environment"``,
+    ``"keyring"`` or None."""
+    if name == KEYRING_USER:
+        return key_source()
+    env_var = provider_env_var(name)
+    if env_var and (os.getenv(env_var) or "").strip():
+        return "environment"
+    if _provider_from_keyring(name):
+        return "keyring"
+    return None
+
+
+def _provider_from_keyring(name: str) -> Optional[str]:
+    try:
+        import keyring
+        return (keyring.get_password(KEYRING_SERVICE, name) or "").strip() or None
+    except Exception as exc:  # noqa: BLE001 - no usable backend is not fatal
+        logger.warning("Could not read the %s key from the credential store: %s", name, type(exc).__name__)
+        return None
+
+
+def get_provider_key(name: str) -> Optional[str]:
+    """The key for AI service ``name`` (environment first, then the credential store)."""
+    if name == KEYRING_USER:
+        return get_api_key()
+    env_var = provider_env_var(name)
+    key = ((os.getenv(env_var) or "").strip() if env_var else "") or _provider_from_keyring(name)
+    register_secret(key)
+    return key
+
+
+def has_saved_provider_key(name: str) -> bool:
+    return has_saved_key() if name == KEYRING_USER else _provider_from_keyring(name) is not None
+
+
+def set_provider_key(name: str, key: str) -> None:
+    """Save the key for AI service ``name`` in the credential store."""
+    if name == KEYRING_USER:
+        set_api_key(key)
+        return
+    key = (key or "").strip()
+    if not key:
+        raise ValueError("The API key is empty.")
+    import keyring
+    keyring.set_password(KEYRING_SERVICE, name, key)
+    register_secret(key)
+    logger.info("%s API key saved to the credential store", name)
+
+
+def clear_provider_key(name: str) -> None:
+    """Remove the key for AI service ``name`` (a missing key is not an error)."""
+    if name == KEYRING_USER:
+        clear_api_key()
+        return
+    import keyring
+    from keyring.errors import PasswordDeleteError
+    try:
+        keyring.delete_password(KEYRING_SERVICE, name)
+    except PasswordDeleteError:
+        return
+    logger.info("%s API key removed from the credential store", name)
 
 
 # Tokens and client secrets seen in this process, masked by redact().

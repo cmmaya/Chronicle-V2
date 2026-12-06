@@ -589,3 +589,20 @@ def set_task_model(task: str, model_id: str = None) -> None:
     if task not in TASK_MODELS:
         raise ValueError(f"Unknown AI task '{task}'")
     TASK_MODELS[task] = model_id or None
+
+
+# BU186: Settings > AI. Filled from preferences.json at startup
+# (settings_dialog.apply_ai_preferences); empty / None = the defaults above.
+AI_BASE_URLS = {}            # provider name -> server URL typed by the user
+AI_TEMPERATURE = None        # assistant and live answers; None = per-feature default
+ASSISTANT_CUSTOM_INSTRUCTIONS = ""  # appended to every assistant system prompt
+
+
+def get_ai_base_url(name: str) -> str:
+    """Server URL for provider ``name``: the Settings value, else its
+    ``url_env`` environment variable, else the built-in default."""
+    spec = AI_PROVIDERS[name]
+    url = (AI_BASE_URLS.get(name) or "").strip()
+    if not url and spec.get("url_env"):
+        url = (os.getenv(spec["url_env"]) or "").strip()
+    return url or spec["base_url"]

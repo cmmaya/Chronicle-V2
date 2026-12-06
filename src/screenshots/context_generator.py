@@ -320,7 +320,7 @@ The JSON must always be valid and all fields must always be present."""
             # Use the existing OpenRouter client
             from ..assistant.openrouter_client import OpenRouterClient
             
-            client = OpenRouterClient(model=model_id)
+            client = OpenRouterClient(model=model_id, task="vision")
             response = client.chat(messages=messages)
             
             # Parse the JSON response
@@ -379,7 +379,7 @@ The meaningful text in the image, in reading order, one entry per line or block.
         first_error = None
         for model_id in (self.DEFAULT_VISION_MODEL, self.FALLBACK_VISION_MODEL):
             try:
-                parsed = self._parse_response(OpenRouterClient(model=model_id).chat(messages=messages))
+                parsed = self._parse_response(OpenRouterClient(model=model_id, task="vision").chat(messages=messages))
                 return {"summary": parsed["summary"], "visible_text": parsed["visible_text"]}
             except Exception as e:  # noqa: BLE001 - try the fallback, then report the first
                 logger.warning("Describing %s with %s failed: %s", image_path, model_id, e)

@@ -65,9 +65,9 @@ class SettingsPopupTests(unittest.TestCase):
     def test_opens_on_general_with_all_pages(self):
         self.assertEqual(self.dialog.current_page(), "General")
         self.assertEqual(self.dialog.stack.count(), len(sd.SettingsDialog.PAGES))
-        self.dialog.select_page("Model")
-        self.assertEqual(self.dialog.current_page(), "Model")
-        model_index = sd.SettingsDialog.PAGES.index("Model")
+        self.dialog.select_page("AI")
+        self.assertEqual(self.dialog.current_page(), "AI")
+        model_index = sd.SettingsDialog.PAGES.index("AI")
         self.assertTrue(self.dialog.nav_buttons[model_index].text().startswith("▶"))
 
     def test_toggles_reflect_and_write_actions(self):

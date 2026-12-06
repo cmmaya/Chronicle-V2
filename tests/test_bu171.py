@@ -73,7 +73,7 @@ class StoragePageTests(unittest.TestCase):
         pages = sd.SettingsDialog.PAGES
         i = pages.index("Storage & Performance")
         self.assertEqual(pages[i - 1], "Audio")
-        self.assertEqual(pages[i + 1], "Model")
+        self.assertEqual(pages[i + 1], "AI")  # BU186: "Model" + "API Key" became "AI"
 
     def test_shows_real_total_and_folder(self):
         dialog = self._open()
