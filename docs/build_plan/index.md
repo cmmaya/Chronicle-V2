@@ -189,7 +189,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU175 | Storage Breakdown And Clean-Up Actions | Pending | BU174 | BU176 |
 | BU176 | Lighter Screenshots | Pending | BU171 | BU177 |
 | BU177 | Transcription Engine Interface | Done | BU105 | BU178 |
-| BU178 | Cloud Transcription Engines | Pending | BU177 | BU179 |
+| BU178 | Cloud Transcription Engines | In Progress (Codex agent) | BU177 | BU179 |
 | BU179 | Transcription Settings And Privacy Notice | Pending | BU171, BU178 | BU180 |
 | BU180 | Processing Modes: Live, Light, Or After The Meeting | Pending | BU173, BU179 | BU181 |
 | BU181 | Hardware Check And Recommended Setup | Pending | BU180 | BU182 |
@@ -204,7 +204,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU190 | Folders In The Interface And Folder-Wide Questions | Pending | BU189 | BU191 |
 | BU191 | Live Notepad | Pending | BU157 | BU192 |
 | BU192 | Enhance My Notes | Pending | BU185, BU191 | BU193 |
-| BU193 | Custom Templates | Pending | BU189 | BU194 |
+| BU193 | Custom Templates | In Progress (Codex agent) | BU189 | BU194 |
 | BU194 | Export Sessions | In Progress (Codex agent) | BU157 | BU195 |
 | BU195 | Send To Notion | Pending | BU194 | BU196 |
 | BU196 | Name The Speakers | Done | BU169 | BU197 |
