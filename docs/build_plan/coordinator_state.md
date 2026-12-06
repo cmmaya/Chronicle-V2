@@ -8,7 +8,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 ## Running
 | BU | Worker | Where | Schema |
 |---|---|---|---|
-| BU190 | Claude subagent (default model) | worktree | none |
+| BU199 | Claude subagent (default model) | worktree | none |
 | BU180 | Claude subagent (default model) | worktree | none |
 | BU198 | Claude subagent (sonnet) | worktree | v12 |
 | BU175 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU175) | none |
@@ -33,6 +33,7 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU192 (merge 84b936b)
 - BU179 (cdb032e; GPL alsa-derived test sample NOT bundled — owner decision, see morning report)
 - BU174 (d54e078, schema v11)
+- BU190 (merge, see git log; touched src/assistant/service.py for folder scope)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
@@ -49,4 +50,4 @@ Next schema number: v12. After BU179 + BU173: BU180.
 ## Notes
 - Hourly scheduled check-in task could not be created (permission denied by auto-mode classifier); coordination continues from the original chat only.
 - Flaky: tests/test_session_manager_lifecycle.py (BU172 compaction) failed once under full-suite load while other agents ran; passes alone. Re-run before treating as a regression.
-- Flaky under load: tests/test_bu171.py (one failure, passes alone).
+- Flaky under load: tests/test_bu171.py, tests/test_bu174.py (fail once in full suite while agents run, pass alone).
