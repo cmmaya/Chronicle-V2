@@ -10,6 +10,7 @@ import threading
 from .parakeet import ParakeetEngine as _ParakeetModel, ParakeetError, ModelLoadError
 from .engines import TranscriptionEngine, as_engine, get_engine
 from ..audio.importer import IMPORTED_CHUNK_SUFFIX
+from ..audio.session_audio import SAMPLE_RATE, Segment, list_segments
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +231,7 @@ class TranscriptionProcessor:
         """How a chunk is recorded in ``transcripts.audio_file``."""
         return f'{audio_file.parent.name}/{audio_file.name}'
 
-    def _already_transcribed(self, session_id: int) -> Callable[[Path, str], bool]:
+    def _already_transcribed(self, session_id: int) -> Callable[..., bool]:
         """Predicate telling whether a chunk already has a transcript row.
 
         Live transcription writes a row per chunk while recording, so a batch
@@ -238,23 +239,24 @@ class TranscriptionProcessor:
         to insert every line a second time.
         """
         if not self.db or not hasattr(self.db, 'get_transcribed_chunk_keys'):
-            return lambda audio_file, source: False
+            return lambda audio_file, source, timestamp=None: False
         audio_files, legacy_keys = self.db.get_transcribed_chunk_keys(session_id)
 
-        def check(audio_file: Path, source: str) -> bool:
+        def check(audio_file: Path, source: str, timestamp: Optional[datetime] = None) -> bool:
             if self.chunk_key(audio_file) in audio_files:
                 return True
             # Older rows don't name their file; a chunk's file name starts
             # with its start time, which those rows do carry.
-            stamp = int(self._extract_timestamp(audio_file).timestamp())
+            stamp = int((timestamp or self._extract_timestamp(audio_file)).timestamp())
             return (source, stamp) in legacy_keys
 
         return check
 
-    def _pending_audio_files(self, session_id: int, source: str) -> List[Path]:
-        """Audio files of one source that have no transcript yet."""
+    def _pending_segments(self, session_id: int, source: str) -> List[Segment]:
+        """Stored chunks of one source that have no transcript yet."""
         done = self._already_transcribed(session_id)
-        return [f for f in self._get_audio_files(source=source) if not done(f, source)]
+        return [segment for segment in list_segments(self.session_path, source)
+                if not done(self.audio_path / segment.key, source, segment.start)]
 
     def _process_audio_by_source(self, session_id: int, source: str,
                                  on_chunk: Optional[Callable[[], None]] = None) -> List[Dict[str, Any]]:
@@ -268,12 +270,13 @@ class TranscriptionProcessor:
         Returns:
             List of transcription results
         """
-        audio_files = self._pending_audio_files(session_id, source)
+        segments = self._pending_segments(session_id, source)
         results = []
 
-        for audio_file in audio_files:
+        for segment in segments:
+            audio_file = self.audio_path / segment.key
             try:
-                result = self._transcribe_and_store(audio_file, session_id, source)
+                result = self._transcribe_and_store(audio_file, session_id, source, segment)
                 if result:
                     results.append(result)
             except ModelLoadError as e:
@@ -491,7 +494,8 @@ class TranscriptionProcessor:
     def _transcribe_and_store(self, 
                                audio_file: Path, 
                                session_id: int, 
-                               source: str) -> Optional[Dict[str, Any]]:
+                               source: str,
+                               segment: Optional[Segment] = None) -> Optional[Dict[str, Any]]:
         """Transcribe a single file and store in database.
         
         Args:
@@ -502,7 +506,7 @@ class TranscriptionProcessor:
         Returns:
             Transcription result dict or None if failed
         """
-        timestamp = self._extract_timestamp(audio_file)
+        timestamp = segment.start if segment else self._extract_timestamp(audio_file)
         
         # Get context prompt for improved transcription
         context_prompt = self._get_context_prompt()
@@ -512,7 +516,14 @@ class TranscriptionProcessor:
         
         try:
             # Transcribe audio. Parakeet does not consume initial_prompt; the engine keeps this argument for API compatibility.
-            text = self.transcribe_audio(str(audio_file), initial_prompt=context_prompt)
+            if segment and segment.compacted:
+                samples = segment.read()
+                if not len(samples):
+                    return None
+                self.load_model()
+                text = self.engine.transcribe(samples, SAMPLE_RATE, prompt=context_prompt)
+            else:
+                text = self.transcribe_audio(str(audio_file), initial_prompt=context_prompt)
             
             # Store original text before deduplication
             original_text = text
@@ -520,7 +531,8 @@ class TranscriptionProcessor:
             # Deduplicate based on previous transcript. Uploaded audio (BU104)
             # is cut at pauses with no overlap, so there is nothing to strip -
             # and the fuzzy matcher would delete genuinely repeated phrases.
-            if audio_file.stem.endswith(IMPORTED_CHUNK_SUFFIX):
+            # Compaction also strips overlap from live audio.
+            if (segment and segment.compacted) or audio_file.stem.endswith(IMPORTED_CHUNK_SUFFIX):
                 deduplicated_text = text
             else:
                 deduplicated_text = self._deduplicate_transcription(text)
@@ -535,7 +547,7 @@ class TranscriptionProcessor:
                     timestamp=timestamp,
                     text=deduplicated_text,
                     source=source,
-                    end_timestamp=self._extract_end_timestamp(audio_file),
+                    end_timestamp=segment.end if segment else self._extract_end_timestamp(audio_file),
                     audio_file=self.chunk_key(audio_file),
                 )
                 logger.info(f"Stored transcript for {audio_file.name}")
@@ -684,7 +696,7 @@ class TranscriptionProcessor:
         # transcribed live never pulls the model into memory.
         on_chunk = None
         if progress:
-            total = sum(len(self._pending_audio_files(session_id, source))
+            total = sum(len(self._pending_segments(session_id, source))
                         for source in (self.SOURCE_MICROPHONE, self.SOURCE_SYSTEM))
             finished = 0
             progress(0, total)

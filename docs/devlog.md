@@ -1280,3 +1280,29 @@ Validation passed 10 BU194 tests and 40 related tests. The full offscreen suite 
 with 41 failures and 7 collection errors. The same failures and errors reproduced with the starting
 revision's app modules. The headless run disabled audio-server discovery after PortAudio stalled
 during collection.
+
+## BU173
+
+### Summary
+
+Batch transcription and speaker detection read indexed Opus audio. A resumed session can supply additional WAV chunks from the same source. The app disables those actions when a stopped session has no stored audio.
+
+### Files Changed
+
+- `src/audio/session_audio.py` exposes segment timestamps, 16 kHz mono audio, and an audio availability check.
+- `src/transcription/processor.py` reads indexed chunks using the original transcript keys.
+- `src/diarization/job.py` gives the existing diarization engine a temporary WAV view and reads speaker spans from the indexed audio.
+- `src/app/session_manager.py` checks audio availability for transcription and diarization.
+- `src/app/window.py` disables the audio actions and shows a tooltip when stored audio is gone.
+- `tests/test_bu173.py` exercises the reader, batch transcription, the diarization job and the app guards. Updated the BU spec, build index, feature list, and current state.
+
+### Important Decisions
+
+- Compaction strips overlapping audio, so the batch processor skips text deduplication on those segments. The existing rules remain in effect for WAVs.
+- Temporary WAVs are cleaned up when speaker detection exits normally or raises an exception. The job needs temporary disk space for approximately 115 MB per hour per compacted source.
+
+### Recovery Notes
+
+- All 24 tests across BU173 and BU172 passed. Local Parakeet returned the same 12 words from WAV and Balanced Opus on a short spoken fixture after punctuation normalization.
+- The full suite with a headless ALSA null device reported 1,408 passed, 41 failed and seven collection errors. Failures were in the known assistant, OpenRouter, socket, and legacy test groups. The additional collection error beyond the six listed at handoff was `test_system_audio.py`.
+- Enable diarization on a compacted copy of a recording, transcribe a compacted session with missing transcript rows, and verify that both actions are disabled with the removal tooltip on a test copy whose stored audio has been removed.

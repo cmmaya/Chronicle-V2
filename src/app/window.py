@@ -44,6 +44,7 @@ from .pixel_widgets import (
 )
 from ..audio_capture.core import ChunkedAudioRecorder
 from ..audio.importer import SUPPORTED_EXTENSIONS as UPLOAD_AUDIO_EXTENSIONS
+from ..audio.session_audio import AUDIO_REMOVED
 from ..transcription.text_import import SUPPORTED_EXTENSIONS as UPLOAD_TRANSCRIPT_EXTENSIONS
 from .session import Session
 from ..summarization import SummaryGenerator
@@ -1293,6 +1294,10 @@ class MainWindow(QMainWindow):
                 # Add transcribe option only if transcription status is None or 'none'
                 if trans_status in (None, 'none'):
                     action_combo.addItem("Transcribe", "transcribe")
+                    if not self.session_manager.session_has_audio(session_id):
+                        item = action_combo.model().item(action_combo.count() - 1)
+                        item.setEnabled(False)
+                        item.setToolTip(AUDIO_REMOVED)
                 
                 # Add summarize option only if transcription is complete and summary is None or 'none'
                 if trans_status == 'transcribed' and sum_status in (None, 'none'):
@@ -8276,7 +8281,11 @@ class MainWindow(QMainWindow):
                 lambda: run_step(card.transcript_chip, "Transcribing", self._run_transcription,
                                  dialog=dialog),
             )
-            action.setEnabled(not is_live)
+            has_audio = is_live or self.session_manager.session_has_audio(session_id)
+            action.setEnabled(not is_live and has_audio)
+            if not has_audio:
+                action.setToolTip(AUDIO_REMOVED)
+                menu.setToolTipsVisible(True)
         elif not sum_ready:
             action = menu.addAction(
                 "Summarize" if not is_live else "Summarize (after recording stops)",
@@ -8527,8 +8536,12 @@ class MainWindow(QMainWindow):
         elif status == 'failed':
             label += " (retry)"
         action = menu.addAction(label, lambda: self._enable_diarization(session, dialog))
-        action.setEnabled(not is_live and trans_ready)
-        if status == 'failed':
+        has_audio = is_live or self.session_manager.session_has_audio(session_id)
+        action.setEnabled(not is_live and trans_ready and has_audio)
+        if not has_audio:
+            action.setToolTip(AUDIO_REMOVED)
+            menu.setToolTipsVisible(True)
+        elif status == 'failed':
             action.setToolTip(self.session_manager.diarization_error(session_id)
                               or "The last diarization did not finish")
             menu.setToolTipsVisible(True)

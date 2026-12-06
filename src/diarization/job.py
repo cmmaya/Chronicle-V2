@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import logging
 import queue
+import shutil
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -21,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from .. import model_manager
+from ..audio.session_audio import Segment, list_segments
 from ..rag.indexer import index_session_content
 from .engine import (SAMPLE_RATE, DiarizationCancelled, DiarizationError, Turn, _chunk_start,
                      _resample, diarize_session)
@@ -58,15 +61,22 @@ def _read_span(audio_dir: Path, audio_file: str, start: float, end: float) -> np
     return _resample(samples, rate) if rate != SAMPLE_RATE else samples
 
 
-def turn_pieces(audio_dir: Path, turn: Turn) -> List[Tuple[np.ndarray, float, float, str]]:
+def turn_pieces(audio_dir: Path, turn: Turn, segments: Optional[Dict[str, Segment]] = None) -> List[Tuple[np.ndarray, float, float, str]]:
     """The turn's audio as (samples, start_abs, end_abs, audio_file) pieces of
     at most :data:`MAX_PIECE_SECONDS`, each cut at a quiet moment."""
     parts, marks, offset = [], [], 0  # marks: (sample offset, absolute time, audio_file)
+    segments = segments or {}
     for span in turn.spans:
-        samples = _read_span(audio_dir, span.audio_file, span.start, span.end)
+        segment = segments.get(span.audio_file)
+        if segment:
+            samples = segment.read(span.start, span.end)
+            start_abs = segment.start.timestamp()
+        else:
+            samples = _read_span(audio_dir, span.audio_file, span.start, span.end)
+            start_abs = _chunk_start(audio_dir / span.audio_file).timestamp()
         if not len(samples):
             continue
-        marks.append((offset, _chunk_start(Path(span.audio_file)).timestamp() + span.start, span.audio_file))
+        marks.append((offset, start_abs + span.start, span.audio_file))
         parts.append(samples)
         offset += len(samples)
     if not parts:
@@ -95,14 +105,15 @@ def turn_pieces(audio_dir: Path, turn: Turn) -> List[Tuple[np.ndarray, float, fl
 
 
 def transcribe_turns(audio_dir: Path, turns: List[Turn], engine, progress: Progress,
-                     cancel_event: threading.Event) -> List[Dict[str, Any]]:
+                     cancel_event: threading.Event,
+                     segments: Optional[Dict[str, Segment]] = None) -> List[Dict[str, Any]]:
     """Speaker-labelled transcript rows, one per piece with text."""
     rows = []
     for n, turn in enumerate(turns):
         if cancel_event.is_set():
             raise DiarizationCancelled("Diarization cancelled.")
         progress(_scale(TRANSCRIBE_RANGE, n, len(turns)), f"Transcribing speakers {n + 1}/{len(turns)}…")
-        for samples, start_abs, end_abs, audio_file in turn_pieces(audio_dir, turn):
+        for samples, start_abs, end_abs, audio_file in turn_pieces(audio_dir, turn, segments):
             if cancel_event.is_set():
                 raise DiarizationCancelled("Diarization cancelled.")
             text = (engine.transcribe_array(samples, SAMPLE_RATE, label=audio_file) or "").strip()
@@ -113,6 +124,34 @@ def transcribe_turns(audio_dir: Path, turns: List[Turn], engine, progress: Progr
 
 
 # -- the whole run -----------------------------------------------------------------
+
+def _find_speakers(session_path, segments, progress, cancel_event):
+    """Give the WAV-based speaker engine a temporary view of compacted audio."""
+    if not any(segment.compacted for segment in segments.values()):
+        return diarize_session(session_path, progress, cancel_event)
+
+    import soundfile as sf
+
+    with tempfile.TemporaryDirectory(prefix="chronicle-diarization-") as scratch:
+        try:
+            for segment in segments.values():
+                if cancel_event.is_set():
+                    raise DiarizationCancelled("Diarization cancelled.")
+                target = Path(scratch) / "audio" / segment.key
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if segment.compacted:
+                    sf.write(target, segment.read(), SAMPLE_RATE, subtype="PCM_16")
+                else:
+                    try:
+                        target.hardlink_to(segment.path)
+                    except OSError:
+                        shutil.copy2(segment.path, target)
+        except (OSError, sf.LibsndfileError) as exc:
+            logger.exception("Could not prepare compacted audio for diarization")
+            raise DiarizationError("Could not read the compacted audio. Check that the audio files "
+                                   "are available and the temporary folder has free space, then retry.") from exc
+        return diarize_session(Path(scratch), progress, cancel_event)
+
 
 def run_diarization(db, session_id: int, session_path, progress: Progress,
                     cancel_event: threading.Event, engine=None) -> int:
@@ -144,14 +183,17 @@ def run_diarization(db, session_id: int, session_path, progress: Progress,
         progress(_scale(SPEAKERS_RANGE, got, total), "Finding speakers…")
 
     progress(SPEAKERS_RANGE[0], "Finding speakers…")
-    turns = diarize_session(session_path, on_speakers, cancel_event)
+    segments = {segment.key: segment for source in ("mic", "system")
+                for segment in list_segments(session_path, source)}
+    turns = _find_speakers(session_path, segments, on_speakers, cancel_event)
     if not turns:
         raise DiarizationError("No speech was found in this session's audio.")
 
     if engine is None:
         from ..transcription.parakeet import get_shared_engine
         engine = get_shared_engine()
-    rows = transcribe_turns(Path(session_path) / "audio", turns, engine, progress, cancel_event)
+    rows = transcribe_turns(Path(session_path) / "audio", turns, engine, progress, cancel_event,
+                            segments if any(segment.compacted for segment in segments.values()) else None)
     if not rows:
         raise DiarizationError("No speech could be transcribed in this session's audio.")
 

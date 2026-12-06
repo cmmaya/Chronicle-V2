@@ -11,7 +11,7 @@ from typing import Optional, List, Dict, Any, Callable
 from .. import paths
 from ..storage.database import Database, SESSION_ORIGIN_TEXT, TRANSCRIPT_SOURCE_INSERTED
 from ..transcription.text_import import read_transcript_paragraphs
-from ..audio import compactor
+from ..audio import compactor, session_audio
 from ..audio.importer import decode_audio_file, write_chunks, SAMPLE_RATE as IMPORT_SAMPLE_RATE
 from ..audio_capture.chunk import AudioChunk
 from ..audio_capture.core import DualSourceChunkedRecorder
@@ -893,6 +893,9 @@ class SessionManager:
                    else processor.process_all(session_id))
         return len(results.get('microphone', [])) + len(results.get('system', []))
 
+    def session_has_audio(self, session_id: int) -> bool:
+        return session_audio.has_audio(self._get_session_path(session_id))
+
     def transcribe_session(self, session_id: int,
                            progress: Optional[Callable[[int, int], None]] = None) -> Dict[str, Any]:
         """Transcribe a stored session's untranscribed audio and index it.
@@ -903,6 +906,8 @@ class SessionManager:
             raise ValueError(f'Session {session_id} not found')
         if self.db.is_inserted_transcript(session_id):
             return {'session_id': session_id, 'transcribed': 0, 'has_transcripts': True}
+        if not self.session_has_audio(session_id):
+            raise ValueError(session_audio.AUDIO_REMOVED)
         self._update_status(f"Transcribing '{db_session['name']}'…")
         count = self._transcribe_missing(session_id, progress)
         if self.db.has_transcripts(session_id):
@@ -951,11 +956,8 @@ class SessionManager:
             return 'Stop recording first'
         if self.db.is_inserted_transcript(session_id):
             return 'An inserted transcript has no audio'
-        audio = self._get_session_path(session_id) / 'audio'
-        if not any(audio.glob('*/*.wav')):
-            if any(audio.glob('*.opus')):
-                return 'This session\'s audio was compacted to save space; speaker detection on it is not available yet'
-            return 'This session has no audio'
+        if not self.session_has_audio(session_id):
+            return session_audio.AUDIO_REMOVED
         if db_session.get('transcription_status') != 'transcribed' or not self.db.has_transcripts(session_id):
             return 'Transcribe the session first'
         return None
