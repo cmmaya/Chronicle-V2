@@ -1,0 +1,175 @@
+# Chronicle — Features
+
+What Chronicle does, from the user's point of view, and where each choice lives in Settings.
+Every BU that adds or changes a user-facing feature must update this file.
+
+Status legend: **Available** = shipped · **In progress** = being built · **Planned** = on the roadmap (BU number in brackets).
+
+## Who Chronicle is for
+
+Chronicle is a local-first desktop app for people who work on their own machine — mainly **developers** and **students**.
+It records meetings, calls and lectures without a bot joining, transcribes them on the computer, and turns each
+**session** into searchable knowledge with a live AI assistant.
+
+Design rules for every feature:
+
+- **Works out of the box.** Sensible defaults; no configuration needed to record a first session.
+- **Personalisation lives in Settings.** Any choice a user might reasonably want to change is exposed there, with a
+  one-line explanation. Advanced options are grouped under "Advanced".
+- **Plain language.** Errors say what happened and what to do next.
+- **Private by default.** Audio, transcripts and screenshots stay on the computer. Anything sent to a cloud service is
+  opt-in and visibly indicated.
+
+---
+
+## 1. Recording sessions
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| Record microphone and computer audio at the same time, no meeting bot | Available | Settings → Audio (devices, speech threshold, noise filter aggressiveness) |
+| Mute either source during a session | Available | Recording bar |
+| Start-session pop-up (name, options) | Available | |
+| Survives audio device changes mid-call (e.g. headset switch) | Available | |
+| Pause / resume / stop; unfinished sessions repaired on next start | Available | |
+| Upload audio (WAV, M4A/Voice Memos, MP3, FLAC, OGG, Opus/WhatsApp notes) as a session | Available | All Sessions → Upload Audio |
+| Upload a text transcript as a session | Available | All Sessions → Upload Transcript |
+| Processing modes: Live / Light (transcribe after) / Live cloud | Planned (BU180) | Start pop-up and Settings → Storage & Performance |
+| Detect meetings automatically and offer to record | Planned (BU202) | Settings: apps to watch, auto-start, auto-stop |
+| macOS and Linux recording | Planned (BU203, BU204) | Currently Windows-first |
+
+## 2. Transcription
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| Live transcript on this computer (NVIDIA Parakeet v3, multilingual) | Available | Settings → General → Live transcription |
+| Chat-style transcript bubbles: you (mic) vs others (computer audio), grouped with times | Available | Transcript filter: all / mic / system |
+| Voice activity detection skips silence | Available | Settings → Audio |
+| Speaker detection ("Speaker 1, 2…") on this computer | Available (QA in progress, BU170) | Session ••• menu → enable/disable |
+| Name the speakers | Planned (BU196) | |
+| Remember voices across sessions (off by default) | Planned (BU197) | Settings → Privacy |
+| Cloud transcription with your own key (Groq, OpenAI, Deepgram) | Planned (BU177–BU179) | Settings → Storage & Performance → Transcription engine |
+| Transcription and output language, mixed ES/EN sessions, Spanish interface | Planned (BU205) | Settings → General |
+
+## 3. Screenshots
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| Full-screen and region snips during a session | Available | Global hotkey (default Ctrl+Alt+S) while recording |
+| Optional import of Win+Shift+S snips from the clipboard | Available (off by default) | |
+| Each screenshot placed on the timeline with a description from what was said around it | Available | |
+| AI description, visible text and keywords | Available | Viewer → Generate context |
+| Screenshot viewer: zoom, filmstrip, edit description, search text across sessions | Available | F1 inside the viewer for help |
+| Assistant answers link to the screenshot they used | Available | |
+| Smaller files (WebP) and instant thumbnails | Planned (BU176) | Settings → Storage & Performance → Screenshots |
+
+## 4. Sessions and organisation
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| All Sessions list with status (transcribed, summarised, speakers) | Available | |
+| Session documents (.txt, .md, .pdf, .docx) attached to a session and used by the assistant | Available | All Sessions → session menu → Documents |
+| Detached transcript window (stay-on-top) | Available | |
+| Folders (projects, clients, courses), tags, folder-wide questions | Planned (BU189, BU190) | Folder names, colours, default folder |
+| Live notepad with timestamped notes | Planned (BU191) | Position, font size, focus hotkey |
+| Read the calendar to name and file sessions | Planned (BU200) | Calendars, matching rules |
+| Pre-meeting brief from related past sessions | Planned (BU201) | On/off, lead time |
+
+## 5. AI assistant and summaries
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| Automatic summary when a session stops | Available | Settings → General → Auto-generate summary |
+| Summary types: key points, action items, decisions, full | Available | |
+| Assistant: ask about one session (Specific Session) or all of them (Any Session), with citations and times | Available | Scope selector in the assistant panel |
+| Smart search: rare words, stems, stop words, follow-up questions, EN/ES accents | Available | |
+| Live answers: detects questions during the call and suggests answers from the transcript and documents | Available | Transcript window settings menu: mode, auto-answer, models |
+| Speaker-aware answers ("what did Speaker 2 ask?") | Available | |
+| Choose the AI service: OpenRouter, OpenAI, Anthropic, local (Ollama / LM Studio), custom URL; a model per feature | Planned (BU185, BU186) | Settings → AI. Currently: OpenRouter + model picker |
+| Enhance my notes (merge your notes with the transcript) | Planned (BU192) | Style, template, language |
+| Custom templates (standup, 1:1, lecture, interview…) with per-folder defaults | Planned (BU193) | Settings → Templates |
+| Action items with owner, due date and transcript link; cross-session list | Planned (BU198) | Auto-extract, your name |
+| Study mode: study guide, flashcards, practice questions, Anki export | Planned (BU199) | Difficulty, count, language |
+
+## 6. Integrations and export
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| Google Calendar: send due dates and events | Available | Settings → Calendar (account, target calendar, OAuth client) |
+| Export to Markdown, PDF, Word, text, clipboard; folder export for Obsidian/Git | Planned (BU194) | Default format, sections, naming pattern |
+| Send to Notion (summary, notes, action items; never transcripts/screenshots unless chosen) | Planned (BU195) | Settings → Integrations → Notion |
+| MCP server: let Claude Code, Codex or Claude Desktop read your sessions (read-only, off by default) | Planned (BU187, BU188) | Settings → Integrations → AI coding tools |
+
+## 7. Storage, performance and privacy
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| One shared transcription model, unloaded after 5 min idle | Available | |
+| Background processing (stop/close never freeze the window) | Available | |
+| API keys in the system credential store | Available | Settings → API Key |
+| Data folder separate from the install folder | Available | Chosen in the setup wizard |
+| Storage & Performance page with disk usage | Planned (BU171) | |
+| Compress audio after each session (~10× smaller) | Planned (BU172, BU173) | On by default; quality choice |
+| Keep audio forever / N days / until transcribed; per-session pin | Planned (BU174) | Default: forever |
+| Per-session storage breakdown and clean-up | Planned (BU175) | |
+| Hardware check and recommended setup | Planned (BU181) | Setup wizard; "Check my computer again" |
+| Lower priority during calls, thread count, idle unload, compact model when accurate | Planned (BU182) | Settings → Storage & Performance → Background work |
+| GPU acceleration | Planned (BU183) | Auto / Off |
+
+## 8. Appearance and app
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| Themes (Classic, Pixel, Boring Corporate…) | Available | Settings → Appearance |
+| First-run setup wizard, model download and verification | Available | |
+| Log file, crash dialog, single instance | Available | Settings → Maintenance → Log folder |
+| Rebuild the search index | Available | Settings → Maintenance → Reindex all |
+| Windows installer with a choosable install folder | Available | |
+| macOS (.dmg) and Linux (AppImage) installers | Planned (BU204) | |
+
+## 9. Chronicle Cloud (optional subscription)
+
+Everything local stays free and fully customisable. Chronicle Cloud adds everything that needs a server.
+No account is needed to use Chronicle.
+
+| Feature | Status | Plan | Notes / Settings |
+|---|---|---|---|
+| Account and sign-in (email link, Google, GitHub) | Planned (BU206, BU207) | Free | Settings → Account. Signing out never deletes local data |
+| Subscribe, change plan, cancel, student discount | Planned (BU208) | — | Hosted checkout and billing portal; card details never touch Chronicle |
+| Plan and usage meters, gentle limits, fallback to own key/local engine | Planned (BU209) | Plus, Pro | Settings → Account |
+| Chronicle AI: AI features with no API keys, curated models per feature | Planned (BU210, BU211) | Plus, Pro | Settings → AI. Prompts and answers are not stored |
+| Chronicle Cloud transcription (live or after the meeting) | Planned (BU212) | Plus, Pro | Settings → Storage & Performance. Audio discarded after transcription |
+| Sync and backup between computers and mobile | Planned (BU213, BU214) | Pro | Off by default; choose data types and folders; optional end-to-end encryption |
+| Export, delete cloud data, delete account, data region | Planned (BU215) | Pro | Settings → Account → Data; `docs/privacy.md` |
+| Share links (summary, notes, action items, optional transcript), expiry, password, revoke | Planned (BU216, BU217) | Pro | Session menu → Share… |
+| Shared folders with Viewer / Editor roles | Planned (BU218) | Pro | Folder menu → Share folder… |
+
+Proposed plans (see `docs/project_brief.md`, Business Model): **Free** (local, own key) · **Plus** (Chronicle AI +
+cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
+
+## 10. Mobile app (iOS and Android, with Chronicle Pro)
+
+| Feature | Status | Notes / Settings |
+|---|---|---|
+| Browse synced sessions, offline cache | Planned (BU219) | Theme, default view |
+| Record in-person meetings and classes, photos of whiteboard/slides on the timeline, upload and transcribe | Planned (BU220) | Wi-Fi only upload, quality, default folder |
+| Assistant, notes, action items, study mode on the phone | Planned (BU221) | Model choice, flashcard length |
+| Reminders before events with brief and open action items | Planned (BU222) | Lead time, daily digest |
+
+---
+
+## Settings map (target layout)
+
+| Page | Contents |
+|---|---|
+| General | Live transcription, auto-summary, logs, languages (BU205) |
+| Appearance | Theme |
+| Audio | Devices, speech threshold, noise filter |
+| Storage & Performance | Disk usage, audio compression and retention, screenshots format, transcription engine, processing mode, background work, GPU (BU171–BU183) |
+| AI | Service, keys/URL, model per feature, advanced instructions (BU186; replaces Model + API Key) |
+| Templates | Built-in and custom templates (BU193) |
+| Calendar | Google account, target calendar, reading and folder rules (BU200) |
+| Integrations | AI coding tools (MCP), Notion (BU188, BU195) |
+| Account | Sign-in, plan, usage, sync, data controls (BU207–BU215) |
+| Privacy | Remember voices, what agents may read (BU197, BU188) |
+| Maintenance | Reindex, log folder |
+| About | Version |

@@ -1,42 +1,37 @@
-﻿# Current State
+# Current State
 
 ## Execution Status
-- Current BU: BU023
-- Next BU: BU024
+- Current BU: BU170 (in progress)
+- Next BU: see docs/build_plan/roadmap.md — Phase 1, Lane A starts at BU171, Lane B at BU185
+- Roadmap: BU171–BU222 (see docs/build_plan/index.md)
 
 ## Target Architecture
 
-The current development effort is focused on building a UI for session management and interaction. This includes:
+Chronicle is a local-first desktop app for developers and students (see docs/project_brief.md).
+The current roadmap has two tracks:
 
-1.  Displaying past sessions and their status (transcribed, summarized).
-2.  Allowing users to trigger transcription and summarization for past sessions.
-3.  Providing a UI to view summaries and screenshots.
-4.  Integrating existing backend functionality for screenshots and summarization with the UI.
-5.  Configuring the summarization agent to use a specific model and custom instructions.
-6.  Implementing a global hotkey for interactive screen capture.
+1. **Track A — Optimisation (BU171–BU184):** Storage & Performance settings page, Opus audio
+   compression, audio retention, storage breakdown, lighter screenshots, a transcription engine
+   interface with cloud engines (Groq, OpenAI, Deepgram), processing modes (Live / Light / Live cloud),
+   hardware check, low-resource tuning, GPU acceleration, resource benchmark.
+2. **Track B — Features (BU185–BU205):** AI provider layer and settings (OpenRouter, OpenAI, Anthropic,
+   Ollama/LM Studio), MCP server for Claude Code / Codex, folders and tags, live notepad, enhance notes,
+   custom templates, export, Notion, speaker names and voice memory, action items, study mode, calendar
+   reading and briefs, meeting detection, macOS/Linux support, languages.
+3. **Track C — Chronicle Cloud (BU206–BU218):** optional subscription. Backend in `server/`, accounts,
+   billing and entitlements, plan/usage page, Chronicle AI proxy and provider, cloud transcription, sync
+   data model and sync, data controls, share links and web viewer, shared folders.
+4. **Track D — Mobile (BU219–BU222):** Expo app in `mobile/`: browse synced sessions, record and upload,
+   assistant/notes/study, reminders and briefs.
 
-This work will be carried out in BUs 013-022.
+Execution order is defined only in docs/build_plan/roadmap.md: phases 1–3 are autonomous and run as two
+parallel lanes (A and B); phase 4 is the owner's checks; phases 5–7 need the owner's accounts, keys or
+hardware. Git workflow for two agents: AGENTS.md. Every BU updates docs/features.md.
 
 ## Completed BUs
-BU003 - Audio Recording
-BU004 - Screenshot Capture
-BU005 - Parakeet Transcription
-BU006 - Session Management
-BU007 - Summary Generation
-BU008 - Refactor Audio Capture for Dual Sources
-BU009 - Chunked Audio Recording
-BU010 - System Audio Capture
-BU011 - Chunk-Based Transcription
-BU012 - Fix Transcription Pipeline to Use Real Speech-to-Text Model
-BU013 - Display Past Sessions in UI
-BU014 - Add Session Status to UI
-BU015 - Trigger Transcription from UI
-BU016 - Configure Summarization Agent
-BU017 - Trigger Summarization from UI
-BU018 - Display Summary in UI
-BU019 - Screenshot Button in UI
-BU020 - Display Screenshots in UI
-BU023 - Implement Overlapping Audio Chunking
+The authoritative list is docs/build_plan/index.md (statuses read from BU files and the devlogs).
+Latest completed: BU161–BU169 (archive search, diarization engine/job/storage/UI, speakers in
+assistant context).
 
 ## In Progress BUs
 BU170 - Diarization Visual And Real-Session QA (Article Critique run, live-app checks and packaged build still to do)
@@ -45,7 +40,6 @@ BU170 - Diarization Visual And Real-Session QA (Article Critique run, live-app c
 None
 
 ## Known Issues
-- The UI does not yet exist for most features. The backend functionality is largely in place, but there is no way for a user to interact with it.
 - Fixed: Live transcription session ending did not update transcription_status to 'transcribed' in database
 - Fixed (BU086): `search_rag_fts` never applied a `WHERE rag_fts MATCH ?` clause, so every RAG search returned the first N chunks by rowid with `bm25()` = -0.0. Both Any Session and Specific Session retrieval ignored the user's question. Now sanitised, parameterised and BM25-ranked.
 - Fixed (BU087): transcripts were concatenated into one string per session and split into 1000-char chunks, so no chunk had a usable timestamp (836 transcripts collapsed into 76 chunks). Chunks are now time-windowed (~60s / ~800 chars) and carry their own `start_timestamp`, `end_timestamp` and `source`; re-indexing the live database produced 577 chunks. `HH:MM:SS` citation and screenshot correlation now have real per-chunk time anchors.
