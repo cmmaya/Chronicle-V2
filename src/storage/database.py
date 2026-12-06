@@ -12,7 +12,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -647,6 +647,24 @@ class Database:
                             {cleanup};
                         END
                     """)
+        if from_version < 8:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS session_speakers (
+                    session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                    label INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    PRIMARY KEY (session_id, label)
+                )
+            """)
+            # Deletion also works on connections with SQLite foreign keys disabled.
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS delete_session_speakers
+                AFTER DELETE ON sessions
+                BEGIN
+                    DELETE FROM session_speakers WHERE session_id = OLD.id;
+                END
+            """)
+            conn.commit()
 
     def create_session(self, name: str, start_time: datetime, status: str = 'active', 
                        transcription_status: str = 'none', summary_status: str = 'none',
@@ -1413,11 +1431,70 @@ class Database:
             row = self.connection.execute(
                 'SELECT diarization_enabled, diarization_status FROM sessions WHERE id = ?',
                 (session_id,)).fetchone()
+            if row and row[0] and row[1] == 'ready':
+                speakers = self.connection.execute("""
+                    SELECT dt.*, ss.name AS speaker_name
+                    FROM diarized_transcripts dt
+                    LEFT JOIN session_speakers ss
+                        ON ss.session_id = dt.session_id AND ss.label = dt.speaker
+                    WHERE dt.session_id = ?
+                    ORDER BY dt.timestamp, dt.id
+                """, (session_id,))
+                return [dict(speaker) for speaker in speakers]
         except sqlite3.Error as e:
             raise DatabaseError(f'Transcript retrieval failed: {str(e)}')
-        if row and row[0] and row[1] == 'ready':
-            return self._transcript_rows('diarized_transcripts', session_id)
         return self.get_original_transcripts(session_id)
+
+    def set_speaker_name(self, session_id: int, label: int, name: str) -> None:
+        """Name one current diarization label, regardless of how many rows use it."""
+        name = name.strip()
+        if not name:
+            raise ValueError("Enter a speaker name.")
+        try:
+            with self.connection:
+                result = self.connection.execute("""
+                    INSERT INTO session_speakers (session_id, label, name)
+                    SELECT ?, ?, ?
+                    WHERE EXISTS (
+                        SELECT 1 FROM diarized_transcripts WHERE session_id = ? AND speaker = ?
+                    )
+                    ON CONFLICT(session_id, label) DO UPDATE SET name = excluded.name
+                """, (session_id, label, name, session_id, label))
+                if not result.rowcount:
+                    raise DatabaseError("This speaker is no longer in the transcript.")
+        except sqlite3.Error as e:
+            raise DatabaseError("Could not save this speaker name.") from e
+
+    def default_microphone_speaker(self, session_id: int, name: str) -> bool:
+        """Assign the display name to the main microphone speaker, if unnamed."""
+        if not name.strip():
+            return False
+        with self.connection:
+            result = self.connection.execute("""
+                INSERT OR IGNORE INTO session_speakers (session_id, label, name)
+                SELECT session_id, speaker, ?
+                FROM diarized_transcripts
+                WHERE session_id = ? AND source IN ('microphone', 'mic')
+                GROUP BY speaker
+                ORDER BY SUM(MAX(COALESCE(end_timestamp, timestamp) - timestamp, 0)) DESC,
+                         COUNT(*) DESC, speaker
+                LIMIT 1
+            """, (name.strip(), session_id))
+        return bool(result.rowcount)
+
+    def suggest_speaker_names(self, session_id: int) -> List[str]:
+        """Return distinct names from earlier sessions, most recent first."""
+        rows = self.connection.execute("""
+            SELECT ss.name FROM session_speakers ss
+            JOIN sessions earlier ON earlier.id = ss.session_id
+            JOIN sessions current ON current.id = ?
+            WHERE (earlier.start_time, earlier.id) < (current.start_time, current.id)
+            ORDER BY earlier.start_time DESC, earlier.id DESC, ss.label
+        """, (session_id,))
+        names = {}
+        for (name,) in rows:
+            names.setdefault(name.casefold(), name)
+        return list(names.values())
 
     def get_original_transcripts(self, session_id: int) -> List[Dict[str, Any]]:
         """The session's original transcript rows, whatever the diarization state."""

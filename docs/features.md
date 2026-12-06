@@ -45,7 +45,7 @@ Design rules for every feature:
 | Chat-style transcript bubbles: you (mic) vs others (computer audio), grouped with times | Available | Transcript filter: all / mic / system |
 | Voice activity detection skips silence | Available | Settings → Audio |
 | Speaker detection ("Speaker 1, 2…") on this computer | Available (QA in progress, BU170) | Session ••• menu → enable/disable |
-| Name the speakers | Planned (BU196) | |
+| Name the speakers | Available (BU196) | Click a speaker label to rename that speaker across the session. Speaker names appear in text downloads, assistant evidence, and transcript search. Setup asks for an optional display name for the main microphone speaker. Settings → General changes that name and controls suggestions from earlier sessions. |
 | Remember voices across sessions (off by default) | Planned (BU197) | Settings → Privacy |
 | Cloud transcription with your own key (Groq, OpenAI, Deepgram) | Planned (BU177–BU179) | Settings → Storage & Performance → Transcription engine |
 | Transcription and output language, mixed ES/EN sessions, Spanish interface | Planned (BU205) | Settings → General |

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QIODevice, QSaveFile, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar,
     QPushButton, QVBoxLayout, QWizard, QWizardPage,
@@ -34,9 +34,10 @@ from .pixel_theme import app_qss
 logger = logging.getLogger(__name__)
 
 LOCATION = "location"
+DISPLAY_NAME = "display_name"
 API_KEY = "api_key"
 DOWNLOAD = "download"
-ALL_PAGES = [LOCATION, API_KEY, DOWNLOAD]
+ALL_PAGES = [LOCATION, DISPLAY_NAME, API_KEY, DOWNLOAD]
 
 # The cache the process started with: an explicit HF_HOME, or the default
 # Hugging Face cache. Captured before this module ever sets HF_HOME.
@@ -118,6 +119,7 @@ class SetupStatus:
     models_installed: bool
     location_done: bool
     api_key_done: bool
+    display_name_pending: bool = False
 
 
 def check_setup() -> SetupStatus:
@@ -133,6 +135,7 @@ def check_setup() -> SetupStatus:
         models_installed=data_ok and model_manager.is_installed(models_cache()),
         location_done=bool(state.get(LOCATION)),
         api_key_done=bool(state.get(API_KEY)),
+        display_name_pending=not (state.get(DISPLAY_NAME) or state.get(API_KEY)),
     )
 
 
@@ -146,6 +149,8 @@ def needed_pages(status: SetupStatus, force: bool = False) -> List[str]:
     pages = []
     if not status.data_dir_ok or not status.location_done:
         pages.append(LOCATION)
+    if status.display_name_pending:
+        pages.append(DISPLAY_NAME)
     if not key_ok:
         pages.append(API_KEY)
     if not status.models_installed:
@@ -297,6 +302,48 @@ class LocationPage(QWizardPage):
             _mark_done(LOCATION)
         except OSError as exc:
             self.error_label.setText(f"Could not save the data location: {exc}")
+            return False
+        return True
+
+
+class DisplayNamePage(QWizardPage):
+    def __init__(self):
+        super().__init__()
+        self.setTitle("Your display name")
+        layout = QVBoxLayout(self)
+        layout.addWidget(_label(
+            "Use your name for the main microphone speaker in diarized transcripts."))
+        self.name_edit = QLineEdit()
+        self.name_edit.setAccessibleName("Your display name")
+        self.name_edit.setPlaceholderText("Your name (optional)")
+        layout.addWidget(self.name_edit)
+        layout.addWidget(_label("Leave it blank to skip. You can change it in Settings.", "SetupNote"))
+        self.error_label = _label("", "SetupError")
+        layout.addWidget(self.error_label)
+        layout.addStretch(1)
+
+    def validatePage(self) -> bool:
+        name = self.name_edit.text().strip()
+        try:
+            if name:
+                path = paths.preferences_path()
+                try:
+                    preferences = json.loads(path.read_text(encoding="utf-8"))
+                except FileNotFoundError:
+                    preferences = {}
+                if not isinstance(preferences, dict):
+                    raise ValueError("Expected a preferences object")
+                preferences["speaker_display_name"] = name
+                payload = json.dumps(preferences).encode("utf-8")
+                output = QSaveFile(str(path))
+                if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload):
+                    raise OSError(output.errorString())
+                if not output.commit():
+                    raise OSError(output.errorString())
+            _mark_done(DISPLAY_NAME)
+        except (OSError, ValueError):
+            logger.exception("Could not save the setup display name")
+            self.error_label.setText("Could not save this step. Check that your data folder is writable, then try again.")
             return False
         return True
 
@@ -563,7 +610,8 @@ class DonePage(QWizardPage):
         self.setTitle("All set")
 
 
-_PAGE_CLASSES = {LOCATION: LocationPage, API_KEY: ApiKeyPage, DOWNLOAD: DownloadPage}
+_PAGE_CLASSES = {LOCATION: LocationPage, DISPLAY_NAME: DisplayNamePage,
+                 API_KEY: ApiKeyPage, DOWNLOAD: DownloadPage}
 
 
 class SetupWizard(QWizard):

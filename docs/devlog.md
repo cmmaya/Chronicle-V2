@@ -1088,3 +1088,31 @@ Schema v7 adds local folders, reusable tags, and folder-scoped assistant retriev
 
 - Verified migration on a copy of the real v6 database. The v7 copy preserved both sessions and passed SQLite's integrity check. The automatic `chronicle.db.bak-v6-*` backup was readable and retained the v6 schema and both sessions.
 - All six BU189 tests and 191 related tests passed. The full offscreen run stalled in the BU153 theme subprocess. With the six theme-subprocess test files excluded, the run reported 1,316 passed, 42 failed, and seven collection errors. The starting revision had 41 failures and the same collection errors. BU164's legacy migration test hard-codes version 6 and now sees version 7. Updating that test requires a file outside BU189's allowed scope.
+## BU196
+
+### Summary
+
+Added local names for diarized speakers. A speaker label opens Rename speaker in the main and detached transcripts. The saved name appears in transcript filters, text downloads, assistant evidence, and search. First-run setup accepts an optional display name.
+
+### Files Changed
+
+- `src/storage/database.py` adds schema v8, the session-scoped name table and lookup methods.
+- `src/app/window.py` adds clickable labels, General settings and a single-session indexing job.
+- `src/assistant/context.py` uses names in full transcript evidence.
+- `src/rag/indexer.py` uses names in indexed transcript chunks and in-memory transcript windows.
+- `src/app/setup_wizard.py` offers and stores an optional display name.
+- `tests/test_bu196.py` covers migration, name scoping, suggestions, evidence, re-index scope, label clicks, named search chunks, and the optional wizard step.
+- `tests/test_bu164.py` checks the configured schema version after migrating from v5.
+- Updated the BU spec, index, feature list and current state.
+
+### Important Decisions
+
+- The schema v8 migration is independent of the folders and tags schema reserved for v7.
+- Suggestions come only from earlier sessions. Calendar attendee suggestions depend on BU200.
+- The display name fills an unnamed microphone label when the diarized transcript is opened. If several microphone labels exist, the one with the most speech receives the default.
+
+### Recovery Notes
+
+- After integration with BU189, apply v7 before v8. The BU196 migration test simulates a v7 database with an assigned folder.
+- A saved rename queues indexing for just that session. If indexing fails, save the same name again to retry.
+- If the display name was skipped during setup, it can be entered under Settings → General.

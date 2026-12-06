@@ -91,7 +91,7 @@ _MUTE_ROW_SPACING = 6
 # bar so the bar stays centred in the column.
 _MUTE_ROW_WIDTH = len(_MUTE_TOGGLES) * _MUTE_BUTTON_SIZE + _MUTE_ROW_SPACING
 from .screenshot_viewer import ScreenshotViewer
-from .settings_dialog import SettingsDialog
+from .settings_dialog import PixelToggle, SettingsDialog, _SettingCard
 from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
 from .global_hotkey import GlobalHotkey
@@ -144,6 +144,7 @@ class TranscriptRecord:
     transcript_id: Optional[int]
     display_text: str
     speaker: Optional[int] = None  # diarized sessions (BU168)
+    speaker_session_id: Optional[int] = None
 
 
 def should_extend_group(group: Optional[dict], start_dt, end_dt) -> bool:
@@ -171,15 +172,21 @@ def speaker_layout(rows) -> Optional[dict]:
     rows (BU168), the primary being the speaker with the most talk time;
     None for rows without speakers."""
     talk = {}
+    names = {}
     for row in rows or ():
         speaker = row.get('speaker')
         if not speaker:
             continue
+        if row.get('speaker_name'):
+            names[speaker] = row['speaker_name']
         start, end = row.get('timestamp') or 0, row.get('end_timestamp') or 0
         talk[speaker] = talk.get(speaker, 0) + (end - start if end > start else len(row.get('text') or '') / 15)
     if not talk:
         return None
-    return {'primary': max(sorted(talk), key=talk.get), 'speakers': sorted(talk)}
+    layout = {'primary': max(sorted(talk), key=talk.get), 'speakers': sorted(talk)}
+    if names:
+        layout['names'] = names
+    return layout
 
 
 def bubble_look(source: str, speaker: Optional[int] = None, layout: Optional[dict] = None):
@@ -192,7 +199,7 @@ def bubble_look(source: str, speaker: Optional[int] = None, layout: Optional[dic
         return ("Mic" if mic else "System", "right" if mic else "left",
                 "blue" if mic else "cream", None)
     primary = (layout or {}).get('primary') == speaker
-    label = f"Speaker {speaker}"
+    label = (layout or {}).get("names", {}).get(speaker, f"Speaker {speaker}")
     return (label, "right" if primary else "left", "blue" if primary else "cream",
             (label, theme.speaker_color(speaker, on_blue=primary)))
 
@@ -747,6 +754,29 @@ class FindController:
         if not self.matches:
             return (0, 0)
         return (self.cursor + 1, len(self.matches))
+
+
+class SpeakerSettingsDialog(SettingsDialog):
+    def _build_general(self, layout) -> str:
+        description = super()._build_general(layout)
+        window = self._window
+        name = QLineEdit(window._get_preference("speaker_display_name", ""))
+        name.setPlaceholderText("Your name")
+        name.setAccessibleName("Speaker display name")
+        name.editingFinished.connect(
+            lambda: window._set_preference("speaker_display_name", name.text().strip()))
+        layout.addWidget(_SettingCard(
+            "Speaker display name",
+            "Use this name for the main microphone speaker when that speaker has no name yet.",
+            name))
+        suggestions = PixelToggle(window._get_preference("suggest_speaker_names", True))
+        suggestions.toggled.connect(
+            lambda enabled: window._set_preference("suggest_speaker_names", enabled))
+        layout.addWidget(_SettingCard(
+            "Suggest speaker names",
+            "Offer names from earlier sessions while you rename a speaker.",
+            suggestions))
+        return description
 
 
 class MainWindow(QMainWindow):
@@ -3453,7 +3483,7 @@ class MainWindow(QMainWindow):
         """(value, label) of the filters for the transcript on screen: All plus
         each speaker while it is diarized (BU168), else All / Mic / System."""
         if self._speaker_layout:
-            return [('all', 'All')] + [(f'speaker:{n}', f'Speaker {n}')
+            return [('all', 'All')] + [(f'speaker:{n}', bubble_look('mic', n, self._speaker_layout)[0])
                                        for n in self._speaker_layout['speakers']]
         return [('all', 'All'), ('mic', 'Mic'), ('system', 'System')]
 
@@ -3538,7 +3568,8 @@ class MainWindow(QMainWindow):
 
     def add_transcription_to_view(self, text: str, source: str, timestamp: str = '',
                                    start_dt=None, end_dt=None, animate: bool = True,
-                                   speaker: Optional[int] = None):
+                                   speaker: Optional[int] = None,
+                                   speaker_session_id: Optional[int] = None):
         """Add a transcription chunk to the pixel transcript window.
 
         Grouped per source (BU103): consecutive chunks with no real pause
@@ -3584,10 +3615,13 @@ class MainWindow(QMainWindow):
         display_source, align, variant, tag = bubble_look(source, speaker, self._speaker_layout)
         display_text = text if tag else f"{display_source}: {text}"
 
+        editable_speaker = tag is not None and speaker_session_id is not None
         row = aligned_bubble_with_time(
             display_text, variant=variant, align=align, max_width=250, time_text=bubble_time,
-            tag=tag,
+            tag=None if editable_speaker else tag,
         )
+        if editable_speaker:
+            self._add_speaker_label(row, speaker_session_id, speaker, tag[0], align)
         row.setProperty('source', key)
         row.setProperty('find_text', f"{display_source}: {text}")
         row.setToolTip(timestamp or '')
@@ -4059,8 +4093,11 @@ class MainWindow(QMainWindow):
             self._sync_inserted_transcript_chrome()
 
             # Get transcripts from database
-            transcripts = self.session_manager.db.get_transcripts(session_id)
+            db = self.session_manager.db
+            transcripts = db.get_transcripts(session_id)
             self._speaker_layout = speaker_layout(transcripts)
+            if self._speaker_layout:
+                self._default_microphone_name(session_id)
             self._sync_transcript_filter_options()
 
             if not transcripts:
@@ -4132,6 +4169,7 @@ class MainWindow(QMainWindow):
                     transcript_id=transcript.get('id'),
                     display_text=display_text,
                     speaker=speaker,
+                    speaker_session_id=session_id if speaker else None,
                 )
                 self._transcript_records.append(record)
 
@@ -4142,7 +4180,7 @@ class MainWindow(QMainWindow):
                 # opening a long session fired dozens of animations at once.
                 self.add_transcription_to_view(
                     text, source, time_str, start_dt=start_dt, end_dt=end_dt, animate=False,
-                    speaker=speaker,
+                    speaker=speaker, speaker_session_id=record.speaker_session_id,
                 )
 
                 # Also add to detached window if it exists
@@ -4157,6 +4195,76 @@ class MainWindow(QMainWindow):
         except Exception as e:
             logger.error(f"Failed to load transcripts for session {session_id}: {e}")
             self._on_status_update(f"Error loading transcripts: {str(e)}", is_error=True)
+
+    def _add_speaker_label(self, row, session_id, speaker, name, align):
+        label = QPushButton(name.replace("&", "&&"))
+        label.setFlat(True)
+        label.setCursor(Qt.PointingHandCursor)
+        label.setToolTip("Rename speaker for this session")
+        label.setAccessibleName(f"Rename speaker {name}")
+        row.layout().insertWidget(row.layout().count() - 1, label, 0,
+                                  Qt.AlignRight if align == "right" else Qt.AlignLeft)
+        label.clicked.connect(lambda: self._rename_speaker(session_id, speaker, name))
+
+    def _rename_speaker(self, session_id: int, speaker: int, current_name: str):
+        if session_id is None:
+            return
+        db = self.session_manager.db
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle("Rename speaker")
+        dialog.setLabelText("Enter a name to use throughout this session.")
+        dialog.setTextValue(current_name)
+        if self._get_preference("suggest_speaker_names", True):
+            try:
+                names = db.suggest_speaker_names(session_id)
+                completer = QCompleter(names, dialog)
+                completer.setCaseSensitivity(Qt.CaseInsensitive)
+                dialog.findChild(QLineEdit).setCompleter(completer)
+            except Exception:
+                logger.exception("Could not load speaker name suggestions")
+        if dialog.exec() != QDialog.Accepted:
+            return
+        name = dialog.textValue().strip()
+        if not name:
+            self._on_status_update("Enter a name to rename this speaker.", is_error=True)
+            return
+        self._queue_speaker_name_change(
+            session_id, lambda: db.set_speaker_name(session_id, speaker, name) or True)
+
+    def _default_microphone_name(self, session_id: int):
+        name = self._get_preference("speaker_display_name", "").strip()
+        if name:
+            db = self.session_manager.db
+            self._queue_speaker_name_change(
+                session_id, lambda: db.default_microphone_speaker(session_id, name))
+
+    def _queue_speaker_name_change(self, session_id: int, save):
+        from ..rag.indexer import index_session_content
+
+        def update():
+            if not save():
+                return None
+            return index_session_content(self.session_manager.db, session_id, force=True)
+
+        def apply(indexed, error):
+            if error:
+                logger.error("Speaker naming failed for session %s: %s", session_id, error)
+                self._on_status_update("Could not save the speaker name. Try Rename speaker again.",
+                                       is_error=True)
+                return
+            if indexed is None:
+                return
+            self._after_diarization_switch(session_id)
+            if indexed:
+                self._on_status_update("Speaker name updated.")
+            else:
+                self._on_status_update(
+                    "Speaker name saved. Use Rename speaker again to retry updating search.",
+                    is_error=True)
+
+        self.session_manager.submit_job(
+            "update speaker name", update,
+            lambda result, error: self._post_to_ui(lambda: apply(result, error)))
 
     def _resolve_transcript_session_name(self) -> str:
         """Resolve a filesystem-safe session name for the current transcript view."""
@@ -6050,9 +6158,10 @@ class MainWindow(QMainWindow):
 
             bubble_time = record.start_dt.strftime('%H:%M') if record.start_dt else ''
 
+            editable_speaker = tag is not None and record.speaker_session_id is not None
             row = aligned_bubble_with_time(
                 record.text if tag else f"{display_source}: {record.text}",
-                tag=tag,
+                tag=None if editable_speaker else tag,
                 variant=variant,
                 align=align,
                 max_width=getattr(self, '_detached_bubble_width', DETACHED_BUBBLE_MAX_WIDTH),
@@ -6064,6 +6173,9 @@ class MainWindow(QMainWindow):
             row.setProperty('source', key)
             row.setProperty('find_text', f"{display_source}: {record.text}")
             row.setProperty('record_indices', [index])
+
+            if editable_speaker:
+                self._add_speaker_label(row, record.speaker_session_id, record.speaker, tag[0], align)
 
             # Check if this bubble should be visible based on current filter
             filter_value = (
@@ -6731,7 +6843,7 @@ class MainWindow(QMainWindow):
             self._settings_dialog.raise_()
             self._settings_dialog.activateWindow()
             return
-        dialog = SettingsDialog(self)
+        dialog = SpeakerSettingsDialog(self)
         if page:
             dialog.select_page(page)
         dialog.setAttribute(Qt.WA_DeleteOnClose, True)

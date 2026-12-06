@@ -63,11 +63,9 @@ def _chunk_text(text: str, chunk_size: int = DEFAULT_CHUNK_SIZE,
     return chunks
 
 
-# Diarized sessions (BU169): speaker turns are labelled in chunk text, so a
-# search for "Speaker 2" finds that speaker, and the model is told the labels
-# are automatic.
-SPEAKER_NOTE = ("Speakers in this transcript are numbered automatically (Speaker 1, "
-                "Speaker 2, ...); the split between them may be imperfect.")
+# Diarized transcript chunks carry a name or a numbered label for each turn.
+SPEAKER_NOTE = ("Speaker groups are detected automatically and shown with names when available "
+                "or numbered labels (Speaker 1, Speaker 2, ...). The grouping may be imperfect.")
 
 
 def is_diarized(session: Optional[Dict[str, Any]]) -> bool:
@@ -76,8 +74,13 @@ def is_diarized(session: Optional[Dict[str, Any]]) -> bool:
     return bool(session.get('diarization_enabled')) and session.get('diarization_status') == 'ready'
 
 
-def _labelled(text: str, speaker: Optional[int]) -> str:
-    return f'Speaker {speaker}: {text}' if speaker else text
+def speaker_caption(row: Dict[str, Any]) -> Optional[str]:
+    speaker = row.get('speaker')
+    return (row.get('speaker_name') or f'Speaker {speaker}') if speaker else None
+
+
+def _labelled(text: str, caption: Optional[str]) -> str:
+    return f'{caption}: {text}' if caption else text
 
 
 def _chunk_transcripts(transcripts: List[Dict[str, Any]],
@@ -86,8 +89,7 @@ def _chunk_transcripts(transcripts: List[Dict[str, Any]],
     """Group transcript rows into time-windowed chunks.
 
     A window is closed when any of these happens: the audio source (or, in a
-    diarized transcript, the speaker - each window then opens with
-    "Speaker N:") changes, the elapsed time since the window started reaches ``window_seconds``, or
+    diarized transcript, the speaker) changes, the elapsed time since the window started reaches ``window_seconds``, or
     adding the next row would push the window past ``max_chars``. A single row
     longer than ``max_chars`` is split on the size bound, and every piece keeps
     the row's timestamp and source.
@@ -108,13 +110,14 @@ def _chunk_transcripts(transcripts: List[Dict[str, Any]],
     end_ts = 0
     source: Optional[str] = None
     speaker: Optional[int] = None
+    caption: Optional[str] = None
 
     def flush() -> None:
         nonlocal texts
         if not texts:
             return
         chunks.append({
-            'content': _labelled(' '.join(texts).strip(), speaker),
+            'content': _labelled(' '.join(texts).strip(), caption),
             'chunk_index': len(chunks),
             'start_timestamp': start_ts,
             'end_timestamp': end_ts,
@@ -140,13 +143,14 @@ def _chunk_transcripts(transcripts: List[Dict[str, Any]],
             start_ts = row_ts
             source = row_source
             speaker = row_speaker
+            caption = speaker_caption(row)
 
         # A row that cannot fit in any window is split on the size bound.
         if len(text) > max_chars:
             flush()
             for piece in _chunk_text(text, chunk_size=max_chars, overlap=0):
                 chunks.append({
-                    'content': _labelled(piece['content'], row_speaker),
+                    'content': _labelled(piece['content'], caption),
                     'chunk_index': len(chunks),
                     'start_timestamp': row_ts,
                     'end_timestamp': row_ts,
