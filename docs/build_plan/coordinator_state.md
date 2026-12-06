@@ -9,9 +9,8 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 | BU | Worker | Where | Schema |
 |---|---|---|---|
 | BU199 | Claude subagent (default model) | worktree | none |
-| BU180 | Claude subagent (default model) | worktree | none |
-| BU198 | Claude subagent (sonnet) | worktree | v12 |
-| BU175 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU175) | none |
+| BU181 | Codex | chronicle-codex1 (~/.codex-agents/chronicle-BU181) | none |
+| BU205 | Codex | chronicle-codex3 (~/.codex-agents/chronicle-BU205) | v13 |
 
 ## Integrating
 (none)
@@ -34,6 +33,9 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 - BU179 (cdb032e; GPL alsa-derived test sample NOT bundled — owner decision, see morning report)
 - BU174 (d54e078, schema v11)
 - BU190 (merge, see git log; touched src/assistant/service.py for folder scope)
+- BU198 (merge 781f3d6, schema v12)
+- BU180 (merge 81638b6; processing mode stored in sessions/<id>/processing.json)
+- BU175 (57ac242)
 - BU194 (b587397 + b424c07, tests adapted to real v7/v8 tables)
 
 ## Failures / blocked
@@ -44,7 +46,7 @@ Main folder: `pytest tests --continue-on-collection-errors --ignore=tests/test_s
 Expected failures only: test_assistant_service, test_openrouter_client, test_bu114/116/117/147/149/152; collection errors test_bu034, test_fetch_transcripts, test_process_session12, test_recorder, test_recorder_simple.
 
 ## Next (startable)
-Schema queue: BU198 v12 (running) -> BU205 v13 (needs a language column on transcript rows; coordinator allows additive edits to the per-session picker, assistant prompt and Qt translation files; first attempt stopped with no changes). Run schema BUs one at a time. After BU179: BU180. After BU174: BU175. After BU190: BU199.
+Schema queue: BU205 v13 (running) (needs a language column on transcript rows; coordinator allows additive edits to the per-session picker, assistant prompt and Qt translation files; first attempt stopped with no changes). Run schema BUs one at a time. After BU179: BU180. After BU174: BU175. After BU190: BU199.
 Next schema number: v12. After BU179 + BU173: BU180.
 
 ## Notes

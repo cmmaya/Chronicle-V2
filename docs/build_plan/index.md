@@ -192,7 +192,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU178 | Cloud Transcription Engines | Done (owner check pending) | BU177 | BU179 |
 | BU179 | Transcription Settings And Privacy Notice | Done (owner check pending) | BU171, BU178 | BU180 |
 | BU180 | Processing Modes: Live, Light, Or After The Meeting | Done (owner check pending) | BU173, BU179 | BU181 |
-| BU181 | Hardware Check And Recommended Setup | Pending | BU180 | BU182 |
+| BU181 | Hardware Check And Recommended Setup | In Progress (Codex agent) | BU180 | BU182 |
 | BU182 | Low-Resource Tuning | Pending | BU181 | BU183 |
 | BU183 | GPU Acceleration | Pending | BU177, BU181 | BU184 |
 | BU184 | Resource Benchmark | Pending | BU182 | BU185 |
@@ -216,7 +216,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU202 | Detect Meetings Automatically | Pending | BU200 | BU203 |
 | BU203 | macOS And Linux Audio Capture | Pending | BU095 | BU204 |
 | BU204 | macOS And Linux Hotkeys, Keychain And Installers | Pending | BU203 | BU205 |
-| BU205 | Languages And Mixed-Language Sessions | Pending | BU177, BU185 | BU206 |
+| BU205 | Languages And Mixed-Language Sessions | In Progress (Codex agent) | BU177, BU185 | BU206 |
 | BU206 | Cloud Backend Foundation | Pending | BU185 | BU207 |
 | BU207 | Accounts And Sign-In | Pending | BU206 | BU208 |
 | BU208 | Subscriptions And Billing | Pending | BU207 | BU209 |
