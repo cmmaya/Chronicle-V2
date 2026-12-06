@@ -37,7 +37,10 @@ def test_migrate_from_v8(db, tmp_path):
     session = db.create_session("Derivatives", datetime(2026, 10, 1))
     db.set_session_folder(session, folder)
     with db.connection as conn:
-        conn.execute("INSERT INTO session_speakers VALUES (?, ?, ?)", (session, 1, "Ada"))
+        conn.execute(
+            "INSERT INTO session_speakers (session_id, label, name) VALUES (?, ?, ?)",
+            (session, 1, "Ada"),
+        )
     db.connection.executescript("""
         ALTER TABLE folders DROP COLUMN default_template_id;
         DROP TABLE template_defaults;

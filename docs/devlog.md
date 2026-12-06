@@ -1919,3 +1919,18 @@ peak RSS, average CPU, wall time, real-time factor, words and session/audio size
 
 - Delete `tools/` to remove. A real light-mode run on a 5 s synthetic tone with local Parakeet worked
   (about 2.5 GB peak, 0.96x real time on this machine).
+
+## BU213 — Sync Data Model (Desktop)
+
+- Schema v14 backfills UUIDs and timestamps on existing syncable rows. SQLite triggers record new writes
+  and keep deletion tombstones in the local change log. Existing delete paths still remove rows from
+  active views. Note snapshots retain each surviving block's UUID.
+- Added pure conflict helpers for field-level last-writer-wins metadata, note blocks, and append-only
+  transcripts. This BU runs entirely on the desktop and requires no account.
+- Verified migration and backup integrity on a real v13 database copy, including all 1,380 transcript
+  rows. All eight BU213 tests passed.
+- Preserved the existing template API fields and note edit timestamps during reordering. Updated the
+  v7 and v8 speaker migration fixtures to use explicit SQL column lists.
+- Focused validation passed 73 tests. The full suite reported 1,638 passed, 41 failed, 1 skipped, and
+  6 collection errors. Every failure and collection error also reproduced on the unchanged checkout
+  under the same headless test settings.

@@ -160,10 +160,12 @@ No account is needed to use Chronicle.
 | Plan and usage meters, gentle limits, fallback to own key/local engine | Planned (BU209) | Plus, Pro | Settings → Account |
 | Chronicle AI: AI features with no API keys, curated models per feature | Planned (BU210, BU211) | Plus, Pro | Settings → AI. Prompts and answers are not stored |
 | Chronicle Cloud transcription (live or after the meeting) | Planned (BU212) | Plus, Pro | Settings → Storage & Performance. Audio discarded after transcription |
-| Sync and backup between computers and mobile | Planned (BU213, BU214) | Pro | Off by default; choose data types and folders; optional end-to-end encryption |
+| Sync and backup between computers and mobile | Planned (BU214) | Pro | Off by default; choose data types and folders; optional end-to-end encryption |
 | Export, delete cloud data, delete account, data region | Planned (BU215) | Pro | Settings → Account → Data; `docs/privacy.md` |
 | Share links (summary, notes, action items, optional transcript), expiry, password, revoke | Planned (BU216, BU217) | Pro | Session menu → Share… |
 | Shared folders with Viewer / Editor roles | Planned (BU218) | Pro | Folder menu → Share folder… |
+
+BU213 lays the groundwork for sync with no visible change.
 
 Proposed plans (see `docs/project_brief.md`, Business Model): **Free** (local, own key) · **Plus** (Chronicle AI +
 cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).

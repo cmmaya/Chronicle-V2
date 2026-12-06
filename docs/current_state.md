@@ -87,6 +87,10 @@
   language on original transcript rows, with provider metadata where available and a conservative local
   estimate for English and Spanish. Spanish interface changes apply after restart.
 
+- BU213 done. Schema v14 backfills UUIDs and timestamps for syncable records. SQLite triggers record
+  inserts, updates and deletion tombstones locally. Conflict helpers cover per-field metadata, note
+  blocks and append-only transcripts. BU214 owns network sync.
+
 ## Target Architecture
 
 Chronicle is a local-first desktop app for developers and students (see docs/project_brief.md).

@@ -30,7 +30,10 @@ def test_migration_keeps_v7_folder_and_session_data(db, tmp_path):
     try:
         assert migrated.connection.execute("PRAGMA user_version").fetchone()[0] >= 8
         assert migrated.get_session(session)["folder_id"] == 7
-        migrated.connection.execute("INSERT INTO session_speakers VALUES (?, 1, 'Ana')", (session,))
+        migrated.connection.execute(
+            "INSERT INTO session_speakers (session_id, label, name) VALUES (?, 1, 'Ana')",
+            (session,),
+        )
         migrated.delete_session(session)
         assert migrated.connection.execute("SELECT * FROM session_speakers").fetchall() == []
     finally:

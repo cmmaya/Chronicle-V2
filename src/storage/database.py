@@ -13,7 +13,21 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
+
+_SYNC_TABLES = (
+    'sessions', 'transcripts', 'diarized_transcripts', 'session_speakers',
+    'session_notes', 'summaries', 'action_items', 'folders', 'templates',
+    'screenshots', 'session_documents',
+)
+# RFC 4122 version 4, using SQLite functions so direct writes (such as
+# screenshot capture) and other connections can use the same triggers.
+_SQL_UUID = (
+    "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || "
+    "substr(hex(randomblob(2)), 2) || '-' || "
+    "substr('89ab', 1 + (random() & 3), 1) || substr(hex(randomblob(2)), 2) || "
+    "'-' || hex(randomblob(6)))"
+)
 
 # sessions.origin (BU134): where a session's transcript came from. Uploaded
 # audio counts as recorded; 'text' marks a transcript inserted from a file.
@@ -593,7 +607,7 @@ class Database:
                         icon TEXT,
                         kind TEXT NOT NULL DEFAULT 'other'
                             CHECK (kind IN ('project', 'course', 'other')),
-                        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+                        created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
                     )
                 """)
                 self._add_column(
@@ -739,6 +753,81 @@ class Database:
             self._add_column(cursor, 'transcripts', "language TEXT NOT NULL DEFAULT 'und'")
             conn.commit()
 
+        if from_version < 14:
+            with conn:
+                cursor.execute('BEGIN IMMEDIATE')
+                self._migrate_sync_model(cursor)
+
+    def _migrate_sync_model(self, cursor: sqlite3.Cursor) -> None:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sync_change_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                table_name TEXT NOT NULL,
+                record_uuid TEXT NOT NULL,
+                operation TEXT NOT NULL CHECK (operation IN ('insert', 'update', 'delete')),
+                updated_at REAL NOT NULL,
+                deleted_at REAL
+            )
+        """)
+        # The log retains identities for deleted rows without storing their
+        # content or changing what existing delete and retention paths do.
+        clock = "((julianday('now') - 2440587.5) * 86400.0)"
+        for table in _SYNC_TABLES:
+            self._add_column(cursor, table, 'uuid TEXT')
+            self._add_column(cursor, table, 'updated_at INTEGER NOT NULL DEFAULT 0')
+            self._add_column(cursor, table, 'deleted_at REAL')
+            cursor.execute(f"""
+                UPDATE {table}
+                SET uuid = {_SQL_UUID},
+                    updated_at = COALESCE(NULLIF(updated_at, 0), CAST(strftime('%s','now') AS INTEGER))
+                WHERE uuid IS NULL
+            """)
+            cursor.execute(f'CREATE UNIQUE INDEX IF NOT EXISTS idx_{table}_uuid ON {table}(uuid)')
+
+            # UPDATE OF excludes the bookkeeping writes made by the triggers.
+            # This works regardless of the connection's recursive trigger mode.
+            columns = ', '.join(
+                row[1] for row in cursor.execute(f'PRAGMA table_info({table})')
+                if row[1] not in ('uuid', 'updated_at', 'deleted_at')
+            )
+            cursor.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS sync_insert_{table}
+                AFTER INSERT ON {table}
+                BEGIN
+                    UPDATE {table}
+                    SET uuid = COALESCE(NEW.uuid, {_SQL_UUID}),
+                        updated_at = COALESCE(NULLIF(NEW.updated_at, 0), CAST(strftime('%s','now') AS INTEGER))
+                    WHERE rowid = NEW.rowid;
+                    INSERT INTO sync_change_log (table_name, record_uuid, operation, updated_at)
+                    SELECT '{table}', uuid, 'insert', {clock}
+                    FROM {table} WHERE rowid = NEW.rowid;
+                END
+            """)
+            # Notes keep their existing text-edit timestamp when repositioned.
+            # The change log still records the position change with its own time.
+            stamp = (
+                f"UPDATE {table} SET updated_at = CAST(strftime('%s','now') AS INTEGER) WHERE rowid = NEW.rowid;"
+                if table != 'session_notes' else ''
+            )
+            cursor.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS sync_update_{table}
+                AFTER UPDATE OF {columns} ON {table}
+                BEGIN
+                    {stamp}
+                    INSERT INTO sync_change_log (table_name, record_uuid, operation, updated_at)
+                    VALUES ('{table}', NEW.uuid, 'update', {clock});
+                END
+            """)
+            cursor.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS sync_delete_{table}
+                AFTER DELETE ON {table}
+                BEGIN
+                    INSERT INTO sync_change_log
+                        (table_name, record_uuid, operation, updated_at, deleted_at)
+                    VALUES ('{table}', OLD.uuid, 'delete', {clock}, {clock});
+                END
+            """)
+
     # -- action items (BU198) ---------------------------------------------------
 
     _ACTION_ITEM_EDITABLE = ('text', 'owner', 'due_date', 'source_timestamp', 'done')
@@ -866,16 +955,24 @@ class Database:
             previous = self.get_session_notes(session_id)
             if [{k: row[k] for k in ("block_id", "text", "timestamp")} for row in previous] == blocks:
                 return
-            by_id = {row["block_id"]: row for row in previous}
-            cursor.execute("DELETE FROM session_notes WHERE session_id = ?", (session_id,))
+            current_ids = {block["block_id"] for block in blocks}
+            cursor.executemany(
+                "DELETE FROM session_notes WHERE session_id = ? AND block_id = ?",
+                ((session_id, row["block_id"]) for row in previous
+                 if row["block_id"] not in current_ids),
+            )
             cursor.executemany("""
                 INSERT INTO session_notes (session_id, block_id, text, timestamp, updated_at, position)
                 VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id, block_id) DO UPDATE SET
+                    text = excluded.text, timestamp = excluded.timestamp, position = excluded.position,
+                    updated_at = CASE WHEN session_notes.text IS NOT excluded.text
+                                      THEN excluded.updated_at ELSE session_notes.updated_at END
+                WHERE session_notes.text IS NOT excluded.text
+                   OR session_notes.timestamp IS NOT excluded.timestamp
+                   OR session_notes.position IS NOT excluded.position
             """, (
-                (session_id, block["block_id"], block["text"], block["timestamp"],
-                 by_id[block["block_id"]]["updated_at"]
-                 if block["block_id"] in by_id and by_id[block["block_id"]]["text"] == block["text"]
-                 else now, position)
+                (session_id, block["block_id"], block["text"], block["timestamp"], now, position)
                 for position, block in enumerate(blocks)
             ))
 
@@ -1290,7 +1387,10 @@ class Database:
     def _template_record(row):
         if row is None:
             return None
-        record = dict(row)
+        record = {
+            key: row[key]
+            for key in ("id", "name", "icon", "instructions", "sections", "example_output", "builtin")
+        }
         record["sections"] = json.loads(record["sections"])
         return record
 
