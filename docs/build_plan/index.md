@@ -191,7 +191,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU177 | Transcription Engine Interface | Done | BU105 | BU178 |
 | BU178 | Cloud Transcription Engines | Done (owner check pending) | BU177 | BU179 |
 | BU179 | Transcription Settings And Privacy Notice | Done (owner check pending) | BU171, BU178 | BU180 |
-| BU180 | Processing Modes: Live, Light, Or After The Meeting | In Progress (Claude subagent) | BU173, BU179 | BU181 |
+| BU180 | Processing Modes: Live, Light, Or After The Meeting | Done (owner check pending) | BU173, BU179 | BU181 |
 | BU181 | Hardware Check And Recommended Setup | Pending | BU180 | BU182 |
 | BU182 | Low-Resource Tuning | Pending | BU181 | BU183 |
 | BU183 | GPU Acceleration | Pending | BU177, BU181 | BU184 |

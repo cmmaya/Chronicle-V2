@@ -1,7 +1,10 @@
 """Session manager for coordinating session lifecycle and components."""
 import json
 import logging
+import os
 import queue
+import sys
+import time
 import shutil
 import threading
 from pathlib import Path
@@ -37,6 +40,91 @@ logger = logging.getLogger(__name__)
 CLOSE_DRAIN_SECONDS = 8.0
 
 JobCallback = Callable[[Any, Optional[BaseException]], None]
+
+# -- processing modes (BU180) ---------------------------------------------------
+# Live: transcribe on this computer while recording. Light: record only and
+# transcribe after the meeting. Live (cloud): live transcript from the cloud
+# service chosen in Settings > Storage & Performance > Transcription engine.
+PROCESSING_LIVE = 'live'
+PROCESSING_LIGHT = 'light'
+PROCESSING_LIVE_CLOUD = 'live_cloud'
+PROCESSING_MODES = {
+    PROCESSING_LIVE: ('Live', 'Transcript and live answers during the meeting, on this computer.'),
+    PROCESSING_LIGHT: ('Light', 'Records only and transcribes when the meeting ends. Live answers are off.'),
+    PROCESSING_LIVE_CLOUD: ('Live (cloud)', 'Live transcript from the cloud service set in Settings.'),
+}
+PROCESSING_MODE_PREFERENCE = 'processing_mode'
+# When a Light session is transcribed.
+LIGHT_AFTER_MEETING = 'after_meeting'
+LIGHT_PLUGGED_IN = 'plugged_in'
+LIGHT_IDLE = 'idle'
+LIGHT_TRIGGERS = {
+    LIGHT_AFTER_MEETING: 'Right after the meeting',
+    LIGHT_PLUGGED_IN: 'When the laptop is plugged in',
+    LIGHT_IDLE: 'When the computer is idle',
+}
+LIGHT_TRIGGER_PREFERENCE = 'light_mode_trigger'
+LIGHT_IDLE_MINUTES_PREFERENCE = 'light_mode_idle_minutes'
+DEFAULT_LIGHT_IDLE_MINUTES = 10
+LIGHT_CHECK_SECONDS = 60.0
+_MODE_FILE = 'processing.json'
+_CLOUD_ENGINES = ('groq', 'openai', 'deepgram')
+
+
+def default_processing_mode(preferences: Dict[str, Any]) -> str:
+    """The mode the start pop-up preselects. Light when chosen in Settings;
+    otherwise Live on the engine chosen under Transcription engine."""
+    if (preferences or {}).get(PROCESSING_MODE_PREFERENCE) == PROCESSING_LIGHT:
+        return PROCESSING_LIGHT
+    if (preferences or {}).get('transcription_engine') in _CLOUD_ENGINES:
+        return PROCESSING_LIVE_CLOUD
+    return PROCESSING_LIVE
+
+
+def live_engine_preferences(mode: Optional[str], preferences: Dict[str, Any]) -> Dict[str, Any]:
+    """``preferences`` with the engine a session's mode asks for. A session
+    without a stored mode (recorded before BU180) keeps the Settings engine."""
+    prefs = dict(preferences or {})
+    engine = prefs.get('transcription_engine')
+    if mode == PROCESSING_LIVE:
+        prefs['transcription_engine'] = 'parakeet'
+    elif mode == PROCESSING_LIVE_CLOUD and engine not in _CLOUD_ENGINES:
+        provider = prefs.get('transcription_cloud_provider') or 'groq'
+        prefs['transcription_engine'] = provider
+        prefs['transcription_model'] = (prefs.get('transcription_models') or {}).get(provider)
+    return prefs
+
+
+def _system_idle_seconds() -> Optional[float]:
+    """Seconds since the last keyboard or mouse input, where the OS says so."""
+    if sys.platform != 'win32':
+        return None
+    try:
+        import ctypes
+
+        class _LastInput(ctypes.Structure):
+            _fields_ = [('cbSize', ctypes.c_uint), ('dwTime', ctypes.c_uint)]
+
+        info = _LastInput()
+        info.cbSize = ctypes.sizeof(info)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _system_is_quiet() -> Optional[bool]:
+    """Low CPU load (Linux/macOS stand-in when input idle time is unknown)."""
+    try:
+        return os.getloadavg()[0] / (os.cpu_count() or 1) < 0.25
+    except (AttributeError, OSError):
+        return None
+
+
+def _on_battery() -> Optional[bool]:
+    from .settings_dialog import on_battery  # lazy: keeps Qt widgets out of import time
+    return on_battery()
 
 
 class _JobRunner:
@@ -184,6 +272,17 @@ class SessionManager:
         self._retention_lock = threading.Lock()
         self._reclaiming_audio = set()
         self._audio_removed_callback = audio_removed_callback
+        # BU180: Light sessions waiting for their trigger, and progress of the
+        # session being transcribed after the meeting (percent by session).
+        self._processing_progress: Dict[int, int] = {}
+        self._light_lock = threading.Lock()
+        self._light_submitted = set()
+        self._light_stop = threading.Event()
+        self._light_thread: Optional[threading.Thread] = None
+        self._quiet_since: Optional[float] = None
+        self.on_battery_probe: Callable[[], Optional[bool]] = _on_battery
+        self.idle_seconds_probe: Callable[[], Optional[float]] = _system_idle_seconds
+        self.quiet_probe: Callable[[], Optional[bool]] = _system_is_quiet
         self._worker = TranscriptionWorker(
             LiveTranscriber(engine=get_shared_engine()),
             on_result=self._on_live_result,
@@ -338,12 +437,15 @@ class SessionManager:
         """
         return self.base_path / f'session_{session_id:03d}'
 
-    def create_session(self, name: str, enable_live_transcription: bool = True) -> Session:
+    def create_session(self, name: str, enable_live_transcription: bool = True,
+                       processing_mode: Optional[str] = None) -> Session:
         """Create a new session.
 
         Args:
             name: Session name/title
             enable_live_transcription: Whether to enable live transcription
+            processing_mode: BU180 mode stored on the session; Light records
+                without the transcription worker
 
         Returns:
             Created Session instance
@@ -355,6 +457,10 @@ class SessionManager:
 
         # Get session path
         session_path = self._get_session_path(session_id)
+        if processing_mode is not None:
+            self.set_session_processing_mode(session_id, processing_mode)
+        if processing_mode == PROCESSING_LIGHT:
+            enable_live_transcription = False
 
         # Create session object
         session = Session(
@@ -514,11 +620,12 @@ class SessionManager:
 
         # Initialize components
         if with_capture:
+            light = self.session_processing_mode(session_id) == PROCESSING_LIGHT
             session.dual_recorder = self.dual_recorder_factory(
                 str(session_path),
                 vad_aggressiveness=self.vad_aggressiveness,
                 vad_threshold=self.vad_threshold,
-                live_transcription_callback=self._live_callback_for(session_id),
+                live_transcription_callback=None if light else self._live_callback_for(session_id),
                 on_status=self._on_audio_status
             )
             self._apply_muted_sources(session)
@@ -536,18 +643,24 @@ class SessionManager:
         self._update_status(f'Loaded session {session_id}: {session.name}')
         return session
 
-    def start_session(self, name: str, auto_record: bool = True, enable_live_transcription: bool = True) -> Session:
+    def start_session(self, name: str, auto_record: bool = True, enable_live_transcription: bool = True,
+                      processing_mode: Optional[str] = None) -> Session:
         """Create and start a new session.
 
         Args:
             name: Session name/title
             auto_record: Whether to automatically start recording
             enable_live_transcription: Whether to enable live transcription
+            processing_mode: Live, Light or Live (cloud) (BU180); None keeps
+                the Settings engine and stores no mode
 
         Returns:
             Started Session instance
         """
-        session = self.create_session(name, enable_live_transcription=enable_live_transcription)
+        if processing_mode == PROCESSING_LIGHT:
+            enable_live_transcription = False
+        session = self.create_session(name, enable_live_transcription=enable_live_transcription,
+                                      processing_mode=processing_mode)
         session.start()
         self.current_session = session
 
@@ -636,7 +749,8 @@ class SessionManager:
         self.current_session.resume()
 
         # Resume recording
-        self._worker.preload()
+        if self.session_processing_mode(self.current_session.id) != PROCESSING_LIGHT:
+            self._worker.preload()
         self.start_recording(label='main')
 
         self._update_status(f'Session {self.current_session.id} resumed')
@@ -703,7 +817,8 @@ class SessionManager:
             self.db.set_diarization(session_id, status='none')
         self.current_session = session
 
-        self._worker.preload()
+        if self.session_processing_mode(session_id) != PROCESSING_LIGHT:
+            self._worker.preload()
         self.start_recording(label='main')
 
         self._update_status(f'Resumed session {session_id}: {session.name}')
@@ -750,9 +865,14 @@ class SessionManager:
         session = self.current_session
         self.current_session = None
 
-        if finalize:
+        if finalize and self._light_waiting(session.id):
+            # Light mode: audio is kept and the session stays queued
+            # (needs_finalize) until its trigger is met (BU180).
+            self._update_status(f"'{session.name}' will be transcribed {self.light_trigger_phrase()}.")
+            self._ensure_light_timer()
+        elif finalize:
             if background:
-                self.finalize_in_background(session.id, auto_transcribe=auto_transcribe)
+                self._submit_finalize(session.id, auto_transcribe=auto_transcribe)
             else:
                 self.finalize_session(session.id, auto_transcribe=auto_transcribe)
 
@@ -783,7 +903,13 @@ class SessionManager:
                 self._worker.wait_idle(session_id)
             self._worker.forget_session(session_id)
 
-            if auto_transcribe:
+            mode = self.session_processing_mode(session_id)
+            if mode is not None:
+                outcome['processing_mode'] = mode
+            if auto_transcribe and mode == PROCESSING_LIGHT:
+                outcome['transcribed'] = self._transcribe_missing(
+                    session_id, self._progress_reporter(session_id, name))
+            elif auto_transcribe:
                 outcome['transcribed'] = self._transcribe_missing(session_id)
 
             if not self.db.get_session(session_id):
@@ -812,6 +938,10 @@ class SessionManager:
             outcome['error'] = str(e)
             logger.exception(f'Finalizing session {session_id} failed')
             self._update_status(f'Finishing session {session_id} failed: {e}', is_error=True)
+        finally:
+            self._processing_progress.pop(session_id, None)
+            with self._light_lock:
+                self._light_submitted.discard(session_id)
         self.queue_audio_retention()
         return outcome
 
@@ -983,11 +1113,172 @@ class SessionManager:
         )
 
     def finalize_pending_sessions(self) -> List[int]:
-        """Queue finalization of sessions a previous run left unfinished."""
-        pending = self.db.list_sessions_needing_finalize()
-        for session_id in pending:
-            self.finalize_in_background(session_id)
+        """Queue finalization of sessions a previous run left unfinished.
+        Light sessions still waiting for their trigger stay queued (BU180)."""
+        pending = []
+        for session_id in self.db.list_sessions_needing_finalize():
+            if self._light_waiting(session_id):
+                continue
+            pending.append(session_id)
+            self._submit_finalize(session_id)
+        if self.light_waiting_ids():
+            self._ensure_light_timer()
         return pending
+
+    # -- processing modes (BU180) ------------------------------------------------
+
+    def _mode_path(self, session_id: int) -> Path:
+        return self._get_session_path(session_id) / _MODE_FILE
+
+    def set_session_processing_mode(self, session_id: int, mode: str) -> None:
+        """Store the mode with the session's own files (no schema change)."""
+        if mode not in PROCESSING_MODES:
+            raise ValueError(f'Unknown processing mode: {mode}')
+        path = self._mode_path(session_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'mode': mode}))
+        os.replace(tmp, path)
+
+    def session_processing_mode(self, session_id: int) -> Optional[str]:
+        """The session's mode, or None for sessions recorded before BU180."""
+        try:
+            mode = json.loads(self._mode_path(session_id).read_text()).get('mode')
+        except (OSError, ValueError, AttributeError):
+            return None
+        return mode if mode in PROCESSING_MODES else None
+
+    def light_trigger(self) -> str:
+        trigger = self._audio_preference(LIGHT_TRIGGER_PREFERENCE, LIGHT_AFTER_MEETING)
+        return trigger if trigger in LIGHT_TRIGGERS else LIGHT_AFTER_MEETING
+
+    def _light_idle_seconds(self) -> float:
+        try:
+            minutes = int(self._audio_preference(LIGHT_IDLE_MINUTES_PREFERENCE, DEFAULT_LIGHT_IDLE_MINUTES))
+        except (TypeError, ValueError):
+            minutes = DEFAULT_LIGHT_IDLE_MINUTES
+        return max(1, minutes) * 60.0
+
+    def light_trigger_phrase(self) -> str:
+        trigger = self.light_trigger()
+        if trigger == LIGHT_PLUGGED_IN:
+            return 'when the laptop is plugged in'
+        if trigger == LIGHT_IDLE:
+            return f'after the computer is idle for {int(self._light_idle_seconds() // 60)} min'
+        return 'now'
+
+    def _light_waiting(self, session_id: int) -> bool:
+        """True for a stopped Light session whose trigger isn't met yet."""
+        if self.session_processing_mode(session_id) != PROCESSING_LIGHT:
+            return False
+        return not self._light_trigger_met()
+
+    def light_queue(self) -> List[int]:
+        """Stopped Light sessions not transcribed yet. Survives restarts:
+        they keep ``needs_finalize`` until finalization completes."""
+        try:
+            ids = self.db.list_sessions_needing_finalize()
+        except Exception:  # noqa: BLE001
+            return []
+        return [sid for sid in ids if self.session_processing_mode(sid) == PROCESSING_LIGHT]
+
+    def light_waiting_ids(self) -> set:
+        """Light sessions waiting for their trigger (not yet handed to the job thread)."""
+        queued = set(self.light_queue())
+        with self._light_lock:
+            return queued - self._light_submitted
+
+    def sessions_in_progress(self) -> set:
+        """Sessions with an after-the-meeting transcription running."""
+        return set(self._processing_progress.copy())
+
+    def is_light_queued(self, session_id: int) -> bool:
+        return session_id in self.light_waiting_ids()
+
+    def processing_progress(self, session_id: int) -> Optional[int]:
+        """Percent of an after-the-meeting transcription in progress, or None."""
+        return self._processing_progress.get(session_id)
+
+    def _progress_reporter(self, session_id: int, name: str) -> Callable[[int, int], None]:
+        last = {'step': -1}
+
+        def report(done: int, total: int) -> None:
+            percent = int(100 * done / total) if total else 100
+            self._processing_progress[session_id] = percent
+            if percent // 10 != last['step']:
+                last['step'] = percent // 10
+                self._update_status(f"Transcribing '{name}'… {percent}%")
+        self._processing_progress[session_id] = 0
+        return report
+
+    def _light_trigger_met(self) -> bool:
+        trigger = self.light_trigger()
+        if trigger == LIGHT_AFTER_MEETING:
+            return True
+        live = self.current_session
+        if live is not None and live.status in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED):
+            return False  # never compete with a recording
+        if trigger == LIGHT_PLUGGED_IN:
+            try:
+                return self.on_battery_probe() is not True  # unknown = a desktop on mains
+            except Exception:  # noqa: BLE001
+                return True
+        try:
+            idle = self.idle_seconds_probe()
+        except Exception:  # noqa: BLE001
+            idle = None
+        if idle is not None:
+            return idle >= self._light_idle_seconds()
+        try:
+            quiet = self.quiet_probe()
+        except Exception:  # noqa: BLE001
+            quiet = None
+        if quiet is None:
+            return True  # no way to tell: never hold the transcript back forever
+        if not quiet:
+            self._quiet_since = None
+            return False
+        now = time.monotonic()
+        if self._quiet_since is None:
+            self._quiet_since = now
+        return now - self._quiet_since >= self._light_idle_seconds()
+
+    def check_light_queue(self) -> List[int]:
+        """Hand queued Light sessions to the job thread once their trigger is
+        met. Cheap: the light timer calls it once a minute."""
+        queued = sorted(self.light_waiting_ids())
+        if not queued or not self._light_trigger_met():
+            return []
+        for session_id in queued:
+            self._submit_finalize(session_id)
+        return queued
+
+    def _submit_finalize(self, session_id: int, auto_transcribe: bool = True) -> None:
+        if self.session_processing_mode(session_id) == PROCESSING_LIGHT:
+            with self._light_lock:
+                self._light_submitted.add(session_id)
+        self.finalize_in_background(session_id, auto_transcribe=auto_transcribe)
+
+    def _ensure_light_timer(self) -> None:
+        """A daemon thread that wakes once a minute while Light sessions wait."""
+        with self._light_lock:
+            if self._light_thread is not None and self._light_thread.is_alive():
+                return
+            self._light_stop.clear()
+            self._light_thread = threading.Thread(target=self._light_loop, name='light-queue', daemon=True)
+            self._light_thread.start()
+
+    def _light_loop(self) -> None:
+        try:
+            while not self._light_stop.wait(LIGHT_CHECK_SECONDS):
+                try:
+                    self.check_light_queue()
+                    if not self.light_waiting_ids():
+                        return
+                except Exception:  # noqa: BLE001 - keep checking
+                    logger.exception('Checking the Light transcription queue failed')
+        finally:
+            self.db.release_thread_connection()
 
     def submit_job(self, label: str, fn: Callable[[], Any],
                    on_done: Optional[JobCallback] = None) -> None:
@@ -1349,6 +1640,9 @@ class SessionManager:
             except Exception as e:  # noqa: BLE001
                 logger.error(f'Failed to stop session on close: {e}')
 
+        self._light_stop.set()  # queued Light sessions resume on the next start
+        if self._light_thread is not None:
+            self._light_thread.join(timeout=1.0)
         # Let the last queued chunks finish; leftovers are handled next start.
         self._worker.stop(drain_timeout=CLOSE_DRAIN_SECONDS)
         # A diarization stops between segments; one that doesn't in time is
