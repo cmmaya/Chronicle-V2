@@ -1,4 +1,5 @@
 """Configuration settings for Chronicle application."""
+import os
 
 # The one version number (BU126): the .exe version resource, the installer
 # name, the setup wizard and Settings > About all read it from here.
@@ -530,3 +531,61 @@ def set_selected_model(model_id: str) -> bool:
         _selected_model = model_id
         return True
     return False
+
+
+# AI provider layer (BU185). Every AI call goes through src/ai/providers.py.
+# "kind" picks the wire format: "openai" (chat completions, shared by OpenRouter,
+# OpenAI, Ollama and LM Studio) or "anthropic" (Messages API). OpenRouter's key
+# comes from secrets.get_api_key(); the others from "key_env". Local servers
+# need no key. "url_env" points a provider at another server.
+AI_PROVIDERS = {
+    "openrouter": {"label": "OpenRouter", "kind": "openai",
+                   "base_url": "https://openrouter.ai/api/v1"},
+    "openai": {"label": "OpenAI", "kind": "openai", "base_url": "https://api.openai.com/v1",
+               "key_env": "OPENAI_API_KEY", "url_env": "OPENAI_BASE_URL"},
+    "anthropic": {"label": "Anthropic", "kind": "anthropic",
+                  "base_url": "https://api.anthropic.com/v1", "key_env": "ANTHROPIC_API_KEY"},
+    "ollama": {"label": "Ollama (local)", "kind": "openai", "needs_key": False,
+               "base_url": "http://localhost:11434/v1", "url_env": "OLLAMA_BASE_URL"},
+    "lmstudio": {"label": "LM Studio (local)", "kind": "openai", "needs_key": False,
+                 "base_url": "http://localhost:1234/v1", "url_env": "LMSTUDIO_BASE_URL"},
+    "custom": {"label": "Custom (OpenAI-compatible)", "kind": "openai", "needs_key": False,
+               "base_url": "http://localhost:8080/v1", "key_env": "CHRONICLE_AI_KEY",
+               "url_env": "CHRONICLE_AI_BASE_URL"},
+}
+
+DEFAULT_AI_PROVIDER = "openrouter"
+_ai_provider = os.getenv("CHRONICLE_AI_PROVIDER", DEFAULT_AI_PROVIDER)
+
+# Per-task model. None = the model the caller asks for (today: the selected
+# model or the feature's own default). Set an entry to use a provider-specific
+# model (e.g. "llama3.2" on Ollama) for that task.
+AI_TASKS = ("summary", "assistant", "live_answer", "live_detector", "vision")
+TASK_MODELS = {task: None for task in AI_TASKS}
+
+
+def get_ai_provider() -> str:
+    """Active AI provider name (a key of AI_PROVIDERS); OpenRouter by default."""
+    return _ai_provider if _ai_provider in AI_PROVIDERS else DEFAULT_AI_PROVIDER
+
+
+def set_ai_provider(name: str) -> bool:
+    global _ai_provider
+    if name in AI_PROVIDERS:
+        _ai_provider = name
+        return True
+    return False
+
+
+def get_task_model(task: str, default: str = None) -> str:
+    """Model for ``task``: its TASK_MODELS entry, else ``default``, else the
+    selected model."""
+    if task not in TASK_MODELS:
+        raise ValueError(f"Unknown AI task '{task}'")
+    return TASK_MODELS[task] or default or get_selected_model()
+
+
+def set_task_model(task: str, model_id: str = None) -> None:
+    if task not in TASK_MODELS:
+        raise ValueError(f"Unknown AI task '{task}'")
+    TASK_MODELS[task] = model_id or None

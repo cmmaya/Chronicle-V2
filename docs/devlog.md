@@ -1018,3 +1018,29 @@ Important Decisions:
 Recovery Notes:
 - Not yet through the interface: `src/diarization/job.py` (`transcribe_array`) and `SessionManager._unload_idle_models`. BU178 can move them.
 - Tests: transcription tests 35 passed; full suite (legacy collection-error files ignored, as noted in BU120) only the pre-existing assistant/OpenRouter-auth failures, also failing at the parent commit.
+
+## BU185
+
+Summary:
+Added an AI provider layer so every AI feature can talk to OpenRouter, OpenAI, Anthropic or a local
+OpenAI-compatible server (Ollama, LM Studio, custom URL). OpenRouter stays the default; nothing changes
+for existing users. `OpenRouterClient` keeps its public API and delegates to the configured provider.
+
+Files Changed:
+- src/ai/providers.py (new): Provider protocol, OpenAICompatibleProvider, AnthropicProvider, get_provider, shared httpx client, image helpers
+- src/assistant/openrouter_client.py: delegates to the provider; exceptions re-exported
+- src/config.py: AI_PROVIDERS, get/set_ai_provider, TASK_MODELS, get/set_task_model
+- tests/test_bu185.py (new)
+
+Important Decisions:
+- Messages stay in the OpenAI shape everywhere; AnthropicProvider converts them (system prompt, image blocks).
+- OpenRouter-only extras (provider routing, `reasoning`, Referer/X-Title headers) are only sent by the openrouter provider.
+- Non-OpenRouter keys come from env vars for now; storing them in the credential store is BU186's settings work.
+- `src/ai/` has no `__init__.py` (namespace package) to stay within Allowed Files.
+- Per-task models default to None, so callers keep using the model they ask for until a task model is set.
+
+Recovery Notes:
+- `src/summarization/generator.py` still posts to OpenRouter directly with `requests`; route it through `OpenRouterClient(task="summary")` in BU186.
+- Callers (service, window, context_generator) don't pass `task=` yet; BU186 should wire them.
+- Owner check: with Ollama running, `CHRONICLE_AI_PROVIDER=ollama python -c "from src.assistant.openrouter_client import OpenRouterClient as C; print(C(model='llama3.2').chat([{'role':'user','content':'hi'}]))"` offline. In the app the selected OpenRouter model id is still sent until task models are set (BU186).
+- tests/test_openrouter_client.py (3) and tests/test_assistant_service.py fail before and after this BU: they reach the live OpenRouter API, so their result depends on the network/key.
