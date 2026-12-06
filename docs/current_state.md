@@ -7,6 +7,11 @@
 - BU171 done: Settings → "Storage & Performance" page (between Audio and Model) shows disk usage from `src/storage/usage.py` (`total_usage(data_dir)`, run on `UsageThread`) and the data folder. Later Track A BUs add their controls to its placeholder cards (Audio files, Screenshots, Transcription engine, Background work). `MainWindow._get_preference(key, default)` / `_set_preference(key, value)` are the shared preference helpers.
 - BU178 done (owner check pending). Groq, OpenAI and Deepgram engines support opt-in transcription with system keychain credentials. Live failures can mark the session for BU180 to retry. BU179 owns Settings and the provider selection flow.
 - BU189 done. Schema v7 adds local folders and tags. Deleting a folder unfiles its sessions, and retrieval tools can search within a folder. BU190 adds the interface.
+- BU190 done (owner check pending). All Sessions has a folder sidebar with drag-and-drop, tag chips and a
+  tag filter; Start Session has a Folder picker (pref `new_session_folder_id`); the assistant scope list
+  gains "Folder: …" items (`folder:<id>`), routed with `route_sessions(..., folder_id=)` and
+  `AssistantAnswerService.ask/ask_async(folder_id=)`. Settings → General has folder defaults
+  (`show_tags_on_cards`) and Manage folders. No schema change.
 - BU187 done. `chronicle --mcp` runs a stdio MCP server (`src/mcp_server/server.py`, hand-written JSON-RPC, no new dependency) over a read-only SQLite connection (`ReadOnlyDatabase`). Preferences: `mcp_enabled` (default off), `mcp_tools`, `mcp_allow_transcripts` (default off).
 - BU188 done (owner check pending). Settings → Integrations → AI coding tools copies Claude Code, Codex or JSON setup and controls readable data and exposed tools. Restart clients after access changes. The Windows packaged stdio launch needs verification.
 

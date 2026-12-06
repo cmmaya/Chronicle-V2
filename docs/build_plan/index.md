@@ -201,7 +201,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU187 | MCP Server: Let Coding Agents Read Your Sessions | Done | BU185 | BU188 |
 | BU188 | Connect To Claude Code / Codex Settings Page | Done (owner check pending) | BU186, BU187 | BU189 |
 | BU189 | Folders And Tags (Data Model) | Done | BU105 | BU190 |
-| BU190 | Folders In The Interface And Folder-Wide Questions | In Progress (Claude subagent) | BU189 | BU191 |
+| BU190 | Folders In The Interface And Folder-Wide Questions | Done (owner check pending) | BU189 | BU191 |
 | BU191 | Live Notepad | Done (owner check pending) | BU157 | BU192 |
 | BU192 | Enhance My Notes | In Progress (Claude subagent) | BU185, BU191 | BU193 |
 | BU193 | Custom Templates | Done (owner check pending) | BU189 | BU194 |
