@@ -359,6 +359,16 @@ class ChronicleMcpServer:
 
     def _tool_get_action_items(self, a: Dict[str, Any]) -> Dict[str, Any]:
         s = self._resolve(a.get("session"))
+        try:  # BU198 table; databases from before schema v12 do not have it
+            rows = self._db.list_action_items(s["id"])
+        except Exception:  # noqa: BLE001
+            rows = []
+        if rows:
+            return {"session": self._brief(s),
+                    "action_items": [{"id": x["id"], "task": x["text"], "owner": x["owner"],
+                                      "due_date": x["due_date"], "done": bool(x["done"])}
+                                     for x in rows[:MAX_ITEMS]],
+                    "note": None}
         items = [x for x in self._db.get_summaries(s["id"])
                  if "action" in str(x.get("summary_type", "")).lower()]
         return {"session": self._brief(s),

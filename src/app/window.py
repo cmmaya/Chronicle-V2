@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .templates_dialog import TemplateSessionManager, fill_template_combo, show_template_error
 from .documents_dialog import SessionDocumentsDialog
+from .action_items_dialog import ActionItemsDialog
 from .start_session_popover import StartSessionPopover, default_session_name
 from .pixel_theme import app_qss, asset_path
 from . import theme
@@ -2378,6 +2379,11 @@ class MainWindow(QMainWindow):
             )
             bottom_row.addWidget(expand_button, 0)
             bottom_row.addWidget(collapse_button, 0)
+            items_button = pixel_mini_button("Action items", width=150, height=42)
+            items_button.setToolTip("Tasks, owners and due dates found in this session")
+            items_button.clicked.connect(
+                lambda: self._open_action_items(session_id, session_name, dialog))
+            bottom_row.addWidget(items_button, 0)
             bottom_row.addStretch(1)
             close_button = PixelButton("Close")
             close_button.setFixedWidth(120)
@@ -8488,6 +8494,10 @@ class MainWindow(QMainWindow):
         export_folder_btn.setToolTip("Save a folder’s sessions as a ZIP of Markdown files")
         export_folder_btn.clicked.connect(lambda: self._export_folder(dialog))
         title_row.addWidget(export_folder_btn, 0)
+        open_items_btn = QPushButton("Open action items")
+        open_items_btn.setToolTip("Everything still to do across your sessions")
+        open_items_btn.clicked.connect(lambda: self._open_action_items(None, "", dialog))
+        title_row.addWidget(open_items_btn, 0)
         layout.addLayout(title_row)
 
         # Filter row: free-text search plus the segmented status filter.
@@ -8946,6 +8956,9 @@ class MainWindow(QMainWindow):
             lambda: self._open_session_documents(session_id, session_name, dialog))
         if trans_ready and self._notepad is not None:  # BU192
             menu.addAction("Enhance notes…", lambda: self._notepad.enhance(session_id, self))
+        if trans_ready:  # BU198
+            menu.addAction("Action items…",
+                           lambda: self._open_action_items(session_id, session_name, dialog))
         menu.addAction("Export…", lambda: self._export_session(session, dialog))
         self._add_folder_actions(menu, session, dialog)  # BU190
         menu.addAction("Rename…",
@@ -9653,6 +9666,16 @@ class MainWindow(QMainWindow):
         self.session_manager.submit_job(
             'read document', fn,
             lambda result, error: self._post_to_ui(lambda: on_done(result, error)))
+
+    def _open_action_items(self, session_id: Optional[int], session_name: str,
+                           parent: Optional[QWidget] = None):
+        """Open the action items list of a session, or the open items of all (BU198)."""
+        items = ActionItemsDialog(
+            self.session_manager.db, self, self._run_document_job, session_id, session_name,
+            parent or self)
+        items.setAttribute(Qt.WA_DeleteOnClose, True)
+        items.open()
+        return items
 
     def _open_session_documents(self, session_id: int, session_name: str,
                                 parent: Optional[QWidget] = None):

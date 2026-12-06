@@ -47,6 +47,13 @@
   folder (`src/diarization/voiceprints.py`), not in the database. Diarization computes speaker embeddings
   only while the setting is on and suggests names, shown as "Name (suggested)" until confirmed by renaming.
 
+- BU198 done (owner check pending). Schema v12 adds `action_items`. `src/summarization/action_items.py`
+  asks the AI service for JSON (task, owner, due, transcript second), resolves relative dates against the
+  session date and stores them; it runs after each summary (pref `action_items_auto`, default on) and from
+  "Find action items" in `src/app/action_items_dialog.py`. Prefs: `action_items_auto`,
+  `action_items_my_name`, `action_items_due_time`. MCP `get_action_items` and the export Action items
+  section read the table first and fall back to the old summary text.
+
 ## Target Architecture
 
 Chronicle is a local-first desktop app for developers and students (see docs/project_brief.md).
