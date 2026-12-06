@@ -56,12 +56,11 @@ def session(tmp_path, qapp):
 def test_markdown_only_includes_selected_sections(session, section, expected):
     db, session_id = session
     db.connection.executescript("""
-        CREATE TABLE session_notes (session_id, block_id, text, timestamp, updated_at);
-        CREATE TABLE session_speakers (session_id, label, name);
+        CREATE TABLE IF NOT EXISTS session_notes (session_id, block_id, text, timestamp, updated_at);
     """)
     db.connection.execute("INSERT INTO session_notes VALUES (?, 'a', 'My private note', 1, 1)",
                           (session_id,))
-    db.connection.execute("INSERT INTO session_speakers VALUES (?, '2', 'Ana')", (session_id,))
+    db.connection.execute("INSERT INTO session_speakers (session_id, label, name) VALUES (?, 2, 'Ana')", (session_id,))
     text = exporter.load_session(db, session_id, [section]).markdown()
     assert expected in text
     assert f"## {exporter.SECTIONS[section]}\n" in text
@@ -125,9 +124,7 @@ def test_write_all_formats(session, tmp_path):
 def test_folder_zip_includes_only_members_and_preserves_screenshot_links(session, tmp_path):
     db, session_id = session
     db.connection.executescript("""
-        CREATE TABLE folders (id INTEGER PRIMARY KEY, name);
-        INSERT INTO folders VALUES (1, 'Project'), (2, 'Empty');
-        ALTER TABLE sessions ADD COLUMN folder_id INTEGER;
+        INSERT INTO folders (id, name) VALUES (1, 'Project'), (2, 'Empty');
     """)
     other = db.create_session("External", datetime(2026, 12, 6), status="stopped")
     duplicate = db.create_session("Planning / Review", datetime(2026, 12, 6, 11), status="stopped")
