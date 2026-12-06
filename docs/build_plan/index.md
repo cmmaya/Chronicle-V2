@@ -188,7 +188,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU174 | Audio Retention Setting | Pending | BU173 | BU175 |
 | BU175 | Storage Breakdown And Clean-Up Actions | Pending | BU174 | BU176 |
 | BU176 | Lighter Screenshots | Pending | BU171 | BU177 |
-| BU177 | Transcription Engine Interface | In Progress (Claude subagent) | BU105 | BU178 |
+| BU177 | Transcription Engine Interface | Done | BU105 | BU178 |
 | BU178 | Cloud Transcription Engines | Pending | BU177 | BU179 |
 | BU179 | Transcription Settings And Privacy Notice | Pending | BU171, BU178 | BU180 |
 | BU180 | Processing Modes: Live, Light, Or After The Meeting | Pending | BU173, BU179 | BU181 |

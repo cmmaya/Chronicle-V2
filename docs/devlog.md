@@ -994,3 +994,27 @@ Recovery Notes:
 - Ready for BU024 to handle deduplication of overlapping transcriptions
 - Chunks are saved to `session_path/audio/<source>/` directory
 - Total chunks logged after recording stops
+
+---
+
+## BU177
+
+Summary:
+Added the `TranscriptionEngine` interface so speech-to-text engines can be swapped (cloud engines in BU178). Parakeet is wrapped as a pass-through adapter; live worker and batch processor now depend only on the interface. No behaviour change: the adapter calls the same shared model methods with the same arguments.
+
+Files Changed:
+- src/transcription/engines.py (new): `TranscriptionEngine` protocol, `ParakeetEngine` adapter, `FileEngineView`, `as_engine()`, `get_engine(preferences)`
+- src/transcription/processor.py: `self.engine` via `get_engine()` / `as_engine()`; `transcribe_file` instead of `whisper.transcribe`; shared model still never unloaded by the processor
+- src/transcription/worker.py: optional `engine=` and optional transcriber; load checks via the interface; `LiveTranscriber` routed through `FileEngineView`
+- tests/test_bu177.py (new, 7 tests)
+- docs: BU177.md, build_plan/index.md, current_state.md, devlog.md
+
+Important Decisions:
+- Protocol adds `load()` / `is_loaded()` beyond the spec's list: the worker preloads the model and reports "Loading speech model…".
+- `live.py` and `session_manager.py` are outside Allowed Files, so the worker repoints `transcriber.engine` to a `FileEngineView` of the interface engine instead of changing `LiveTranscriber`.
+- `as_engine()` wraps old file-API engines so existing callers/tests passing `ParakeetEngine` or fakes keep working.
+- `get_engine` falls back to Parakeet on an unknown value (logged) rather than raising.
+
+Recovery Notes:
+- Not yet through the interface: `src/diarization/job.py` (`transcribe_array`) and `SessionManager._unload_idle_models`. BU178 can move them.
+- Tests: transcription tests 35 passed; full suite (legacy collection-error files ignored, as noted in BU120) only the pre-existing assistant/OpenRouter-auth failures, also failing at the parent commit.
