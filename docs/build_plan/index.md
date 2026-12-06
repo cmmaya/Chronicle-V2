@@ -210,7 +210,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU196 | Name The Speakers | Done | BU169 | BU197 |
 | BU197 | Remember Voices Across Sessions | Done (owner check pending) | BU196 | BU198 |
 | BU198 | Action Items | In Progress (Claude subagent) | BU185 | BU199 |
-| BU199 | Study Mode | In Progress (Claude subagent) | BU190, BU193 | BU200 |
+| BU199 | Study Mode | Done (owner check pending) | BU190, BU193 | BU200 |
 | BU200 | Read The Calendar To Prepare Sessions | Pending | BU189 | BU201 |
 | BU201 | Pre-Meeting Briefs | Pending | BU198, BU200 | BU202 |
 | BU202 | Detect Meetings Automatically | Pending | BU200 | BU203 |
