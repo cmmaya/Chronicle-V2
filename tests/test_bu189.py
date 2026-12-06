@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from src.assistant.tools import AssistantRetrievalTools
-from src.storage.database import Database
+from src.storage.database import SCHEMA_VERSION, Database
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def test_v6_migration_preserves_session_and_creates_backup(tmp_path):
 
     database = Database(str(path))
     database.connect()
-    assert database.connection.execute('PRAGMA user_version').fetchone()[0] == 7
+    assert database.connection.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
     assert database.get_session(17)['name'] == 'Existing session'
     assert database.get_session(17)['folder_id'] is None
     database.disconnect()

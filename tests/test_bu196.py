@@ -21,9 +21,7 @@ def test_migration_keeps_v7_folder_and_session_data(db, tmp_path):
     with sqlite3.connect(path) as conn:
         conn.execute("DROP TRIGGER delete_session_speakers")
         conn.execute("DROP TABLE session_speakers")
-        conn.execute("CREATE TABLE folders (id INTEGER PRIMARY KEY)")
-        conn.execute("ALTER TABLE sessions ADD COLUMN folder_id INTEGER REFERENCES folders(id)")
-        conn.execute("INSERT INTO folders VALUES (7)")
+        conn.execute("INSERT INTO folders (id, name) VALUES (7, 'Course')")
         conn.execute("UPDATE sessions SET folder_id = 7 WHERE id = ?", (session,))
         conn.execute("PRAGMA user_version = 7")
 
