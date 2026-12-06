@@ -805,9 +805,9 @@ class SettingsDialog(QDialog):
         self.storage_breakdown_label = _label("", MUTED, 9.5, wrap=True)
         card.body.addWidget(self.storage_breakdown_label)
         layout.addWidget(card)
-        # Sections filled in by later optimisation BUs (BU172-BU183).
+        self._build_audio_files_cards(layout)
+        # Sections filled in by later optimisation BUs (BU173-BU183).
         for title, text in (
-                ("Audio files", "Choices for how recorded audio is kept will appear here."),
                 ("Screenshots", "Choices for screenshot size and retention will appear here."),
                 ("Transcription engine", "Choices for the speech-to-text engine will appear here."),
                 ("Background work", "Limits for memory and CPU used by background jobs will appear here.")):
@@ -816,6 +816,77 @@ class SettingsDialog(QDialog):
         self._usage_thread.measured.connect(self._on_usage_measured)
         self._usage_thread.start()
         return "How much disk, memory and CPU Chronicle uses."
+
+    def _build_audio_files_cards(self, layout) -> None:
+        """Audio compression choices (BU172)."""
+        from ..audio import compactor
+        w = self._window
+        self.compress_toggle = PixelToggle(bool(w._get_preference("compress_audio_after_session", True)))
+        self.compress_toggle.toggled.connect(
+            lambda value: w._set_preference("compress_audio_after_session", bool(value)))
+        layout.addWidget(_SettingCard(
+            "Compress audio after each session",
+            "Shrinks a finished session's audio to about a tenth of its size. "
+            "Playback and transcripts are not affected.",
+            self.compress_toggle))
+
+        self.quality_combo = QComboBox()
+        self.quality_combo.setMinimumWidth(220)
+        for key, text in (("small", "Small (16 kbps)"), ("balanced", "Balanced (24 kbps)"),
+                          ("high", "High (32 kbps)")):
+            self.quality_combo.addItem(text, key)
+        saved = w._get_preference("audio_compression_quality", compactor.DEFAULT_QUALITY)
+        self.quality_combo.setCurrentIndex(max(0, self.quality_combo.findData(saved)))
+        self.quality_combo.currentIndexChanged.connect(
+            lambda _i: w._set_preference("audio_compression_quality", self.quality_combo.currentData()))
+        layout.addWidget(_SettingCard(
+            "Audio quality",
+            "Higher quality keeps more detail but takes more disk space. "
+            "Balanced is good for speech.",
+            self.quality_combo))
+
+        self.compact_button = _centered_button("Compact now", 140)
+        self.compact_button.clicked.connect(self._compact_existing_sessions)
+        card = _SettingCard(
+            "Compact audio of existing sessions",
+            "Compress sessions recorded before this setting existed. Runs in the "
+            "background; you can keep using Chronicle.",
+            self.compact_button)
+        self.compact_status_label = _label("", MUTED, 9.5, wrap=True)
+        card.body.addWidget(self.compact_status_label)
+        layout.addWidget(card)
+
+    def _compact_existing_sessions(self):
+        from ..storage.usage import format_bytes
+        manager = getattr(self._window, "session_manager", None)
+        if manager is None:
+            self.compact_status_label.setText("Chronicle is still starting. Try again in a moment.")
+            return
+        self.compact_button.setEnabled(False)
+        self.compact_status_label.setText("Compacting audio…")
+        window = self._window
+
+        def show(text: str):
+            def apply():
+                try:
+                    self.compact_button.setEnabled(True)
+                    self.compact_status_label.setText(text)
+                except RuntimeError:  # dialog closed meanwhile
+                    pass
+            window._post_to_ui(apply)
+
+        def done(summary, error):
+            if error is not None or summary is None:
+                show("Could not compact the audio. Your recordings were not changed; try again later.")
+            elif summary["failed"]:
+                show(f"Compacted {summary['sessions']} sessions ({format_bytes(summary['bytes_saved'])} saved). "
+                     f"{summary['failed']} could not be compacted and were kept as they are.")
+            elif summary["sessions"]:
+                show(f"Compacted {summary['sessions']} sessions, {format_bytes(summary['bytes_saved'])} saved.")
+            else:
+                show("All sessions are already compacted.")
+
+        manager.submit_job("compact existing audio", manager.compact_existing_sessions, done)
 
     def _on_usage_measured(self, usage):
         from ..storage.usage import format_bytes

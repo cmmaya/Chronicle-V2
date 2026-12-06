@@ -9,6 +9,7 @@
 - BU187 done. `chronicle --mcp` runs a stdio MCP server (`src/mcp_server/server.py`, hand-written JSON-RPC, no new dependency) over a read-only SQLite connection (`ReadOnlyDatabase`). Preferences: `mcp_enabled` (default off), `mcp_tools`, `mcp_allow_transcripts` (default off); BU188 adds the Settings page.
 
 - BU196 done. Schema v8 adds session speaker names. Names appear in transcripts, text downloads, assistant evidence, and search. First-run setup accepts an optional display name, and Settings → General controls the name and suggestions from earlier sessions.
+- BU172 done: `src/audio/compactor.py` merges a session's WAV chunks into `audio/<source>.opus` + `<source>.index.json` after finalization (pref `compress_audio_after_session`, quality `audio_compression_quality`; Settings → Storage & Performance → Audio files). Diarization/re-transcription of compacted sessions waits for BU173.
 
 ## Target Architecture
 

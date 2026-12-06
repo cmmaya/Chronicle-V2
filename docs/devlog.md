@@ -1143,3 +1143,26 @@ Added local names for diarized speakers. A speaker label opens Rename speaker in
 
 - Full suite: only the known failures (assistant_service, openrouter_client, bu114/116/117/147/149/152) and the 6 legacy collection errors.
 - Manual check still to do: register `chronicle --mcp` in Claude Code and list and search sessions.
+## BU172
+
+Summary:
+Finished sessions' audio is now compressed automatically. After live transcription is saved, `finalize_session` merges each source's WAV chunks (time order, overlap removed) into `audio/<source>.opus` with an `audio/<source>.index.json` mapping each chunk's timestamps to offsets, then deletes the WAVs and their JSON metadata. Settings → Storage & Performance → Audio files has the on/off switch (default on), the quality choice (16/24/32 kbps, default 24) and a "Compact now" button for older sessions.
+
+Files Changed:
+- src/audio/compactor.py (new): compact_session, bitrate_for, has_wav_chunks, has_compacted_audio
+- src/app/session_manager.py: compaction step in finalize_session, compact_session_audio, compact_existing_sessions, preference reading, friendlier diarization refusal for compacted sessions
+- src/app/settings_dialog.py: _build_audio_files_cards (replaces the "Audio files" placeholder), _compact_existing_sessions
+- tests/test_bu172.py (new, 17 tests)
+- docs: BU172.md, index.md, features.md, current_state.md, devlog.md
+
+Important Decisions:
+- Live chunk files begin with the ~1 s overlap while their timestamps cover only the new audio, so the compactor keeps the last (end - start) seconds of each file. Imported chunks (`_import`) don't overlap and are kept whole.
+- No silence is inserted for gaps (VAD-skipped chunks); the index offsets carry the timeline.
+- Safety order: encode to `.part`, decode back and compare duration (+-1 s), write index, rename both, then delete WAVs. Any failure removes the `.part` files and keeps every WAV. A rerun after a crash between rename and delete removes only WAVs listed in the verified index; newer chunks (resumed session) stay as WAV.
+- SessionManager reads `compress_audio_after_session` / `audio_compression_quality` straight from preferences.json (it has no window reference; window.py is outside Allowed Files). No schema change.
+- Feedback is via the status bar ("Compacting audio…", then space saved), not a session-card label: window.py/session card are outside Allowed Files.
+
+Recovery Notes:
+- Diarization and re-transcription still read WAVs; until BU173 a compacted session reports "speaker detection ... not available yet" instead of "no audio". BU173 should read `<source>.opus` via the index.
+- Deleting compacted audio and retention belong to BU174.
+- Owner check (optional): record a short session, stop it, confirm `sessions/session_NNN/audio/mic.opus` appears and the chunk folders are empty, and that "Compact now" handles an older session.

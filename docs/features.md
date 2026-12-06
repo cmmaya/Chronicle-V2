@@ -108,7 +108,7 @@ Design rules for every feature:
 | API keys in the system credential store | Available | Settings → API Key |
 | Data folder separate from the install folder | Available | Chosen in the setup wizard |
 | Storage & Performance page with disk usage | Available (BU171) | Settings → Storage & Performance: total disk used, split into audio, screenshots, documents, database and models; data folder path with an Open folder button. Measured in the background |
-| Compress audio after each session (~10× smaller) | Planned (BU172, BU173) | On by default; quality choice |
+| Compress audio after each session (~10× smaller) | Available (BU172); reading it back everywhere in BU173 | Settings → Storage & Performance → Audio files: a "Compress audio after each session" switch (on by default), a quality choice (Small 16 kbps, Balanced 24 kbps, High 32 kbps) and a "Compact now" button for older sessions. When a session finishes, its 5-second chunks are merged into one small file per source (mic, system) in the background; the status bar shows "Compacting audio…" then the space saved. The original audio is deleted only after the new file is checked |
 | Keep audio forever / N days / until transcribed; per-session pin | Planned (BU174) | Default: forever |
 | Per-session storage breakdown and clean-up | Planned (BU175) | |
 | Hardware check and recommended setup | Planned (BU181) | Setup wizard; "Check my computer again" |

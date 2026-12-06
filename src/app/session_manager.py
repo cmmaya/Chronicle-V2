@@ -1,4 +1,5 @@
 """Session manager for coordinating session lifecycle and components."""
+import json
 import logging
 import queue
 import shutil
@@ -10,6 +11,7 @@ from typing import Optional, List, Dict, Any, Callable
 from .. import paths
 from ..storage.database import Database, SESSION_ORIGIN_TEXT, TRANSCRIPT_SOURCE_INSERTED
 from ..transcription.text_import import read_transcript_paragraphs
+from ..audio import compactor
 from ..audio.importer import decode_audio_file, write_chunks, SAMPLE_RATE as IMPORT_SAMPLE_RATE
 from ..audio_capture.chunk import AudioChunk
 from ..audio_capture.core import DualSourceChunkedRecorder
@@ -763,6 +765,7 @@ class SessionManager:
 
             if not self.db.get_session(session_id):
                 return outcome
+            outcome['compacted'] = self._compact_after_finalize(session_id, name)
             has_transcripts = self.db.has_transcripts(session_id)
             if has_transcripts:
                 self.db.update_session(session_id, transcription_status='transcribed')
@@ -787,6 +790,70 @@ class SessionManager:
             logger.exception(f'Finalizing session {session_id} failed')
             self._update_status(f'Finishing session {session_id} failed: {e}', is_error=True)
         return outcome
+
+    # -- audio compaction (BU172) ----------------------------------------------
+
+    @staticmethod
+    def _audio_preference(key: str, default: Any) -> Any:
+        """One value from preferences.json (the settings dialog writes it)."""
+        try:
+            with open(paths.preferences_path(), 'r') as f:
+                return json.load(f).get(key, default)
+        except (OSError, ValueError, AttributeError):
+            return default
+
+    def compaction_enabled(self) -> bool:
+        return bool(self._audio_preference('compress_audio_after_session', True))
+
+    def _compaction_bitrate(self) -> int:
+        return compactor.bitrate_for(self._audio_preference('audio_compression_quality',
+                                                             compactor.DEFAULT_QUALITY))
+
+    def compact_session_audio(self, session_id: int) -> 'compactor.CompactResult':
+        """Merge the session's WAV chunks into one Opus file per source.
+        Blocking: run it with :meth:`submit_job`. Ignores the on/off setting."""
+        return compactor.compact_session(self._get_session_path(session_id), self._compaction_bitrate())
+
+    def _compact_after_finalize(self, session_id: int, name: str) -> bool:
+        """Compact when the setting is on. Never raises: the WAVs are simply
+        kept (and a later "compact existing sessions" run retries)."""
+        if not self.compaction_enabled() or not compactor.has_wav_chunks(self._get_session_path(session_id)):
+            return False
+        self._update_status(f"Compacting audio of '{name}'…")
+        try:
+            result = self.compact_session_audio(session_id)
+        except Exception as e:  # noqa: BLE001
+            logger.exception(f'Compacting audio of session {session_id} failed')
+            self._update_status(f"Could not compact the audio of '{name}'; it was kept as is.", is_error=True)
+            return False
+        if result.errors:
+            self._update_status(f"Could not compact all audio of '{name}'; it was kept as is. "
+                                'Try again from Settings > Storage & Performance.', is_error=True)
+        elif result.compacted:
+            from ..storage.usage import format_bytes
+            self._update_status(f"Audio of '{name}' compacted, {format_bytes(result.bytes_saved)} saved.")
+        return result.compacted
+
+    def compact_existing_sessions(self, progress: Optional[Callable[[int, int], None]] = None) -> Dict[str, int]:
+        """Compact every finished session recorded before BU172 (or whose
+        compaction failed). Blocking; ``progress(done, total)`` per session."""
+        busy = {self.current_session.id} if self.current_session else set()
+        todo = [s['id'] for s in self.db.list_sessions()
+                if s['id'] not in busy and s.get('status') not in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
+                and compactor.has_wav_chunks(self._get_session_path(s['id']))]
+        summary = {'sessions': 0, 'failed': 0, 'bytes_saved': 0}
+        for done, session_id in enumerate(todo, start=1):
+            try:
+                result = self.compact_session_audio(session_id)
+                summary['sessions'] += 1 if result.compacted else 0
+                summary['failed'] += 1 if result.errors else 0
+                summary['bytes_saved'] += result.bytes_saved
+            except Exception:  # noqa: BLE001
+                logger.exception(f'Compacting audio of session {session_id} failed')
+                summary['failed'] += 1
+            if progress:
+                progress(done, len(todo))
+        return summary
 
     def finalize_in_background(self, session_id: int, auto_transcribe: bool = True) -> None:
         """Queue :meth:`finalize_session`; ``session_finalized_callback``
@@ -886,6 +953,8 @@ class SessionManager:
             return 'An inserted transcript has no audio'
         audio = self._get_session_path(session_id) / 'audio'
         if not any(audio.glob('*/*.wav')):
+            if any(audio.glob('*.opus')):
+                return 'This session\'s audio was compacted to save space; speaker detection on it is not available yet'
             return 'This session has no audio'
         if db_session.get('transcription_status') != 'transcribed' or not self.db.has_transcripts(session_id):
             return 'Transcribe the session first'
