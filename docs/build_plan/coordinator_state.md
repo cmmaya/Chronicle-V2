@@ -7,7 +7,9 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 
 ## Running
 - BU213 Sync data model (schema v14) — Codex, chronicle-codex1, log ~/.codex-agents/chronicle-BU213 (BU207 dependency waived: no account fields used)
-- Maintenance: fix 5 legacy test collection errors — Codex, chronicle-codex2, log ~/.codex-agents/chronicle-testfix
+- Maintenance: make suite pass offline (34 'known' failures: live HTTP in unit tests, stale expectations, cp1252 fallback) — Codex, chronicle-codex2, log ~/.codex-agents/chronicle-greensuite
+
+Done this round: legacy test collection errors fixed (merge f04fc9b): 1646 passed, 34 failed (known), 0 collection errors.
 
 ## Integrating
 (none)
