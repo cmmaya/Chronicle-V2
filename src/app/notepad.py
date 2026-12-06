@@ -7,11 +7,15 @@ import re
 from time import time
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QTimer, Qt
+from PySide6.QtCore import QEvent, QTimer, Qt, Signal
 from PySide6.QtGui import QFont, QSyntaxHighlighter, QTextBlockUserData, QTextCharFormat
-from PySide6.QtWidgets import QLabel, QPlainTextEdit, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea,
+    QToolTip, QVBoxLayout, QWidget,
+)
 
 from ..assistant.service import AssistantAnswerService
+from ..summarization import enhance
 from .global_hotkey import GlobalHotkey, _HotkeyEventFilter
 
 logger = logging.getLogger(__name__)
@@ -153,8 +157,13 @@ class SessionNotepad(QWidget):
         self.editor.setEnabled(False)
         self.status = QLabel("Choose a session to take notes.")
         self.status.setWordWrap(True)
+        self._build_enhance_controls()
         layout = QVBoxLayout(self)
-        layout.addWidget(self.status)
+        top = QHBoxLayout()
+        top.addWidget(self.status, 1)
+        top.addWidget(self.undo_enhance_button)
+        top.addWidget(self.enhance_button)
+        layout.addLayout(top)
         layout.addWidget(self.editor, 1)
 
         self._autosave = QTimer(self, interval=self.AUTOSAVE_MS, singleShot=True)
@@ -200,6 +209,9 @@ class SessionNotepad(QWidget):
         self._hover_key = None
         self._focus_when_loaded = False
         self._loading = True
+        self._undo_enhance = None
+        self.undo_enhance_button.hide()
+        self.enhance_button.setEnabled(session_id is not None and self._enhance_job is None)
         self.editor.clear()
         self.editor.setEnabled(False)
         if session_id is None:
@@ -222,6 +234,7 @@ class SessionNotepad(QWidget):
         self._submit(self.db.get_session_notes, (session_id,), loaded)
 
     def _load(self, rows):
+        self._loading = True
         self.editor.setPlainText("\n".join(row["text"] for row in rows))
         block = self.editor.document().firstBlock()
         for row in rows:
@@ -261,19 +274,23 @@ class SessionNotepad(QWidget):
         if not self._autosave.isActive():
             self._autosave.start()
 
+    def _editor_blocks(self):
+        blocks = []
+        block = self.editor.document().firstBlock()
+        while block.isValid():
+            anchor = block.userData()
+            if anchor is None:
+                anchor = _NoteAnchor(0)
+                block.setUserData(anchor)
+            blocks.append(dict(block_id=anchor.block_id, text=block.text(),
+                               timestamp=anchor.timestamp))
+            block = block.next()
+        return blocks
+
     def flush(self):
         self._autosave.stop()
         if self._dirty:
-            blocks = []
-            block = self.editor.document().firstBlock()
-            while block.isValid():
-                anchor = block.userData()
-                if anchor is None:
-                    anchor = _NoteAnchor(0)
-                    block.setUserData(anchor)
-                blocks.append(dict(block_id=anchor.block_id, text=block.text(),
-                                   timestamp=anchor.timestamp))
-                block = block.next()
+            blocks = self._editor_blocks()
             self._drafts[self.session_id] = blocks if any(b["text"] for b in blocks) else []
             self._dirty = False
 
@@ -304,6 +321,7 @@ class SessionNotepad(QWidget):
             self.editor.setEnabled(False)
             return False
         self._worker.shutdown(wait=False)
+        self._enhance_worker.shutdown(wait=False)
         return True
 
     def show_note_tooltip(self, timestamp, point):
@@ -325,3 +343,247 @@ class SessionNotepad(QWidget):
                                       self.editor)
 
         self._submit(self.db.get_transcript_near_note, key, loaded)
+
+    # -- Enhance notes (BU192) -------------------------------------------------
+
+    def _build_enhance_controls(self):
+        self._enhance_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="enhance-notes")
+        self._enhance_job = None
+        self._undo_enhance = None
+        self._review_dialog = None
+        self.enhance_button = QPushButton("Enhance notes")
+        self.enhance_button.setToolTip(
+            "Fill gaps in your notes from the transcript. Your own words stay as you wrote them.")
+        self.enhance_button.setEnabled(False)
+        self.enhance_button.clicked.connect(lambda: self.enhance())
+        self.undo_enhance_button = QPushButton("Undo enhance")
+        self.undo_enhance_button.setToolTip("Remove the AI paragraphs you just added.")
+        self.undo_enhance_button.hide()
+        self.undo_enhance_button.clicked.connect(self.undo_enhance)
+        self._enhance_poll = QTimer(self, interval=100)
+        self._enhance_poll.timeout.connect(self._collect_enhance)
+
+    def enhance(self, session_id=None, parent=None):
+        """Ask the AI to expand the notes of ``session_id`` (default: the open
+        session) off the UI thread, then show the review dialog."""
+        session_id = self.session_id if session_id is None else session_id
+        if session_id is None or self._enhance_job is not None:
+            return False
+        live = session_id == self.session_id and not self._loading
+        notes = self._editor_blocks() if live else None
+        if live:
+            self.flush()
+        prefs = enhance_preferences()
+        self.enhance_button.setEnabled(False)
+        self.status.setText("Enhancing notes… you can keep typing.")
+
+        def run():
+            try:
+                return enhance.enhance_notes(
+                    self.db, session_id, prefs["style"], prefs["template_id"],
+                    prefs["language"], notes=notes)
+            finally:
+                self.db.release_thread_connection()
+
+        self._enhance_job = (self._enhance_worker.submit(run), session_id, parent)
+        self._enhance_poll.start()
+        return True
+
+    def _collect_enhance(self):
+        if self._enhance_job is None or not self._enhance_job[0].done():
+            return
+        future, session_id, parent = self._enhance_job
+        self._enhance_job = None
+        self._enhance_poll.stop()
+        self.enhance_button.setEnabled(self.session_id is not None)
+        error = future.exception()
+        if error is not None:
+            if not isinstance(error, enhance.EnhanceError):
+                logger.warning("Enhance notes failed: %s", error)
+                error = "Could not enhance notes. Check Settings → AI and try again."
+            self.status.setText(str(error))
+            if parent is not None:
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.information(parent, "Enhance notes", str(error))
+            return
+        self.status.setText("Review the suggested additions.")
+        dialog = EnhanceReviewDialog(future.result(), self.db, session_id, parent or self)
+        dialog.accepted_blocks_ready.connect(
+            lambda accepted: self.apply_enhancement(session_id, accepted))
+        self._review_dialog = dialog
+        dialog.open()
+
+    def apply_enhancement(self, session_id, accepted):
+        """Add accepted AI paragraphs to the notes; the user's blocks are kept as is."""
+        if not accepted:
+            self.status.setText("No additions were accepted. Your notes are unchanged.")
+            return
+        if session_id == self.session_id and not self._loading:
+            blocks, added = enhance.merge_accepted(self._editor_blocks(), accepted)
+            self._load(blocks)
+            self._dirty = True
+            self.flush()
+            self._undo_enhance = (session_id, {b["block_id"]: b["text"]
+                                               for b in blocks if b["block_id"] in added})
+            self.undo_enhance_button.show()
+            self.status.setText(f"Added {len(added)} paragraph(s) from the transcript.")
+            return
+
+        def save():
+            blocks, _added = enhance.merge_accepted(self.db.get_session_notes(session_id), accepted)
+            self.db.save_session_notes(session_id, blocks)
+
+        def saved(_result, error):
+            self.status.setText("Could not save enhanced notes. Try again." if error
+                                else "Enhanced notes saved to that session.")
+
+        self.flush()
+        self._submit(save, (), saved)
+
+    def undo_enhance(self):
+        if not self._undo_enhance or self._undo_enhance[0] != self.session_id or self._loading:
+            return
+        added = self._undo_enhance[1]
+        self._undo_enhance = None
+        self.undo_enhance_button.hide()
+        self._load(enhance.remove_added(self._editor_blocks(), added))
+        self._dirty = True
+        self.flush()
+        self.status.setText("Removed the added paragraphs. Your notes are as before.")
+
+
+class EnhanceReviewDialog(QDialog):
+    """User words in normal text, AI additions softer with their transcript time."""
+
+    accepted_blocks_ready = Signal(list)
+
+    def __init__(self, blocks, db, session_id, parent=None):
+        super().__init__(parent)
+        from .settings_dialog import MUTED
+
+        self.setWindowTitle("Enhanced notes")
+        self.resize(560, 520)
+        self.blocks = blocks
+        self._db = db
+        self._session_id = session_id
+        self.checks = []
+        content = QWidget()
+        rows = QVBoxLayout(content)
+        for block in blocks:
+            if block["kind"] == "user":
+                label = QLabel(block["text"])
+                label.setTextFormat(Qt.PlainText)
+                label.setWordWrap(True)
+                rows.addWidget(label)
+                continue
+            row = QHBoxLayout()
+            check = QCheckBox()
+            check.setChecked(True)
+            check.setToolTip("Keep this paragraph")
+            check.setAccessibleName("Keep AI paragraph")
+            self.checks.append((check, block))
+            text = QLabel(block["text"])
+            text.setTextFormat(Qt.PlainText)
+            text.setWordWrap(True)
+            text.setStyleSheet(f"color: {MUTED}; font-style: italic;")
+            link = QPushButton(block["time"])
+            link.setFlat(True)
+            link.setCursor(Qt.PointingHandCursor)
+            link.setToolTip("Show the transcript this came from")
+            link.clicked.connect(lambda _=False, b=block, w=link: self._show_source(b, w))
+            row.addWidget(check, 0, Qt.AlignTop)
+            row.addWidget(text, 1)
+            row.addWidget(link, 0, Qt.AlignTop)
+            rows.addLayout(row)
+        rows.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        hint = QLabel("Your notes are in normal text. Suggested additions are in italics with the "
+                      "transcript time they came from; untick any you don't want.")
+        hint.setWordWrap(True)
+        buttons = QHBoxLayout()
+        discard = QPushButton("Discard")
+        discard.setToolTip("Close without changing your notes.")
+        discard.clicked.connect(self.reject)
+        selected = QPushButton("Accept selected")
+        selected.clicked.connect(lambda: self._finish(False))
+        accept_all = QPushButton("Accept all")
+        accept_all.setDefault(True)
+        accept_all.clicked.connect(lambda: self._finish(True))
+        buttons.addStretch(1)
+        for button in (discard, selected, accept_all):
+            buttons.addWidget(button)
+        layout = QVBoxLayout(self)
+        layout.addWidget(hint)
+        layout.addWidget(scroll, 1)
+        layout.addLayout(buttons)
+
+    def selected_blocks(self, all_blocks=False):
+        return [block for check, block in self.checks if all_blocks or check.isChecked()]
+
+    def _finish(self, all_blocks):
+        self.accepted_blocks_ready.emit(self.selected_blocks(all_blocks))
+        self.accept()
+
+    def _show_source(self, block, widget):
+        try:
+            excerpt = " ".join(self._db.get_transcript_near_note(
+                self._session_id, block["timestamp"]))[:650]
+        except Exception:
+            excerpt = ""
+        QToolTip.showText(widget.mapToGlobal(widget.rect().bottomLeft()),
+                          f"<b>{block['time']}</b><br>{escape(excerpt or 'No transcript here.')}",
+                          widget)
+
+
+def _read_preferences():
+    import json
+
+    from .. import paths
+
+    try:
+        loaded = json.loads(paths.preferences_path().read_text(encoding="utf-8"))
+        return loaded if isinstance(loaded, dict) else {}
+    except Exception:
+        return {}
+
+
+def enhance_preferences():
+    prefs = _read_preferences()
+    return {"style": prefs.get("enhance_style", "concise"),
+            "template_id": prefs.get("enhance_template_id"),
+            "language": prefs.get("enhance_language", "")}
+
+
+def add_enhance_settings(layout, window, card_class, db):
+    """Settings → General cards for Enhance notes (BU192)."""
+    prefs = enhance_preferences()
+    style = QComboBox()
+    for label, value in enhance.STYLES:
+        style.addItem(label, value)
+    template = QComboBox()
+    template.addItem("Session's summary template", 0)
+    try:
+        for record in db.list_templates():
+            template.addItem(record["name"], record["id"])
+    except Exception:
+        logger.exception("Could not list templates for Enhance notes")
+    language = QComboBox()
+    for value in enhance.LANGUAGES:
+        language.addItem(value or "Same as my notes", value)
+    for control, key, current, title, detail in (
+        (style, "enhance_style", prefs["style"], "Enhancement style",
+         "Concise adds only what your notes miss; Detailed adds full explanations."),
+        (template, "enhance_template_id", prefs["template_id"] or 0, "Enhancement template",
+         "Which template's sections to cover when filling gaps in your notes."),
+        (language, "enhance_language", prefs["language"], "Enhancement language",
+         "The language of the paragraphs the AI adds to your notes."),
+    ):
+        control.setCurrentIndex(max(0, control.findData(current)))
+        control.currentIndexChanged.connect(
+            lambda _i, c=control, k=key: window._set_preference(k, c.currentData() or None
+                                                                if k == "enhance_template_id"
+                                                                else c.currentData()))
+        control.setAccessibleName(title)
+        layout.addWidget(card_class(title, detail, control))

@@ -1374,3 +1374,55 @@ in Specific Session answers.
   1,414 passed, 41 failed in the existing test groups, and seven collection errors. The seventh
   collection error came from SoundCard opening PulseAudio inside the sandbox. A temporary ALSA null
   device allowed PortAudio to initialize for the run.
+
+## BU192
+
+### Summary
+
+Added Enhance notes. One click sends the session's notes (as a numbered outline) and the
+timestamped transcript to the summary AI. The reply is a JSON list that refers to user notes by
+number and adds AI paragraphs, each citing a transcript time. A review dialog shows the user's text
+normally and the additions in italics with a clickable time. Users can accept all, accept ticked
+paragraphs, or discard. Undo enhance removes the added paragraphs.
+
+### Files Changed
+
+- `src/summarization/enhance.py` (new): prompt, reply parsing, merge/undo helpers, and
+  `enhance_notes()` that calls the AI through `SummaryGenerator._call_api` (BU185/186 routing,
+  task "summary").
+- `src/summarization/templates.py`: `template_outline()` turns a template into short structure
+  guidance.
+- `src/app/notepad.py`: Enhance notes / Undo enhance buttons, background enhancement job,
+  `EnhanceReviewDialog`, and `add_enhance_settings()` for Settings → General.
+- `src/app/window.py` (hotspot, 4 additive lines): add the Settings cards and an
+  "Enhance notes…" action in All Sessions' ••• menu for transcribed sessions.
+- `tests/test_bu192.py`: verbatim user blocks, AI timestamps, no-notes fallback, merge/undo,
+  notepad accept/undo, plain errors. All AI calls are mocked.
+- Updated the BU spec, index, features, and current state.
+
+### Important Decisions
+
+- The model never re-types user notes. It cites them by number, and the parser restores the
+  original text. Notes the model omits or reorders are put back in their original order.
+  User sentences therefore cannot be altered or lost.
+- AI paragraphs without a time that maps to a transcript line are dropped. Times snap to the
+  nearest transcript line.
+- Accepted paragraphs become ordinary note blocks whose timestamp is the source transcript time,
+  so hover shows the transcript they came from. Undo removes only added blocks the user has not
+  edited since.
+- With no notes, the same prompt writes notes from the transcript, following the template. The
+  enhanced result is not stored separately, so no schema change was needed.
+- `window.py` is outside the Allowed Files. The spec requires the session-menu entry and Settings
+  cards, so they were added as minimal additive lines.
+- Output language uses a small fixed list until BU205 adds app-wide languages.
+
+### Recovery Notes
+
+- The enhancement runs on its own worker thread. Note saving keeps its own worker. Errors show a
+  plain message in Notes, or a dialog when started from All Sessions.
+- Owner check pending. Run Enhance notes on two real sessions, one with notes and one without.
+  Judge the quality of the additions, check that your own lines are unchanged, click a time link,
+  and try accept selected and undo.
+- Tests: 10 BU192 tests passed. The full suite had 1,486 passed and 31 failed. All failures were
+  known pre-existing failures, plus `test_session_manager_lifecycle` audio compaction, which
+  passes when run alone (flaky under load). There were five known collection errors.
