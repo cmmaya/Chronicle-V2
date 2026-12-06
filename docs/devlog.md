@@ -1166,3 +1166,26 @@ Recovery Notes:
 - Diarization and re-transcription still read WAVs; until BU173 a compacted session reports "speaker detection ... not available yet" instead of "no audio". BU173 should read `<source>.opus` via the index.
 - Deleting compacted audio and retention belong to BU174.
 - Owner check (optional): record a short session, stop it, confirm `sessions/session_NNN/audio/mic.opus` appears and the chunk folders are empty, and that "Compact now" handles an older session.
+## BU178
+
+### Summary
+
+Added Groq Whisper, OpenAI GPT-4o/Whisper and Deepgram Nova engines behind the BU177 interface. Local Parakeet remains the default.
+
+### Files Changed
+
+- `src/transcription/cloud_engines.py` handles provider requests, timeouts, retries and safe errors.
+- `src/transcription/engines.py` selects explicitly configured cloud engines and binds the live-session failure handler.
+- `src/secrets.py` adds named provider keys to the system credential store.
+- `tests/test_bu178.py` exercises provider requests, retry behavior, session status and sensitive-data handling with mocked HTTP and credentials.
+- Updated the BU spec, build index, features and current state.
+
+### Important Decisions
+
+- The live worker can use a fresh cloud engine per session. After retries are exhausted or the provider rejects the request permanently, the engine marks that session's existing transcription status as `needs_transcription` and emits the status message once. Later chunks remain available on disk for batch transcription.
+- BU179 supplies the preferences and status callback. BU180 consumes the marker, retries missing audio and handles completion. No database migration was needed.
+
+### Recovery Notes
+
+- The seven BU178 tests and 55 related tests passed with a temporary ALSA null device for headless collection. The full suite reported 1,371 passed, 41 failed and seven collection errors. The failing tests and collection errors match the BU196 follow-up run.
+- Check real providers with test keys and a short recording once cloud selection is wired. Interrupt the connection mid-recording, confirm the status message and continued recording, then restore connectivity and verify that the post-meeting job fills the missing transcript.

@@ -178,3 +178,44 @@ def check_api_key(key: str) -> Tuple[bool, str]:
     if status == 402:
         return False, "The API key is valid but the account has no credits left."
     return False, f"OpenRouter returned an unexpected response (HTTP {status}). Try again later."
+
+
+def _provider_user(provider: str) -> str:
+    provider = provider.strip().lower()
+    if not provider:
+        raise ValueError("Enter a provider name.")
+    return f"provider:{provider}"
+
+
+def get_provider_key(provider: str) -> Optional[str]:
+    """Read a named provider's API key from the system credential store."""
+    user = _provider_user(provider)
+    try:
+        import keyring
+        key = (keyring.get_password(KEYRING_SERVICE, user) or "").strip() or None
+    except Exception:
+        logger.warning("Could not read a provider key from the credential store")
+        return None
+    register_secret(key)
+    return key
+
+
+def set_provider_key(provider: str, key: str) -> None:
+    """Save a named provider's API key in the system credential store."""
+    key = key.strip()
+    if not key:
+        raise ValueError("The API key is empty.")
+    import keyring
+    keyring.set_password(KEYRING_SERVICE, _provider_user(provider), key)
+    register_secret(key)
+
+
+def delete_provider_key(provider: str) -> None:
+    """Remove a named provider's key, allowing for an already missing key."""
+    import keyring
+    from keyring.errors import PasswordDeleteError
+
+    try:
+        keyring.delete_password(KEYRING_SERVICE, _provider_user(provider))
+    except PasswordDeleteError:
+        pass

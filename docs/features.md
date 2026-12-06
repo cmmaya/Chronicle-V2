@@ -47,8 +47,10 @@ Design rules for every feature:
 | Speaker detection ("Speaker 1, 2…") on this computer | Available (QA in progress, BU170) | Session ••• menu → enable/disable |
 | Name the speakers | Available (BU196) | Click a speaker label to rename that speaker across the session. Speaker names appear in text downloads, assistant evidence, and transcript search. Setup asks for an optional display name for the main microphone speaker. Settings → General changes that name and controls suggestions from earlier sessions. |
 | Remember voices across sessions (off by default) | Planned (BU197) | Settings → Privacy |
-| Cloud transcription with your own key (Groq, OpenAI, Deepgram) | Planned (BU177–BU179) | Settings → Storage & Performance → Transcription engine |
+| Cloud transcription with your own key (Groq Whisper, OpenAI Whisper/GPT-4o, Deepgram Nova) | Engines implemented (BU178). Settings and live use planned (BU179–BU180) | Settings → Storage & Performance → Transcription engine |
 | Transcription and output language, mixed ES/EN sessions, Spanish interface | Planned (BU205) | Settings → General |
+
+Local Parakeet is the default. Cloud transcription sends recorded audio to the provider you choose. Chronicle stores your provider key in the system credential store. When a live cloud session loses access to the service, the engine keeps the recorded audio available and marks it for transcription after the meeting (BU180).
 
 ## 3. Screenshots
 

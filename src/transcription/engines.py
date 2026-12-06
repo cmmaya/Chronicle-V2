@@ -1,7 +1,7 @@
 """Speech-to-text engine interface (BU177).
 
 The rest of the app talks to a :class:`TranscriptionEngine`; which engine it is
-(local Parakeet today, cloud services later) is decided by :func:`get_engine`.
+(local Parakeet or an opt-in cloud service) is decided by :func:`get_engine`.
 
 :class:`ParakeetEngine` here is a thin adapter over the process-wide model in
 ``parakeet.py`` (``get_shared_engine()``): it adds no behaviour, so transcripts
@@ -121,9 +121,41 @@ def as_engine(engine: Any) -> TranscriptionEngine:
     return ParakeetEngine(engine)
 
 
-def get_engine(preferences: Optional[Mapping[str, Any]] = None) -> TranscriptionEngine:
-    """The engine the user has configured (only Parakeet exists for now)."""
-    choice = (preferences or {}).get("transcription_engine") or DEFAULT_ENGINE
-    if choice != DEFAULT_ENGINE:
-        logger.warning("Unknown transcription engine %r; using %s", choice, DEFAULT_ENGINE)
-    return ParakeetEngine()
+def get_engine(
+    preferences: Optional[Mapping[str, Any]] = None,
+    *,
+    db=None,
+    session_id: Optional[int] = None,
+    on_status=None,
+) -> TranscriptionEngine:
+    """Return the selected engine. Bind a fresh engine per live session.
+
+    Pass the database and session ID together to defer live cloud failures.
+    Batch callers omit them and receive a cloud error when retries run out.
+    """
+    preferences = preferences or {}
+    choice = preferences.get("transcription_engine") or DEFAULT_ENGINE
+    if choice == DEFAULT_ENGINE:
+        return ParakeetEngine()
+    if choice not in ("groq", "openai", "deepgram"):
+        logger.warning("Unknown transcription engine; using %s", DEFAULT_ENGINE)
+        return ParakeetEngine()
+
+    from .cloud_engines import (
+        CLOUD_UNAVAILABLE, NEEDS_TRANSCRIPTION,
+        DeepgramEngine, GroqEngine, OpenAIEngine,
+    )
+
+    if (db is None) != (session_id is None):
+        raise ValueError("Cloud deferral requires both a database and a session ID.")
+
+    def defer_session():
+        db.update_session(session_id, transcription_status=NEEDS_TRANSCRIPTION)
+        if on_status is not None:
+            on_status(CLOUD_UNAVAILABLE, True)
+
+    engine_type = {"groq": GroqEngine, "openai": OpenAIEngine, "deepgram": DeepgramEngine}[choice]
+    return engine_type(
+        model=preferences.get("transcription_model"),
+        on_unavailable=defer_session if db is not None else None,
+    )
