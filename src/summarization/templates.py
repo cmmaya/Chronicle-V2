@@ -369,3 +369,20 @@ def parse_custom_summary(text):
     if any(part.strip() for part in lines):
         sections.append((title, "\n".join(lines).strip()))
     return sections
+
+
+def template_outline(record):
+    """Short structure guidance from a template, for Enhance notes (BU192)."""
+    if not record:
+        return ""
+    sections = record.get("sections") or []
+    if record.get("builtin"):
+        sections = [section.replace("_", " ").capitalize() for section in sections]
+        return ("Where the notes leave room, cover these topics: " + ", ".join(sections) + "."
+                if sections else "")
+    parts = []
+    if sections:
+        parts.append("Where the notes leave room, cover these sections: " + ", ".join(sections) + ".")
+    if record.get("instructions"):
+        parts.append("Template guidance: " + record["instructions"].strip()[:1500])
+    return " ".join(parts)

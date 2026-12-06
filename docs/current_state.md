@@ -27,6 +27,11 @@
 - BU191 done, owner check pending. Schema v10 adds local Markdown notes with paragraph anchors and
   autosave. Notes open from the session or recording shortcut, and saved notes supply Specific
   Session assistant evidence and searchable RAG chunks.
+- BU192 done, owner check pending. Enhance notes (`src/summarization/enhance.py`) asks the
+  summary AI to expand the notes with timestamped transcript facts. The model cites notes by number,
+  so user text is restored verbatim and never lost. The notepad shows a review dialog with accept
+  all, accept selected and undo. Preferences: `enhance_style`, `enhance_template_id`,
+  `enhance_language`. No schema change.
 
 - BU197 done (owner check pending). Settings → Privacy → "Remember voices" (off by default, strictness
   Normal/Strict, Forget per person and Forget all). Voice centroids live in `voiceprints.json` in the data

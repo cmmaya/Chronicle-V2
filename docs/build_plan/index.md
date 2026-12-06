@@ -203,7 +203,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU189 | Folders And Tags (Data Model) | Done | BU105 | BU190 |
 | BU190 | Folders In The Interface And Folder-Wide Questions | In Progress (Claude subagent) | BU189 | BU191 |
 | BU191 | Live Notepad | Done (owner check pending) | BU157 | BU192 |
-| BU192 | Enhance My Notes | In Progress (Claude subagent) | BU185, BU191 | BU193 |
+| BU192 | Enhance My Notes | Done (owner check pending) | BU185, BU191 | BU193 |
 | BU193 | Custom Templates | Done (owner check pending) | BU189 | BU194 |
 | BU194 | Export Sessions | Done (owner check pending) | BU157 | BU195 |
 | BU195 | Send To Notion | Pending | BU194 | BU196 |
