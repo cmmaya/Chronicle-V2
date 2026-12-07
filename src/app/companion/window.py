@@ -1,0 +1,716 @@
+"""The companion window shell (BU223).
+
+A narrow window that sits beside a call: Start/Stop and Home on top, the
+session name large, small chips, one view at a time in the body, and a
+bottom bar with the view switcher and an "Ask anything" box. Layout comes
+from the owner's reference; colours, type and icons are Chronicle's pixel
+style, through the theme's classic palette (see theme.py).
+
+The shell knows nothing about recording: it talks to a CompanionBridge.
+Views are found by name (views.VIEW_NAMES) and reached through
+:meth:`CompanionWindow.view` / :meth:`CompanionWindow.show_view`.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import date
+from typing import Dict, Optional
+
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QPalette
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                               QMessageBox, QPushButton, QSizePolicy, QStackedWidget,
+                               QToolButton, QVBoxLayout, QWidget)
+
+from .. import theme
+from ..pixel_theme import app_qss
+from ..pixel_widgets import (PixelPanel, PixelResizeFrame, PixelTitleBar, enable_native_snap,
+                             snap_overhang)
+from .views import DEFAULT_VIEW, VIEW_NAMES, CompanionView, companion_icon, load_view_class
+
+logger = logging.getLogger(__name__)
+
+GEOMETRY_PREF = "companion_geometry"
+ON_TOP_PREF = "companion_on_top"
+IDLE_TITLE = "New session"
+IDLE_HINT = "Press Start to record this meeting."
+IDLE_DETAIL = "Notes, the transcript and chat about the session appear here while you record."
+
+# Everything below uses the classic palette; theme.remap() repaints it for the
+# active theme, so no colour here is theme-specific.
+_QSS = """
+QWidget#CompanionBackdrop { background: #0E2A6B; }
+
+QPushButton#CompanionStart {
+    color: #FFF0BF;
+    background: #274F9B;
+    border: 2px solid #3A67C7;
+    border-radius: 7px;
+    padding: 0px 12px 0px 8px;
+    font-family: "Courier New";
+    font-size: 14px;
+    font-weight: 700;
+}
+QPushButton#CompanionStart:hover { background: #315DB1; border-color: #4A78D8; }
+QPushButton#CompanionStart:pressed { background: #1E3F82; }
+QPushButton#CompanionStart[live="true"] {
+    color: #FFD9D3;
+    background: #3A1430;
+    border: 2px solid #FF6B5E;
+}
+QPushButton#CompanionStart[live="true"]:hover { background: #7A3434; }
+
+QToolButton#CompanionTopButton {
+    background: transparent;
+    border: 2px solid transparent;
+    border-radius: 7px;
+    padding: 3px;
+}
+QToolButton#CompanionTopButton:hover { background: #274F9B; border-color: #3A67C7; }
+QToolButton#CompanionTopButton:checked { background: #274F9B; border-color: #FFE9A8; }
+
+QLabel#CompanionTitle {
+    color: #FFF0BF;
+    background: transparent;
+    border: none;
+    font-family: "Courier New";
+    font-size: 22px;
+    font-weight: 700;
+}
+QLineEdit#CompanionTitleEdit {
+    color: #FFF0BF;
+    background: #071D52;
+    border: 2px solid #4A78D8;
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-family: "Courier New";
+    font-size: 22px;
+    font-weight: 700;
+}
+
+QFrame#CompanionChip {
+    background: #071D52;
+    border: 1px solid #254D9C;
+    border-radius: 5px;
+}
+QLabel#CompanionChipText {
+    color: #BFD2FF;
+    background: transparent;
+    border: none;
+    font-family: "Courier New";
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QLabel#CompanionIdleHint {
+    color: #FFE9A8;
+    background: transparent;
+    border: none;
+    font-family: "Courier New";
+    font-size: 16px;
+    font-weight: 700;
+}
+QLabel#CompanionIdleDetail {
+    color: #8EA7D8;
+    background: transparent;
+    border: none;
+    font-family: "Courier New";
+    font-size: 13px;
+}
+
+QFrame#CompanionSwitcher {
+    background: #071D52;
+    border: 2px solid #254D9C;
+    border-radius: 9px;
+}
+QToolButton#CompanionViewButton {
+    background: transparent;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    padding: 2px;
+}
+QToolButton#CompanionViewButton:hover { background: #274F9B; }
+QToolButton#CompanionViewButton:checked { background: #274F9B; border-color: #FFE9A8; }
+QToolButton#CompanionViewButton:disabled { background: transparent; border-color: transparent; }
+QLabel#CompanionBadge {
+    color: #071846;
+    background: #FFE9A8;
+    border: none;
+    border-radius: 6px;
+    font-family: "Courier New";
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0px 3px;
+}
+
+QFrame#CompanionAskBar {
+    background: #F6E0A6;
+    border: 2px solid #254D9C;
+    border-radius: 9px;
+}
+QFrame#CompanionAskBar[idle="true"] {
+    background: #18336F;
+    border-color: #284B94;
+}
+QLineEdit#CompanionAsk {
+    color: #071846;
+    background: transparent;
+    border: none;
+    padding: 0px 8px;
+    font-family: "Courier New";
+    font-size: 15px;
+    font-weight: 700;
+}
+QLineEdit#CompanionAsk:disabled { color: #8090B8; }
+"""
+
+
+def format_elapsed(seconds: float) -> str:
+    """12:34 under an hour, 1:02:03 from then on."""
+    total = max(0, int(seconds))
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
+
+def _restyle(widget: QWidget, name: str, value) -> None:
+    widget.setProperty(name, value)
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
+class _Chip(QFrame):
+    """A small read-only meta chip: pixel icon + text."""
+
+    def __init__(self, icon: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("CompanionChip")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(6, 2, 8, 2)
+        layout.setSpacing(5)
+        self.icon = QLabel()
+        self.icon.setPixmap(companion_icon(icon).pixmap(14, 14))
+        self.icon.setStyleSheet("background: transparent; border: none;")
+        self.text = QLabel()
+        self.text.setObjectName("CompanionChipText")
+        layout.addWidget(self.icon)
+        layout.addWidget(self.text)
+        self.setFixedHeight(24)
+
+    def set_text(self, text: str) -> None:
+        self.text.setText(text)
+
+
+class _Title(QStackedWidget):
+    """The session name, large. A click while a session is live edits it in
+    place; Enter saves, Esc or leaving the field cancels."""
+
+    rename_requested = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.label = QLabel(IDLE_TITLE)
+        self.label.setObjectName("CompanionTitle")
+        self.label.setWordWrap(True)
+        self.label.setTextInteractionFlags(Qt.NoTextInteraction)
+        self.edit = QLineEdit()
+        self.edit.setObjectName("CompanionTitleEdit")
+        self.edit.setAccessibleName("Session name")
+        self.edit.returnPressed.connect(self._commit)
+        self.edit.installEventFilter(self)
+        self.addWidget(self.label)
+        self.addWidget(self.edit)
+        self.editable = False
+        self.label.installEventFilter(self)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+
+    def set_text(self, text: str, editable: bool) -> None:
+        self.label.setText(text)
+        self.editable = editable
+        self.label.setCursor(Qt.IBeamCursor if editable else Qt.ArrowCursor)
+        self.label.setToolTip("Click to rename this session" if editable else "")
+        if not editable:
+            self.cancel()
+
+    def start_editing(self) -> None:
+        if not self.editable:
+            return
+        self.edit.setText(self.label.text())
+        self.setCurrentWidget(self.edit)
+        self.edit.setFocus()
+        self.edit.selectAll()
+
+    def cancel(self) -> None:
+        self.setCurrentWidget(self.label)
+
+    def _commit(self):
+        text = self.edit.text().strip()
+        self.cancel()
+        if text and text != self.label.text():
+            self.rename_requested.emit(text)
+
+    def eventFilter(self, obj, event):
+        if obj is self.label and event.type() == QEvent.MouseButtonRelease:
+            self.start_editing()
+            return True
+        if obj is self.edit:
+            if event.type() == QEvent.KeyPress and event.key() == Qt.Key_Escape:
+                self.cancel()
+                return True
+            if event.type() == QEvent.FocusOut and self.currentWidget() is self.edit:
+                self.cancel()
+        return False
+
+    def sizeHint(self):  # noqa: N802 - Qt signature
+        return self.currentWidget().sizeHint()
+
+    def minimumSizeHint(self):  # noqa: N802
+        return self.currentWidget().minimumSizeHint()
+
+
+class CompanionWindow(QWidget):
+    """The companion shell. ``CompanionWindow(bridge)``; see the module and
+    views.py docstrings for how views plug in."""
+
+    question_submitted = Signal(str)
+
+    DEFAULT_SIZE = QSize(420, 760)
+    MIN_SIZE = QSize(340, 480)
+    SCREEN_MARGIN = 12  # gap kept to the screen edge when docking
+
+    def __init__(self, bridge, parent=None):
+        super().__init__(parent)
+        self.bridge = bridge
+        self.views: Dict[str, CompanionView] = {}
+        self._buttons: Dict[str, QToolButton] = {}
+        self._badges: Dict[str, QLabel] = {}
+        self._current = DEFAULT_VIEW
+        self._placed = False
+        self._quiet_close = False
+
+        self.setWindowTitle("Chronicle")
+        self.setProperty("pixelChrome", False)  # builds its own title bar
+        self.setAttribute(Qt.WA_QuitOnClose, False)
+        self.setMinimumSize(self.MIN_SIZE)
+        self.resize(self.DEFAULT_SIZE)
+        self._apply_flags(bool(bridge.get_pref(ON_TOP_PREF, False)))
+        self.setStyleSheet(app_qss() + _QSS)
+
+        self._build()
+        self.question_submitted.connect(self._route_question)
+        bridge.session_started.connect(self._on_session_started)
+        bridge.session_stopped.connect(self._on_session_stopped)
+        bridge.session_renamed.connect(self._on_session_renamed)
+        bridge.recording_state.connect(self._on_recording_state)
+
+        bridge.sync()
+        info = bridge.session_info() if bridge.is_live() else None
+        if info is not None:
+            self._on_session_started(info["id"], info["name"])
+        else:
+            self._show_idle()
+
+    # -- public API (for views and the host) -------------------------------
+
+    def view(self, name: str) -> Optional[CompanionView]:
+        return self.views.get(name)
+
+    def current_view_name(self) -> str:
+        return self._current
+
+    def show_view(self, name: str) -> bool:
+        """Switch the body to view ``name``. While idle a view that needs a
+        session is only remembered (shown once a session starts): False."""
+        view = self.views.get(name)
+        if view is None:
+            return False
+        self._current = name
+        for key, button in self._buttons.items():
+            button.setChecked(key == name)
+        if view.needs_session and not self.bridge.is_live():
+            return False
+        self.body.setCurrentWidget(view)
+        view.activated()
+        return True
+
+    def set_on_top(self, on_top: bool) -> None:
+        """Keep the window above others (Settings and the pin both use this)."""
+        on_top = bool(on_top)
+        self.pin_button.setChecked(on_top)
+        self._sync_pin_tooltip()
+        if bool(self.windowFlags() & Qt.WindowStaysOnTopHint) == on_top:
+            return
+        visible = self.isVisible()
+        self._apply_flags(on_top)
+        if visible:
+            self.show()  # changing flags hides a shown window
+
+    def close_quietly(self) -> None:
+        """Close without the keep-recording question (the app is quitting)."""
+        self._quiet_close = True
+        self.close()
+
+    # -- building ------------------------------------------------------------
+
+    def _apply_flags(self, on_top: bool) -> None:
+        flags = Qt.Window | Qt.FramelessWindowHint
+        if on_top:
+            flags |= Qt.WindowStaysOnTopHint
+        self.setWindowFlags(flags)
+
+    def _build(self):
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.backdrop = PixelResizeFrame(self)
+        self.backdrop.setObjectName("CompanionBackdrop")
+        self.backdrop.setAttribute(Qt.WA_StyledBackground, True)
+        outer.addWidget(self.backdrop)
+        grip = PixelResizeFrame.GRIP
+        self._backdrop_layout = QVBoxLayout(self.backdrop)
+        self._backdrop_layout.setContentsMargins(grip, 0, grip, grip)
+        self._backdrop_layout.setSpacing(2)
+
+        self._backdrop_layout.addWidget(self._build_top_bar())
+
+        panel = PixelPanel()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(24, 20, 22, 18)
+        layout.setSpacing(0)
+        self.title = _Title()
+        self.title.rename_requested.connect(self.bridge.rename_session)
+        layout.addWidget(self.title)
+        layout.addSpacing(10)
+        layout.addLayout(self._build_chips())
+        layout.addSpacing(22)
+        self.body = QStackedWidget()
+        self.body.addWidget(self._build_idle_page())
+        self._build_views()
+        layout.addWidget(self.body, 1)
+        layout.addSpacing(14)
+        layout.addLayout(self._build_bottom_bar())
+        self._backdrop_layout.addWidget(panel, 1)
+
+    def _build_top_bar(self) -> QWidget:
+        bar = PixelTitleBar(self, "")
+        bar.title_label.hide()
+        bar.setFixedHeight(44)
+        self.title_bar = bar
+        row = bar.layout()
+        row.setContentsMargins(4, 0, 0, 0)
+
+        self.start_button = QPushButton()
+        self.start_button.setObjectName("CompanionStart")
+        self.start_button.setCursor(Qt.PointingHandCursor)
+        self.start_button.setFixedHeight(32)
+        self.start_button.setIconSize(QSize(16, 16))
+        self.start_button.clicked.connect(self._on_start_stop)
+
+        self.home_button = self._top_button("home", "Open the main Chronicle window")
+        self.home_button.clicked.connect(self.bridge.open_main_window)
+
+        self.pin_button = self._top_button("pin", "")
+        self.pin_button.setCheckable(True)
+        self.pin_button.setChecked(bool(self.windowFlags() & Qt.WindowStaysOnTopHint))
+        self.pin_button.toggled.connect(self._on_pin_toggled)
+        self._sync_pin_tooltip()
+
+        row.insertWidget(0, self.start_button, 0, Qt.AlignVCenter)
+        row.insertSpacing(1, 6)
+        row.insertWidget(2, self.home_button, 0, Qt.AlignVCenter)
+        # [start, spacing, home, (hidden title), stretch, min, max, close]
+        row.insertWidget(row.indexOf(bar.min_button), self.pin_button, 0, Qt.AlignVCenter)
+        row.insertSpacing(row.indexOf(bar.min_button), 4)
+        return bar
+
+    def _top_button(self, icon: str, tooltip: str) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("CompanionTopButton")
+        button.setCursor(Qt.PointingHandCursor)
+        button.setFixedSize(34, 34)
+        button.setIcon(companion_icon(icon))
+        button.setIconSize(QSize(22, 22))
+        button.setToolTip(tooltip)
+        button.setAccessibleName(tooltip)
+        return button
+
+    def _build_chips(self):
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.date_chip = _Chip("calendar")
+        self.date_chip.set_text("Today")
+        self.date_chip.setToolTip("When this session started")
+        self.folder_chip = _Chip("folder")
+        self.folder_chip.setToolTip("Folder of this session (change it in All Sessions)")
+        self.folder_chip.hide()
+        row.addWidget(self.date_chip)
+        row.addWidget(self.folder_chip)
+        row.addStretch(1)
+        return row
+
+    def _build_idle_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        hint = QLabel(IDLE_HINT)
+        hint.setObjectName("CompanionIdleHint")
+        hint.setWordWrap(True)
+        detail = QLabel(IDLE_DETAIL)
+        detail.setObjectName("CompanionIdleDetail")
+        detail.setWordWrap(True)
+        layout.addWidget(hint)
+        layout.addWidget(detail)
+        layout.addStretch(1)
+        self.idle_page = page
+        return page
+
+    def _build_views(self):
+        for name in VIEW_NAMES:
+            try:
+                view = load_view_class(name)()
+            except Exception:  # noqa: BLE001 - one broken view never blanks the window
+                logger.exception("Could not build the companion %s view", name)
+                continue
+            self.views[name] = view
+            self.body.addWidget(view)
+            view.attach(self.bridge, self)
+            view.unread_changed.connect(lambda count, n=name: self._set_badge(n, count))
+
+    def _build_bottom_bar(self):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+
+        switcher = QFrame()
+        switcher.setObjectName("CompanionSwitcher")
+        switcher.setFixedHeight(46)
+        buttons = QHBoxLayout(switcher)
+        buttons.setContentsMargins(5, 4, 5, 4)
+        buttons.setSpacing(2)
+        for name, view in self.views.items():
+            button = QToolButton()
+            button.setObjectName("CompanionViewButton")
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setFixedSize(34, 34)
+            button.setIcon(companion_icon(view.icon))
+            button.setIconSize(QSize(22, 22))
+            button.setToolTip(view.title)
+            button.setAccessibleName(view.title)
+            button.clicked.connect(lambda _checked=False, n=name: self.show_view(n))
+            badge = QLabel(button)
+            badge.setObjectName("CompanionBadge")
+            badge.setAlignment(Qt.AlignCenter)
+            badge.hide()
+            self._buttons[name] = button
+            self._badges[name] = badge
+            buttons.addWidget(button)
+        self.switcher = switcher
+        row.addWidget(switcher, 0)
+
+        ask_bar = QFrame()
+        ask_bar.setObjectName("CompanionAskBar")
+        ask_bar.setFixedHeight(46)
+        ask_layout = QHBoxLayout(ask_bar)
+        ask_layout.setContentsMargins(6, 0, 6, 0)
+        self.ask_input = QLineEdit()
+        self.ask_input.setObjectName("CompanionAsk")
+        self.ask_input.setAccessibleName("Ask anything")
+        self.ask_input.setToolTip("Ask about this session; the answer appears in Chat")
+        palette = self.ask_input.palette()
+        palette.setColor(QPalette.PlaceholderText, theme.qcolor("#5B6A94"))
+        self.ask_input.setPalette(palette)
+        self.ask_input.returnPressed.connect(self._submit_question)
+        ask_layout.addWidget(self.ask_input)
+        self.ask_bar = ask_bar
+        row.addWidget(ask_bar, 1)
+        return row
+
+    # -- session state -------------------------------------------------------
+
+    def _on_session_started(self, session_id: int, name: str):
+        self.title.set_text(name, editable=True)
+        self.setWindowTitle(name)
+        self._refresh_chips()
+        for view in self.views.values():
+            view.set_session(session_id)
+        self._set_live_controls(True)
+        self.show_view(self._current if self._current in self.views else DEFAULT_VIEW)
+
+    def _on_session_stopped(self, _session_id: int):
+        for view in self.views.values():
+            view.clear()
+        self._current = DEFAULT_VIEW
+        self._show_idle()
+
+    def _on_session_renamed(self, _session_id: int, name: str):
+        self.title.set_text(name, editable=True)
+        self.setWindowTitle(name)
+
+    def _on_recording_state(self, recording: bool, elapsed: float):
+        if not self.bridge.is_live():
+            return
+        self.start_button.setText(format_elapsed(elapsed))
+        self.start_button.setToolTip(
+            "Stop recording" if recording else "Stop this session (it is paused)")
+
+    def _show_idle(self):
+        self.title.set_text(IDLE_TITLE, editable=False)
+        self.setWindowTitle("Chronicle")
+        self._refresh_chips()
+        self._set_live_controls(False)
+        self.body.setCurrentWidget(self.idle_page)
+        for key, button in self._buttons.items():
+            button.setChecked(key == self._current)
+
+    def _set_live_controls(self, live: bool):
+        button = self.start_button
+        _restyle(button, "live", live)
+        if live:
+            button.setIcon(companion_icon("stop", color="#FF6B5E"))
+            button.setAccessibleName("Stop recording")
+            button.setToolTip("Stop recording")
+        else:
+            button.setIcon(companion_icon("play"))
+            button.setText("Start")
+            button.setAccessibleName("Start recording")
+            button.setToolTip("Start recording this meeting now")
+        for name, view_button in self._buttons.items():
+            view_button.setEnabled(live or not self.views[name].needs_session)
+        self.ask_input.setEnabled(live)
+        self.ask_input.setPlaceholderText("Ask anything" if live else "Start a session to ask")
+        _restyle(self.ask_bar, "idle", not live)
+
+    def _refresh_chips(self):
+        info = self.bridge.session_info()
+        started = info.get("started_at") if info else None
+        if started is None or started.date() == date.today():
+            self.date_chip.set_text("Today")
+        else:
+            self.date_chip.set_text(started.strftime("%a %d %b"))
+        folder = info.get("folder") if info else None
+        self.folder_chip.set_text(folder or "")
+        self.folder_chip.setVisible(bool(folder))
+
+    # -- actions ---------------------------------------------------------------
+
+    def _on_start_stop(self):
+        if self.bridge.is_live():
+            self.bridge.stop_session()
+        else:
+            self.bridge.start_session()
+
+    def _on_pin_toggled(self, on_top: bool):
+        self.bridge.set_pref(ON_TOP_PREF, bool(on_top))
+        self.set_on_top(on_top)
+
+    def _sync_pin_tooltip(self):
+        tip = ("Unpin: let other windows cover the companion" if self.pin_button.isChecked()
+               else "Pin: keep the companion above other windows")
+        self.pin_button.setToolTip(tip)
+        self.pin_button.setAccessibleName(tip)
+
+    def _submit_question(self):
+        text = self.ask_input.text().strip()
+        if not text or not self.bridge.is_live():
+            return
+        self.ask_input.clear()
+        self.question_submitted.emit(text)
+
+    def _route_question(self, text: str):
+        chat = self.views.get("chat")
+        if chat is None:
+            return
+        self.show_view("chat")
+        chat.ask(text)
+
+    def _set_badge(self, name: str, count: int):
+        badge, button = self._badges.get(name), self._buttons.get(name)
+        if badge is None:
+            return
+        view = self.views[name]
+        badge.setText(str(count) if count < 10 else "9+")
+        badge.adjustSize()
+        badge.setMinimumWidth(12)
+        badge.move(button.width() - badge.width() - 1, 1)
+        badge.setVisible(count > 0)
+        button.setToolTip(f"{view.title} · {count} new" if count > 0 else view.title)
+
+    # -- closing and geometry --------------------------------------------------
+
+    def close_prompt(self):
+        """The question asked when closing while recording: (box, keep, stop).
+        Keep recording is the default and what Esc picks."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Keep recording?")
+        box.setText("Keep recording in the background?")
+        box.setInformativeText(
+            "The session keeps recording; open the companion again from the main window.")
+        keep = box.addButton("Keep recording", QMessageBox.AcceptRole)
+        stop = box.addButton("Stop and close", QMessageBox.RejectRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        return box, keep, stop
+
+    def closeEvent(self, event):  # noqa: N802 - Qt signature
+        if not self._quiet_close and self.bridge.is_live():
+            box, _keep, stop = self.close_prompt()
+            box.exec()
+            if box.clickedButton() is stop:
+                self.bridge.stop_session()
+        self._quiet_close = False
+        self._save_geometry()
+        super().closeEvent(event)
+
+    def showEvent(self, event):  # noqa: N802
+        if not self._placed:
+            self._placed = True
+            self._place()
+        super().showEvent(event)
+        enable_native_snap(self)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._pad_snap_overhang()
+        button = self._buttons.get("chat")
+        if button is not None and self._badges["chat"].isVisible():
+            badge = self._badges["chat"]
+            badge.move(button.width() - badge.width() - 1, 1)
+
+    def _pad_snap_overhang(self):
+        o = snap_overhang(self)
+        grip = PixelResizeFrame.GRIP
+        self._backdrop_layout.setContentsMargins(
+            grip + o.left(), o.top(), grip + o.right(), grip + o.bottom())
+
+    def _place(self):
+        """Last geometry if it still fits a screen, else docked right."""
+        saved = self.bridge.get_pref(GEOMETRY_PREF)
+        if isinstance(saved, (list, tuple)) and len(saved) == 4:
+            try:
+                rect = QRect(*(int(v) for v in saved))
+            except (TypeError, ValueError):
+                rect = QRect()
+            if rect.width() >= self.MIN_SIZE.width() and any(
+                    screen.availableGeometry().intersects(rect)
+                    for screen in QApplication.screens()):
+                self.setGeometry(rect)
+                return
+        self.setGeometry(self.docked_geometry())
+
+    def docked_geometry(self) -> QRect:
+        """~420x760 against the right edge of the screen, vertically centred."""
+        screen = self.screen() or QApplication.primaryScreen()
+        if screen is None:
+            return QRect(QPoint(0, 0), self.DEFAULT_SIZE)
+        avail = screen.availableGeometry()
+        width = min(self.DEFAULT_SIZE.width(), avail.width())
+        height = min(self.DEFAULT_SIZE.height(), avail.height())
+        x = avail.right() - width - self.SCREEN_MARGIN + 1
+        y = avail.top() + max(0, (avail.height() - height) // 2)
+        return QRect(max(avail.left(), x), y, width, height)
+
+    def _save_geometry(self):
+        if self.isMaximized() or self.isMinimized():
+            return
+        g = self.geometry()
+        self.bridge.set_pref(GEOMETRY_PREF, [g.x(), g.y(), g.width(), g.height()])
