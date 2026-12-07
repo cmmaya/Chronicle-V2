@@ -1978,3 +1978,11 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
   the default folder; Stop goes through `_on_stop_session` (background finalize). settings_dialog.py: one
   "Companion window" card on General (keep on top).
 - Tests: tests/test_bu223.py (18). No schema change.
+
+## 2026-12-07 — BU227 Companion Chat View (Claude subagent)
+- Replaced the chat placeholder with a thread of entries (question, "Heard in meeting · HH:MM", "Explain: <quote>"),
+  streamed answers via `AssistantQueryThread` (scope current_session, persisted to the session's conversation and
+  reloaded on reopen), Transcripts/General chips from `answer_modes()` remembered in `companion_chat_mode`,
+  Stop/Retry, plain-language errors, unread badge while hidden, time links to Transcript and screenshot links.
+- Limitation: Stop ignores the reply; the request already sent finishes in the background.
+- Tests: tests/test_bu227.py (5 passed); full suite 1709 passed, 5 skipped. Screenshot: docs/design/screens/companion_chat.png.

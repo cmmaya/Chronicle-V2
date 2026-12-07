@@ -18,6 +18,13 @@
   `_on_live_transcription` and `_update_ui_state`; title bar **Companion** / Ctrl+Shift+K opens it. Prefs
   `companion_on_top` (Settings → General → Companion window) and `companion_geometry`. No schema change.
   Screens: docs/design/screens/companion_*.png.
+- BU227 done (owner check pending). `companion/chat_view.py`: real Chat view. `ChatEntry` (QFrame; kinds
+  question / auto "Heard in meeting · HH:MM" / explain "Explain: <quote>"; `append(delta)` takes deltas,
+  `finish(response)`, `fail(message)`, Stop/Retry), `answer_modes()` (BU228 swaps its source), pref
+  `companion_chat_mode`. `ask`/`explain` run `AssistantQueryThread` (window.py) with scope current_session,
+  persist=True, so the session's conversation (assistant_messages) reloads on `set_session`. `post_auto_answer`
+  only creates the entry. Time links -> `shell.show_view("transcript")` + optional `flash_record(index)`.
+  Cancel drops the reply (the HTTP request already sent is not recalled). Tests: tests/test_bu227.py (5).
 - Current BU: BU170 (owner QA). Phases 1–3 complete; Phase 4 owner checks pending.
 - Next BU: Phase 5 desktop BUs (all 🔴, need owner setup) — see docs/build_plan/roadmap.md
 - Roadmap: BU171–BU205 active (desktop app). **Cloud and mobile (BU206–BU222 except BU213) are archived for the

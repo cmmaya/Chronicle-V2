@@ -239,7 +239,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU224 | Companion-First Flow | In Progress (Codex agent) | BU223 | BU226 |
 | BU225 | Companion Transcript View: Explain And Auto-Answer | In Progress (Claude subagent) | BU223 | BU227 |
 | BU226 | Companion Notes View With Enhance | In Progress (Codex agent) | BU223 | BU228 |
-| BU227 | Companion Chat View | In Progress (Claude subagent) | BU223 | BU228 |
+| BU227 | Companion Chat View | Done (owner check pending) | BU223 | BU228 |
 | BU228 | Custom Answer Modes | Pending | BU227 | BU229 |
 | BU229 | Corporate Design System And Companion Restyle | Pending (🔴 needs reference images) | BU223–BU227 | BU230 |
 | BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |
