@@ -4006,11 +4006,30 @@ class MainWindow(QMainWindow):
             return
         self._notepad.set_font_size(self._get_preference("notepad_font_size", 12))
         self._notepad.timestamps = self._get_preference("notepad_timestamps", True)
+        companion = self._companion_notes_host()
+        if companion is not None:
+            companion.apply_preferences()
         self._dock_notepad()
+
+    def _companion_notes_host(self):
+        companion = getattr(self, "_companion_window", None)
+        notes = getattr(self, "_notepad", None)
+        if companion is not None and notes is not None:
+            view = companion.view("notes")
+            if notes.parentWidget() is view:
+                return view
+        return None
+
+    def _return_companion_notepad(self):
+        if getattr(self, "_notes_shutdown", False):
+            return
+        self._notepad.setParent(self)
+        self._dock_notepad()
+        self._sync_notepad_session()
 
     def _dock_notepad(self):
         notes = getattr(self, "_notepad", None)
-        if notes is None:
+        if notes is None or self._companion_notes_host() is not None:
             return
         tabs = self._detached_notes_tabs or self._notes_tabs
         position = self._get_preference("notepad_position", "tab")
@@ -4053,9 +4072,14 @@ class MainWindow(QMainWindow):
             return
         session_id = self._current_display_session_id()
         self._notes_button.setVisible(session_id is not None)
-        notes.set_session(session_id)
+        if self._companion_notes_host() is None:
+            notes.set_session(session_id)
 
     def _open_notes(self):
+        companion = self._companion_notes_host()
+        if companion is not None:
+            companion.focus_notes()
+            return
         if self._notepad is None or self._current_display_session_id() is None:
             return
         self._sync_notepad_session()
@@ -4080,6 +4104,9 @@ class MainWindow(QMainWindow):
         notes.focus_editor()
 
     def _focus_live_notes(self):
+        companion = self._companion_notes_host()
+        if companion is not None and companion.focus_notes():
+            return
         active = self.session_manager.get_active_session() if self.session_manager else None
         if active is None or active.status != Session.STATUS_ACTIVE:
             return
@@ -7486,6 +7513,8 @@ class MainWindow(QMainWindow):
             fallback = getattr(self, '_capture_hotkey_fallback', None)
             if fallback is not None:
                 window.addAction(fallback)
+            if getattr(self, "_notepad", None) is not None:
+                window.view("notes").share_notepad(self._notepad, self._return_companion_notepad)
         if view is not None:
             window.show_view(view)
         if window.isMinimized():
@@ -11616,6 +11645,7 @@ class MainWindow(QMainWindow):
 
         # Closing for real: give the capture hotkey back to the system (BU110).
         self._capture_hotkey.unregister()
+        self._notes_shutdown = True
         self._close_companion()  # BU223
         tray = getattr(self, '_notification_tray', None)
         if tray is not None:
