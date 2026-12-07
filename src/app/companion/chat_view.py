@@ -313,6 +313,7 @@ class ChatView(CompanionView):
         while self.chips_layout.count():
             item = self.chips_layout.takeAt(0)
             if item.widget() is not None:
+                item.widget().setParent(None)
                 item.widget().deleteLater()
         self.mode_chips = {}
         self.more_chip = None

@@ -3121,7 +3121,7 @@ class _AnswerModesCard(_SettingCard):
         row = QHBoxLayout()
         self.source_boxes = {}
         for key in am.SOURCES:
-            box = QCheckBox(am.SOURCE_LABELS[key])
+            box = QCheckBox(am.SOURCE_LABELS[key].replace("&", "&&"))
             self.source_boxes[key] = box
             row.addWidget(box)
         row.addStretch(1)

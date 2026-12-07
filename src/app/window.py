@@ -322,12 +322,12 @@ LIVE_QA_ANSWER_MODES = ('transcripts', 'general')
 LIVE_QA_DEFAULT_ANSWER_MODE = LIVE_QA.get('answer_mode', 'transcripts')
 
 
-def normalize_live_qa_answer_mode(value) -> str:
+def normalize_live_qa_answer_mode(value, known=()) -> str:
     """Coerce a stored answer mode to one of LIVE_QA_ANSWER_MODES."""
     if value in LIVE_QA_ANSWER_MODES:
         return value
-    # BU228: a custom answer mode from Settings > AI > Answer modes.
-    if isinstance(value, str) and value:
+    # BU228: ``known`` is the ids from Settings > AI > Answer modes.
+    if isinstance(value, str) and value in known:
         return value
     return LIVE_QA_DEFAULT_ANSWER_MODE
 
@@ -5871,7 +5871,8 @@ class MainWindow(QMainWindow):
         Takes effect on the next answer; answers already on screen keep the
         mode they were asked under.
         """
-        self._live_qa_answer_mode = normalize_live_qa_answer_mode(mode)
+        self._live_qa_answer_mode = normalize_live_qa_answer_mode(
+            mode, self._live_qa_answer_mode_chips)
         self._sync_live_qa_answer_mode_chips()
         self._save_live_qa_preferences()
 
@@ -6279,8 +6280,9 @@ class MainWindow(QMainWindow):
 
         self._live_qa_mode = normalize_live_qa_mode(
             prefs.get('live_qa_mode'), prefs.get('live_qa_auto_answer'))
+        from ..assistant.answer_modes import load_modes
         self._live_qa_answer_mode = normalize_live_qa_answer_mode(
-            prefs.get('live_qa_answer_mode'))
+            prefs.get('live_qa_answer_mode'), [m.id for m in load_modes(prefs)])
 
         low, high = LIVE_QA.get('window_chunks_range', (1, 5))
         try:
