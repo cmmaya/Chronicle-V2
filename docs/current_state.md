@@ -8,6 +8,16 @@
   chunk selection), Live Notepad (BU191), Enhance notes (BU192), `default_session_name()`, the
   `boring_corporate` theme. Missing: one companion window, companion-first launch/start flow, "Explain"
   on selected text, auto-answers posted into chat, custom answer modes, corporate redesign.
+- BU223 done (owner check pending). `src/app/companion/`: `CompanionBridge` (bridge.py; the companion's only
+  door: start/stop/rename/open main, live `transcript_record`s of the live session, prefs, db,
+  `assistant_service`), `CompanionWindow` (window.py; shell, `view(name)`, `show_view(name)`,
+  `question_submitted` -> `chat.ask(text)`), `CompanionView` + registry + pixel icon set (views.py; its
+  docstring is the guide for BU225–BU227), placeholder `notes_view.py` / `transcript_view.py` / `chat_view.py`
+  (chat stubs the BU227 API: `ask`, `explain`, `post_auto_answer` -> entry `append/finish/fail`,
+  `unread_changed`). MainWindow creates the bridge at launch (`_init_companion`) and feeds it from
+  `_on_live_transcription` and `_update_ui_state`; title bar **Companion** / Ctrl+Shift+K opens it. Prefs
+  `companion_on_top` (Settings → General → Companion window) and `companion_geometry`. No schema change.
+  Screens: docs/design/screens/companion_*.png.
 - Current BU: BU170 (owner QA). Phases 1–3 complete; Phase 4 owner checks pending.
 - Next BU: Phase 5 desktop BUs (all 🔴, need owner setup) — see docs/build_plan/roadmap.md
 - Roadmap: BU171–BU205 active (desktop app). **Cloud and mobile (BU206–BU222 except BU213) are archived for the

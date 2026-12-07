@@ -1948,3 +1948,33 @@ BU224 (companion-first launch/start flow), BU225 (transcript view: Explain + aut
 BU226 (notes view + Enhance), BU227 (chat view with answer-mode chips), BU228 (custom answer modes), BU229 (corporate
 design system + companion restyle, 🔴 needs reference images), BU230 (restyle of main window, Settings, dialogs, 🔴).
 Roadmap Phase P, index, current_state, coordinator prompt and state updated. No code changes.
+
+## 2026-12-07 — BU223 Companion Window Shell (owner check pending)
+- New package `src/app/companion/`. `CompanionBridge` (bridge.py) is the companion's only door into the app:
+  signals `session_started(id, name)`, `session_stopped(id)`, `session_renamed(id, name)`,
+  `transcript_record(record, index)`, `recording_state(recording, elapsed_s)`; methods `start_session()`,
+  `stop_session()`, `rename_session(name)`, `open_main_window()`, `active_session_id()`, `session_info()`,
+  `transcript_records()`, `is_live()`, `get_pref/set_pref`, properties `db` and `assistant_service`.
+  The host calls `sync()` after any state change and `feed_live_result(result)` (any thread; hops to the UI
+  thread through a queued signal). Records cover only the live session, whatever the main window shows; a
+  session already live when the bridge first sees it is loaded from the database.
+- `CompanionWindow` (window.py): frameless, own top bar built on `PixelTitleBar` (Start/Stop pill with elapsed
+  time, Home, pin, window buttons), large title with click-to-rename, date/folder chips, `QStackedWidget` body
+  (idle page + views), bottom bar with the icon view switcher and a cream "Ask anything" bar. Docks right at
+  420×760, remembers `companion_geometry`, `companion_on_top` via the pin or Settings. Closing while live asks
+  "Keep recording in the background?" (Keep recording is the default and Esc).
+- `views.py`: `CompanionView` (`name`, `title`, `icon`, `needs_session`, `attach(bridge, shell)`,
+  `set_session(id)`, `clear()`, `activated()`, `unread_changed(int)` -> switcher badge), `VIEW_NAMES`,
+  `load_view_class(name)` (module `<name>_view.VIEW_CLASS`) and `companion_icon(name)`: pixel icons in the
+  32px grid of assets/pixel (home, transcript, chat, pin, calendar, folder inline; notes/play/stop from assets),
+  recoloured by `theme.recolor_svg` with a faded disabled state. Placeholder views; chat stubs the BU227 API.
+- Colours: only classic palette colours that theme.REMAP repaints (a test checks every hex in the package).
+  Screenshots of Classic idle/recording/transcript and Synthwave recording in docs/design/screens/ (force-added:
+  `*.png` is in .gitignore).
+- window.py (additive): bridge created at the end of `__init__` (`_init_companion`), `_feed_companion` at the top
+  of `_on_live_transcription`, `_sync_companion` at the end of `_update_ui_state`, `_close_companion` in
+  `closeEvent`; title bar **Companion** button and `open_companion_action` (Ctrl+Shift+K); companion Start goes
+  through `_on_start_session` with `default_processing_mode` and the Settings language, then files the session in
+  the default folder; Stop goes through `_on_stop_session` (background finalize). settings_dialog.py: one
+  "Companion window" card on General (keep on top).
+- Tests: tests/test_bu223.py (18). No schema change.

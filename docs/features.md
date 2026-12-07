@@ -29,6 +29,7 @@ Design rules for every feature:
 | Record microphone and computer audio at the same time, no meeting bot | Available | Settings → Audio (devices, speech threshold, noise filter aggressiveness) |
 | Mute either source during a session | Available | Recording bar |
 | Start-session pop-up (name, options) | Available | |
+| Companion window: one small window beside your call with the live session | Available (BU223, owner check pending) | Open it with **Companion** in the main window's title bar or **Ctrl+Shift+K**. It opens docked to the right edge of the screen (about 420×760, resizable, remembers where you left it). Top left: **Start** records right away with an automatic name and your Settings defaults (no pop-up); while recording it turns red and shows the elapsed time, and a click stops (finishing runs in the background). **Home** opens the main window; the pin keeps the companion on top. The session name is the large title and the window title; click it to rename. Chips show the date and folder. The body shows **Notes** (default), **Transcript** or **Chat**, picked with the switcher at the bottom left; **Ask anything** at the bottom right sends a question to Chat. Closing it while recording asks whether to keep recording in the background (the default) or stop. The three views are being filled in by BU225–BU227. Settings → General → **Companion window**: keep on top (default off). |
 | Survives audio device changes mid-call (e.g. headset switch) | Available | |
 | Pause / resume / stop; unfinished sessions repaired on next start | Available | |
 | Upload audio (WAV, M4A/Voice Memos, MP3, FLAC, OGG, Opus/WhatsApp notes) as a session | Available | All Sessions → Upload Audio |
@@ -185,7 +186,7 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 
 | Page | Contents |
 |---|---|
-| General | Live transcription, auto-summary, logs, languages (BU205), default folder for new sessions, tags on cards, folder management (BU190) |
+| General | Live transcription, auto-summary, logs, companion window keep on top (BU223), languages (BU205), default folder for new sessions, tags on cards, folder management (BU190) |
 | Appearance | Theme |
 | Audio | Devices, speech threshold, noise filter |
 | Storage & Performance | Disk usage, audio compression and retention, screenshots format, transcription engine, processing mode, background work, GPU (BU171–BU183) |
