@@ -12,7 +12,8 @@ Audience: developers and students. Product and architecture rules: `docs/project
 - `docs/setup.md` — development environment. `docs/architecture.md` — module overview (Spanish).
 - `.opencode/` — agent roles (manager, builder, reviewer, debugger) and prompts for the BU pipeline.
 - `src/` — desktop app code; `tests/` — pytest (`tests/test_buXXX.py` per BU).
-- `server/` — Chronicle Cloud backend (planned, Track C). `mobile/` — mobile app (planned, Track D).
+- `server/` — Chronicle Cloud backend (Track C). `mobile/` — mobile app (Track D). **Both are archived for the
+  next phase** (BU specs in `docs/build_plan/next_phase/`); do not start them. Focus is the desktop app.
   Both are optional: the desktop app must keep working fully offline and without an account.
 
 ## Working rules

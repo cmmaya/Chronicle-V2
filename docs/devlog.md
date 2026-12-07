@@ -1934,3 +1934,10 @@ peak RSS, average CPU, wall time, real-time factor, words and session/audio size
 - Focused validation passed 73 tests. The full suite reported 1,638 passed, 41 failed, 1 skipped, and
   6 collection errors. Every failure and collection error also reproduced on the unchanged checkout
   under the same headless test settings.
+
+## 2026-12-07 — Cloud and mobile BUs archived for the next phase
+- Owner decision: hold every cloud and mobile BU and concentrate on the current desktop app.
+- Moved BU206–BU212 and BU214–BU222 to `docs/build_plan/next_phase/` (README lists them), Status
+  `Archived — Next Phase (Cloud & Mobile, on hold)`; index rows and roadmap phases 6–7 labelled accordingly.
+- BU213 (sync data model, Done) stays in place; it changes nothing for users while sync is off.
+- AGENTS.md and docs/current_state.md point agents at the desktop app only.

@@ -101,7 +101,9 @@ Notion, Google Calendar read, meeting detection (Lane B); macOS/Linux and GPU (L
 | 6 | BU204 | macOS And Linux Hotkeys, Keychain And Installers | A | 🔴 | Mac for hotkey/keychain/.dmg (Apple Developer ID for signing); Linux AppImage testable here |
 | 7 | BU183 | GPU Acceleration | A | 🔴 | A machine with an NVIDIA (CUDA) or DirectML-capable GPU |
 
-## Phase 6 — Chronicle Cloud (needs your accounts)
+## Phase 6 — Chronicle Cloud (ARCHIVED — Next Phase)
+
+> **Archived — Next Phase (owner decision, 2026-12-07).** Cloud and mobile are on hold; work concentrates on the current desktop app. Do not start these BUs. Their files are in `docs/build_plan/next_phase/` (see its README). The tables below are kept for reference.
 
 BU206 → BU207 → BU208 run solo (one AI). Then Lane A: usage, AI proxy, cloud transcription; Lane B: sync, data controls, sharing.
 
@@ -114,14 +116,16 @@ BU206 → BU207 → BU208 run solo (one AI). Then Lane A: usage, AI proxy, cloud
 | 5 | BU210 | Chronicle AI Proxy | A | 🔴 | Company API keys for the AI providers with zero-data-retention where offered; approve the model catalogue |
 | 6 | BU211 | "Chronicle AI" Provider In The App | A | 🟡 | Try Chronicle AI with a test subscription |
 | 7 | BU212 | Chronicle Cloud Transcription | A | 🔴 | Company Groq/Deepgram account for hosted transcription |
-| 8 | BU213 | Sync Data Model (Desktop) | B | 🟢 | — |
+| 8 | BU213 | Sync Data Model (Desktop) | B | 🟢 | — (Done; stays active, no visible change) |
 | 9 | BU214 | Cloud Storage And Sync | B | 🔴 | Create the object storage bucket (e.g. Cloudflare R2) and keys; test sync between two computers |
 | 10 | BU215 | Data Controls: Export, Delete, Region | B | 🔴 | Privacy policy text reviewed by you (legal review recommended) |
 | 11 | BU216 | Share Links | B | 🟡 | Test sharing from your account |
 | 12 | BU217 | Web Viewer For Shared Sessions | B | 🟡 | Open shared pages on a phone and a desktop browser |
 | 13 | BU218 | Shared Folders | B | 🟡 | Invite a second account to a shared folder |
 
-## Phase 7 — Mobile (needs your accounts and phones)
+## Phase 7 — Mobile (ARCHIVED — Next Phase)
+
+> **Archived — Next Phase (owner decision, 2026-12-07).** Cloud and mobile are on hold; work concentrates on the current desktop app. Do not start these BUs. Their files are in `docs/build_plan/next_phase/` (see its README). The tables below are kept for reference.
 
 BU219 solo, then Lane A: recording; Lane B: assistant/study, reminders.
 

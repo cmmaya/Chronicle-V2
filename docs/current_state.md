@@ -1,9 +1,10 @@
 # Current State
 
 ## Execution Status
-- Current BU: BU170 (in progress)
-- Next BU: see docs/build_plan/roadmap.md — Phase 1, Lane A starts at BU171, Lane B at BU185
-- Roadmap: BU171–BU222 (see docs/build_plan/index.md)
+- Current BU: BU170 (owner QA). Phases 1–3 complete; Phase 4 owner checks pending.
+- Next BU: Phase 5 desktop BUs (all 🔴, need owner setup) — see docs/build_plan/roadmap.md
+- Roadmap: BU171–BU205 active (desktop app). **Cloud and mobile (BU206–BU222 except BU213) are archived for the
+  next phase** (owner decision, 2026-12-07); specs in docs/build_plan/next_phase/.
 - BU171 done: Settings → "Storage & Performance" page (between Audio and Model) shows disk usage from `src/storage/usage.py` (`total_usage(data_dir)`, run on `UsageThread`) and the data folder. Later Track A BUs add their controls to its placeholder cards (Audio files, Screenshots, Transcription engine, Background work). `MainWindow._get_preference(key, default)` / `_set_preference(key, value)` are the shared preference helpers.
 - BU178 done (owner check pending). Groq, OpenAI and Deepgram engines support opt-in transcription with system keychain credentials. Live failures can mark the session for later transcription.
 - BU179 done (owner check pending). Settings → Storage & Performance selects the live engine, model, cloud language, key and battery policy. A recording keeps its selected engine through pause and resume. The recording bar names the cloud provider, and missing chunks are handled locally after recording.
@@ -104,15 +105,15 @@ The current roadmap has two tracks:
    Ollama/LM Studio), MCP server for Claude Code / Codex, folders and tags, live notepad, enhance notes,
    custom templates, export, Notion, speaker names and voice memory, action items, study mode, calendar
    reading and briefs, meeting detection, macOS/Linux support, languages.
-3. **Track C — Chronicle Cloud (BU206–BU218):** optional subscription. Backend in `server/`, accounts,
+3. **Track C — Chronicle Cloud (BU206–BU218) — ARCHIVED, next phase:** optional subscription. Backend in `server/`, accounts,
    billing and entitlements, plan/usage page, Chronicle AI proxy and provider, cloud transcription, sync
    data model and sync, data controls, share links and web viewer, shared folders.
-4. **Track D — Mobile (BU219–BU222):** Expo app in `mobile/`: browse synced sessions, record and upload,
+4. **Track D — Mobile (BU219–BU222) — ARCHIVED, next phase:** Expo app in `mobile/`: browse synced sessions, record and upload,
    assistant/notes/study, reminders and briefs.
 
 Execution order is defined only in docs/build_plan/roadmap.md: phases 1–3 are autonomous and run as two
-parallel lanes (A and B); phase 4 is the owner's checks; phases 5–7 need the owner's accounts, keys or
-hardware. Git workflow for two agents: AGENTS.md. Every BU updates docs/features.md.
+parallel lanes (A and B); phase 4 is the owner's checks; phase 5 needs the owner's accounts, keys or
+hardware; phases 6–7 (cloud, mobile) are archived for the next phase. Git workflow for two agents: AGENTS.md. Every BU updates docs/features.md.
 
 ## Completed BUs
 The authoritative list is docs/build_plan/index.md (statuses read from BU files and the devlogs).

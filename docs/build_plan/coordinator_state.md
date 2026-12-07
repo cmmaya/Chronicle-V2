@@ -61,3 +61,7 @@ Next schema number: v12. After BU179 + BU173: BU180.
 - Hourly scheduled check-in task could not be created (permission denied by auto-mode classifier); coordination continues from the original chat only.
 - Flaky: tests/test_session_manager_lifecycle.py (BU172 compaction) failed once under full-suite load while other agents ran; passes alone. Re-run before treating as a regression.
 - Flaky under load: tests/test_bu171.py, tests/test_bu174.py (fail once in full suite while agents run, pass alone).
+
+
+## 2026-12-07 — Cloud and mobile archived
+Owner decision: hold every cloud and mobile BU; concentrate on the current desktop app. BU206–BU212 and BU214–BU222 moved to docs/build_plan/next_phase/ with Status `Archived — Next Phase (Cloud & Mobile, on hold)`; roadmap phases 6–7 labelled ARCHIVED. BU213 (Done) stays active. Coordinators must not schedule them.

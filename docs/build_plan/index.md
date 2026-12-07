@@ -3,8 +3,8 @@
 One row per Builder Unit. Status is read from each BU file; for older BUs whose file still says Pending, the devlog (docs/devlog.md, docs/archive_devlog.md) is used instead. BU171–BU205 are the current roadmap:
 - **Track A — Optimisation** (BU171–BU184): storage, memory, compute, cloud transcription.
 - **Track B — Features** (BU185–BU205): competitor parity and differentiation.
-- **Track C — Chronicle Cloud** (BU206–BU218): optional subscription — accounts, billing, Chronicle AI, cloud transcription, sync, sharing.
-- **Track D — Mobile** (BU219–BU222): iOS/Android app on top of Chronicle Cloud.
+- **Track C — Chronicle Cloud** (BU206–BU218): **archived for the next phase** (owner decision, 2026-12-07). Files in `docs/build_plan/next_phase/`. BU213 (sync data model) was already Done and stays here.
+- **Track D — Mobile** (BU219–BU222): **archived for the next phase**. Files in `docs/build_plan/next_phase/`.
 
 **Execution order, parallel lanes and what needs the owner:** `docs/build_plan/roadmap.md`.
 User-facing descriptions of every feature live in `docs/features.md`.
@@ -217,20 +217,20 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU203 | macOS And Linux Audio Capture | Pending | BU095 | BU204 |
 | BU204 | macOS And Linux Hotkeys, Keychain And Installers | Pending | BU203 | BU205 |
 | BU205 | Languages And Mixed-Language Sessions | Done (owner check pending) | BU177, BU185 | BU206 |
-| BU206 | Cloud Backend Foundation | Pending | BU185 | BU207 |
-| BU207 | Accounts And Sign-In | Pending | BU206 | BU208 |
-| BU208 | Subscriptions And Billing | Pending | BU207 | BU209 |
-| BU209 | Plan And Usage In Settings | Pending | BU208 | BU210 |
-| BU210 | Chronicle AI Proxy | Pending | BU208 | BU211 |
-| BU211 | "Chronicle AI" Provider In The App | Pending | BU186, BU210 | BU212 |
-| BU212 | Chronicle Cloud Transcription | Pending | BU178, BU208 | BU213 |
+| BU206 | Cloud Backend Foundation | Archived — Next Phase | BU185 | BU207 |
+| BU207 | Accounts And Sign-In | Archived — Next Phase | BU206 | BU208 |
+| BU208 | Subscriptions And Billing | Archived — Next Phase | BU207 | BU209 |
+| BU209 | Plan And Usage In Settings | Archived — Next Phase | BU208 | BU210 |
+| BU210 | Chronicle AI Proxy | Archived — Next Phase | BU208 | BU211 |
+| BU211 | "Chronicle AI" Provider In The App | Archived — Next Phase | BU186, BU210 | BU212 |
+| BU212 | Chronicle Cloud Transcription | Archived — Next Phase | BU178, BU208 | BU213 |
 | BU213 | Sync Data Model (Desktop) | Done | BU189 | BU214 |
-| BU214 | Cloud Storage And Sync | Pending | BU213 | BU215 |
-| BU215 | Data Controls: Export, Delete, Region | Pending | BU214 | BU216 |
-| BU216 | Share Links | Pending | BU194, BU208 | BU217 |
-| BU217 | Web Viewer For Shared Sessions | Pending | BU216 | BU218 |
-| BU218 | Shared Folders | Pending | BU214, BU216 | BU219 |
-| BU219 | Mobile App Foundation | Pending | BU214 | BU220 |
-| BU220 | Mobile Recording And Upload | Pending | BU212, BU219 | BU221 |
-| BU221 | Mobile Assistant, Notes And Study | Pending | BU199, BU210, BU219 | BU222 |
-| BU222 | Mobile Reminders And Briefs | Pending | BU201, BU219 | None (end of current roadmap) |
+| BU214 | Cloud Storage And Sync | Archived — Next Phase | BU213 | BU215 |
+| BU215 | Data Controls: Export, Delete, Region | Archived — Next Phase | BU214 | BU216 |
+| BU216 | Share Links | Archived — Next Phase | BU194, BU208 | BU217 |
+| BU217 | Web Viewer For Shared Sessions | Archived — Next Phase | BU216 | BU218 |
+| BU218 | Shared Folders | Archived — Next Phase | BU214, BU216 | BU219 |
+| BU219 | Mobile App Foundation | Archived — Next Phase | BU214 | BU220 |
+| BU220 | Mobile Recording And Upload | Archived — Next Phase | BU212, BU219 | BU221 |
+| BU221 | Mobile Assistant, Notes And Study | Archived — Next Phase | BU199, BU210, BU219 | BU222 |
+| BU222 | Mobile Reminders And Briefs | Archived — Next Phase | BU201, BU219 | None (end of current roadmap) |
