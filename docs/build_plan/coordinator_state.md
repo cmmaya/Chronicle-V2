@@ -6,7 +6,11 @@ Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in 
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-- BU223 Companion Window Shell — Claude subagent (Opus, effort high), worktree. Started 2026-12-07.
+- BU224 Companion-First Flow — Codex, clone chronicle-codex1 (name chronicle-BU224)
+- BU226 Notes View With Enhance — Codex, clone chronicle-codex2 (name chronicle-BU226)
+- BU225 Transcript View — Claude subagent (Opus low), worktree
+- BU227 Chat View — Claude subagent (Opus low), worktree
+Next: BU228 (Opus low) after BU227 is merged. Merge BU227 before BU225.
 
 ## Next (PRIORITY, owner 2026-12-07)
 Phase P — companion window and new UI, BU223–BU230 (roadmap top, docs/coordinator_prompt.md "Schedule for Phase P").
@@ -25,6 +29,7 @@ Done this round:
 (none)
 
 ## Done / merged
+- BU223 Companion Window Shell (merge f000141), suite 1704 passed / 5 skipped. Run full suite as `pytest tests --ignore=tests/test_summary.py` (bare pytest also collects .claude/worktrees).
 - BU171, BU177, BU185 (before this run)
 - BU189 (29127a7, schema v7)
 - BU196 (e813120 + 1800ddd, schema v8; rebased onto v7, migration tests adapted)

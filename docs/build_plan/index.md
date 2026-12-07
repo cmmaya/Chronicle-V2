@@ -236,10 +236,10 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU221 | Mobile Assistant, Notes And Study | Archived — Next Phase | BU199, BU210, BU219 | BU222 |
 | BU222 | Mobile Reminders And Briefs | Archived — Next Phase | BU201, BU219 | None |
 | BU223 | Companion Window Shell | Done (owner check pending) | BU191, BU192 | BU224 |
-| BU224 | Companion-First Flow | Pending | BU223 | BU226 |
-| BU225 | Companion Transcript View: Explain And Auto-Answer | Pending | BU223 | BU227 |
-| BU226 | Companion Notes View With Enhance | Pending | BU223 | BU228 |
-| BU227 | Companion Chat View | Pending | BU223 | BU228 |
+| BU224 | Companion-First Flow | In Progress (Codex agent) | BU223 | BU226 |
+| BU225 | Companion Transcript View: Explain And Auto-Answer | In Progress (Claude subagent) | BU223 | BU227 |
+| BU226 | Companion Notes View With Enhance | In Progress (Codex agent) | BU223 | BU228 |
+| BU227 | Companion Chat View | In Progress (Claude subagent) | BU223 | BU228 |
 | BU228 | Custom Answer Modes | Pending | BU227 | BU229 |
 | BU229 | Corporate Design System And Companion Restyle | Pending (🔴 needs reference images) | BU223–BU227 | BU230 |
 | BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |
