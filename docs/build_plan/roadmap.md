@@ -22,7 +22,9 @@ Order: **BU223 alone first** (it creates `src/app/companion/` with one module pe
 agents in parallel, each in its own files: BU224 (flow), BU225 (transcript), BU226 (notes), BU227 (chat).
 BU225 and BU227 share one interface (`chat_view.post_auto_answer/explain`, defined in BU227's spec): BU227's
 agent owns `chat_view.py`; BU225 codes against the interface and its tests use a fake chat view.
-BU228 after BU227. BU229/BU230 are 🔴: they need the owner's reference images first.
+BU228 after BU227. Look (owner): the reference screenshot gives sizes and distribution only; the companion
+keeps Chronicle's dark-blue retro fonts and icons. BU229/BU230 (corporate restyle) are deferred 🔴 until
+the owner asks for them and gives reference images.
 
 | Order | BU | Name | Lane | Owner | What you provide / check |
 |---|---|---|---|---|---|

@@ -23,6 +23,16 @@ unless invoked, including at launch. Philosophy: **the companion stays simple an
 customisation and granular data belong in the main window and Settings.** Every BU spec repeats this rule;
 reject worker output that adds pickers, tuning or granular controls to the companion.
 
+**Look (owner, 2026-12-07):** the reference screenshot (Granola-style side window) gives only **sizes,
+proportions and distribution**. Colours, letter type and icons stay Chronicle's current **dark-blue
+synth/retro** style (navy blues, the pixel/monospace fonts in `src/app/pixel_theme.py`, the icons in
+`assets/pixel/` and `assets/themes/`). No light theme, serif font or thin line icons. BU223 sets this
+pattern; the other views follow it. The corporate restyle (BU229/BU230) is deferred.
+
+## Local working copy
+The main folder has the owner's own uncommitted changes (`preferences.json`, deleted `.venv/Scripts/*`,
+`.venv/pyvenv.cfg`). Never commit, stash-drop or discard them; use `git pull --rebase --autostash`.
+
 ## Read first
 `AGENTS.md`, `docs/build_plan/roadmap.md` (Phase P at the top), BU223–BU230 in `docs/build_plan/`,
 `docs/build_plan/index.md`, top of `docs/current_state.md`, `docs/build_plan/coordinator_state.md`, and the
@@ -37,7 +47,7 @@ BUs and why, what to do next. Every run starts by reading it plus `git log` and
 ## Schedule for Phase P
 1. **BU223 alone first** (Companion Window Shell). One Claude subagent, default model (design-heavy). It
    creates `src/app/companion/` with `window.py`, `bridge.py`, `views.py` and one placeholder module per
-   view. Review it yourself before merging: the bridge API and the view interface are what the parallel
+   view, and commits offscreen screenshots to `docs/design/screens/`. Review it yourself before merging: the bridge API and the view interface are what the parallel
    agents build on. Merge and push before step 2.
 2. **Then in parallel (up to 4 agents)**, each owning its own files:
    - BU224 Companion-First Flow (Lane A) — companion `window.py`/`bridge.py`, `src/main.py`, small
@@ -51,22 +61,18 @@ BUs and why, what to do next. Every run starts by reading it plus `git log` and
    Hotspots (`src/app/window.py`, `src/app/settings_dialog.py`): tell every worker to keep edits additive
    (new methods/cards), and merge one branch at a time, re-running tests after each.
 3. **BU228 Custom Answer Modes** after BU227 is merged (can overlap with BU224/BU225/BU226 still running).
-4. **BU229 and BU230 are 🔴.** Do not start them until the owner has given the reference images and
-   approved the design skill/system (BU229's "STOP — before any code" section). If the owner is present
-   in this chat, ask for the images when BU224–BU227 are merged; otherwise record it under "Waiting for
-   owner" in the state file and stop there.
+4. **BU229 and BU230 are deferred (🔴).** Do not start them; Phase P ends after BU228. The owner will ask
+   for the corporate look later.
 No Phase P BU bumps `SCHEMA_VERSION` (answer modes live in preferences). If a worker thinks it needs a
 migration, stop it and assign the next number explicitly (current value in `src/storage/database.py`).
 
-## Workers (max 3 Claude + max 3 Codex at any time)
-- **Claude subagents:** Agent tool, `isolation: "worktree"`, `run_in_background: true`. Their worktree
-  may start from `main`: tell them to first `git reset --hard parakeet-migration` if their branch has no
-  commits. They commit on their branch; they don't push or merge. Default model for BU223, BU225, BU227,
-  BU229, BU230 (design/AI-heavy); `model: "sonnet"` is fine for BU224, BU226, BU228.
-- **Codex agents:** the `codex-agents` skill, clones `~/work/app-projects/chronicle-codex1..3`,
-  model `gpt-6.2-sol`, effort `low`. Their sandbox can't write `.git`: they leave changes
-  uncommitted and YOU commit them in the clone. Before giving a clone a new BU it must be clean and
-  up to date (`git -C <clone> pull --rebase`). Prefer Codex for BU224/BU226 when Claude usage is high.
+## Workers (Claude Opus subagents only for Phase P, max 4 at a time)
+- Agent tool, `isolation: "worktree"`, `run_in_background: true`, **`model: "opus"`** for every BU.
+  - **BU223 (the UI design BU): `effort: "high"`.**
+  - **BU224, BU225, BU226, BU227, BU228: `effort: "low"`** (owner asked for "Opus fast").
+  Their worktree may start from `main`: tell them to first `git reset --hard parakeet-migration` if their
+  branch has no commits. They commit on their branch; they don't push or merge.
+- No Codex agents and no Sonnet for Phase P unless the owner says otherwise.
 - Give every worker a self-contained prompt: BU id and spec path, the companion philosophy paragraph
   above, docs to read, Allowed Files, the shared interface (BU225/BU227), test command
   (`QT_QPA_PLATFORM=offscreen /home/moncho/work/app-projects/chronicle/.venv312/bin/python -m pytest`),
@@ -99,4 +105,4 @@ migration, stop it and assign the next number explicitly (current value in `src/
 ## Final report (when Phase P has nothing startable left)
 Write `docs/build_plan/morning_report.md` and say it in chat: BUs merged (with commits), BUs failed or
 blocked and why, test status, owner checks (🟡) now waiting — for each, exactly what to try in the
-companion — and that BU229 needs the reference images.
+companion — with the paths of the companion screenshots to compare against the reference.
