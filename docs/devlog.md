@@ -1986,3 +1986,14 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
   Stop/Retry, plain-language errors, unread badge while hidden, time links to Transcript and screenshot links.
 - Limitation: Stop ignores the reply; the request already sent finishes in the background.
 - Tests: tests/test_bu227.py (5 passed); full suite 1709 passed, 5 skipped. Screenshot: docs/design/screens/companion_chat.png.
+
+## 2026-12-07 — BU225 Companion Transcript view: Explain and auto-answer
+- transcript_view.py replaces the placeholder: grouped bubbles, chunk selection (main window gestures), floating
+  Explain/Copy, Jump to live, question markers, `flash_record(index)` for BU227 citations. `text.toPlainText()` kept
+  for the BU223 test.
+- auto_answer.py (new): `AutoAnswer` with one `QuestionDetector` (window_chunks=1, interval 5 s); candidates hop to
+  the UI thread, filtered by the Live Q&A "aimed at me" pref, de-duplicated by normalized text, answered on an
+  `AssistantQueryThread`; deltas sliced from the text so far into `entry.append`, stops when `entry.cancelled`.
+  `ai_ready()` checks the provider's key (local services need none).
+- settings_dialog.py: "Companion auto-answers" card on the AI page (pref `companion_auto_answer`, default on).
+- Tests: tests/test_bu225.py (11). Full suite 1715 passed, 5 skipped. Screenshot docs/design/screens/companion_transcript.png.
