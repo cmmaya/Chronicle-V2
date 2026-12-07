@@ -1978,3 +1978,19 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
   the default folder; Stop goes through `_on_stop_session` (background finalize). settings_dialog.py: one
   "Companion window" card on General (keep on top).
 - Tests: tests/test_bu223.py (18). No schema change.
+
+## 2026-12-07 — BU224 Companion-First Flow (owner check pending)
+
+- Chronicle opens the companion after setup. A session start brings it forward and hides the main
+  window by default. Home and the tray reopen the main window while recording continues. The tray
+  can also open the companion or start a session. The main window’s detach buttons switch the
+  companion to Transcript or Chat.
+- Stop keeps the just-stopped session available in the open companion until Start or close. Closing
+  the idle companion quits when the main window and tray are both absent. Closing the live companion
+  with Keep recording brings up the main window if the tray is unavailable.
+- Settings → General → Companion window adds **When Chronicle opens** and **When a session starts**.
+  No schema change. Screenshot: `docs/design/screens/companion_stopped.png`.
+- BU224 and BU223 offscreen tests passed (30 tests). The broader run had 1,710 passes, 5 skips, and
+  six socket failures in BU125 and BU130 that also reproduced on the baseline. The run excluded the
+  database-dependent summary script and the standalone system-audio script, whose PulseAudio import
+  could not connect in the sandbox.

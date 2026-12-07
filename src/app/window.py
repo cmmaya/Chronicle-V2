@@ -111,6 +111,7 @@ from .notepad import add_enhance_settings
 from .study_dialog import StudyDialog, add_study_settings  # BU199
 from .companion import CompanionBridge, CompanionWindow, companion_icon  # BU223
 from .companion.window import ON_TOP_PREF as COMPANION_ON_TOP_PREF  # BU223
+from .companion.window import SESSION_START_WINDOW_PREF, STARTUP_WINDOW_PREF
 from ..screenshots.hotkeys import ClipboardDeduper, is_reserved_by_windows, parse_hotkey
 
 logger = logging.getLogger(__name__)
@@ -1269,7 +1270,7 @@ class MainWindow(QMainWindow):
                     app._chronicle_translator = translator
         self.setWindowTitle('Chronicle')
         # Builds its own title bar (_create_central_widget). Must be flagged
-        # before showMaximized() below polishes the window, or the app-wide
+        # before the window is shown, or the app-wide
         # PixelWindowChrome pins a second bar over it at (0, 0) - off-screen
         # by the snap overhang once maximized.
         self.setProperty('pixelChrome', False)
@@ -1288,7 +1289,7 @@ class MainWindow(QMainWindow):
             h = max(self.MAIN_MIN_SIZE[1], min(900, int(avail.height() * 0.8)))
             self.setGeometry(avail.x() + (avail.width() - w) // 2,
                              avail.y() + (avail.height() - h) // 2, w, h)
-        self.showMaximized()
+        self.setWindowState(self.windowState() | Qt.WindowMaximized)
 
         
         sessions_path = str(paths.sessions_dir())
@@ -3804,7 +3805,7 @@ class MainWindow(QMainWindow):
             self._sync_send_button()
 
         self.detach_assistant_button = PixelButton("Detach")
-        self.detach_assistant_button.clicked.connect(self._on_detach_assistant)
+        self.detach_assistant_button.clicked.connect(lambda: self._open_companion(view='chat'))
         self.detach_assistant_button.setVisible(False)
         input_layout.addWidget(self.detach_assistant_button, 0)
 
@@ -3971,7 +3972,7 @@ class MainWindow(QMainWindow):
         self.detach_transcription_button = PixelToolButton(compact=True)
         self.detach_transcription_button.setIcon(self._make_icon("icon_detach_smooth.svg"))
         self.detach_transcription_button.setToolTip("Detach transcripts window")
-        self.detach_transcription_button.clicked.connect(self._on_detach_transcription)
+        self.detach_transcription_button.clicked.connect(lambda: self._open_companion(view='transcript'))
         top.addWidget(self.detach_transcription_button)
         layout.addLayout(top)
 
@@ -5101,14 +5102,9 @@ class MainWindow(QMainWindow):
             row = {}
         message = f"The transcript of '{row.get('name') or f'session {session_id}'}' is ready."
         QApplication.alert(self)
-        if not QSystemTrayIcon.isSystemTrayAvailable():
-            return
-        tray = getattr(self, '_notification_tray', None)
-        if tray is None:
-            tray = self._notification_tray = QSystemTrayIcon(self.windowIcon(), self)
-            tray.setToolTip('Chronicle')
-        tray.show()
-        tray.showMessage('Transcript ready', message, QSystemTrayIcon.Information, 8000)
+        tray = self._init_chronicle_tray()
+        if tray is not None:
+            tray.showMessage('Transcript ready', message, QSystemTrayIcon.Information, 8000)
 
     def _post_to_ui(self, fn: Callable[[], None]) -> None:
         """Schedule ``fn()`` to run on the UI thread.
@@ -7319,6 +7315,8 @@ class MainWindow(QMainWindow):
                 self._capture_hotkey_fallback.setEnabled(False)
             return
         if self._capture_hotkey.register(spec):
+            if self._capture_hotkey_fallback is not None:
+                self._capture_hotkey_fallback.setEnabled(False)
             return
         # Could not grab it system-wide: keep it working inside Chronicle.
         if self._capture_hotkey_failed_spec != spec:
@@ -7328,9 +7326,14 @@ class MainWindow(QMainWindow):
                 "it only works while Chronicle is focused.", is_error=True
             )
         if self._capture_hotkey_fallback is None:
-            self._capture_hotkey_fallback = QShortcut(QKeySequence(spec), self)
-            self._capture_hotkey_fallback.setContext(Qt.ApplicationShortcut)
-            self._capture_hotkey_fallback.activated.connect(self._on_capture_hotkey)
+            action = self._capture_hotkey_fallback = QAction(self)
+            action.setShortcutContext(Qt.ApplicationShortcut)
+            action.triggered.connect(self._on_capture_hotkey)
+            self.addAction(action)
+            companion = getattr(self, '_companion_window', None)
+            if companion is not None:
+                companion.addAction(action)
+        self._capture_hotkey_fallback.setShortcut(QKeySequence(spec))
         self._capture_hotkey_fallback.setEnabled(True)
 
     def _on_clipboard_changed(self):
@@ -7421,13 +7424,16 @@ class MainWindow(QMainWindow):
         )
         self._companion_bridge.session_renamed.connect(self._on_companion_session_renamed)
         self._companion_bridge.sync()
+        # Present the companion after the start path files the session and dismisses its popover.
+        self._companion_bridge.session_started.connect(
+            self._on_companion_session_started, Qt.QueuedConnection)
         self._add_companion_entry()
 
     def _add_companion_entry(self):
         """"Open companion window": a title bar button and Ctrl+Shift+K."""
         self.open_companion_action = QAction('Open companion window', self)
         self.open_companion_action.setShortcut(QKeySequence('Ctrl+Shift+K'))
-        self.open_companion_action.triggered.connect(self._open_companion)
+        self.open_companion_action.triggered.connect(lambda: self._open_companion())
         self.addAction(self.open_companion_action)
         bar = getattr(self, 'title_bar', None)
         if bar is None:
@@ -7448,21 +7454,80 @@ class MainWindow(QMainWindow):
             " font-family: 'Courier New'; font-size: 12px; font-weight: 700; }"
             " QToolButton#OpenCompanionButton:hover { background: #274F9B; border-color: #3A67C7; }"
             % theme.role('title_bar_text'))
-        button.clicked.connect(self._open_companion)
+        button.clicked.connect(lambda: self._open_companion())
         layout = bar.layout()
         layout.insertWidget(layout.indexOf(bar.min_button), button, 0, Qt.AlignVCenter)
         layout.insertSpacing(layout.indexOf(bar.min_button), 8)
         self._open_companion_button = button
 
-    def _open_companion(self):
+    def _show_startup_window(self):
+        if self._get_preference(STARTUP_WINDOW_PREF) == 'main':
+            self._raise_main_window()
+        else:
+            self._open_companion()
+
+    def _on_companion_session_started(self, session_id: int, _name: str):
+        if self._companion_bridge.active_session_id() != session_id:
+            return
+        keep_main = self._get_preference(SESSION_START_WINDOW_PREF) == 'main'
+        if not keep_main:
+            self.hide()
+        window = self._open_companion()
+        window.refresh_session_details()
+        if keep_main:
+            self._raise_main_window()
+
+    def _open_companion(self, *, view=None):
         """Show the companion window (built on first use), in front."""
         window = getattr(self, '_companion_window', None)
         if window is None:
             window = self._companion_window = CompanionWindow(self._companion_bridge)
+            window.closed.connect(self._on_companion_closed, Qt.QueuedConnection)
+            fallback = getattr(self, '_capture_hotkey_fallback', None)
+            if fallback is not None:
+                window.addAction(fallback)
+        if view is not None:
+            window.show_view(view)
+        if window.isMinimized():
+            window.setWindowState(window.windowState() & ~Qt.WindowMinimized)
         window.show()
         window.raise_()
         window.activateWindow()
         return window
+
+    def _init_chronicle_tray(self):
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        tray = getattr(self, '_notification_tray', None)
+        if tray is not None or not QSystemTrayIcon.isSystemTrayAvailable():
+            return tray
+        tray = self._notification_tray = QSystemTrayIcon(self.windowIcon(), self)
+        tray.setToolTip('Chronicle')
+        menu = QMenu(self)
+        menu.addAction('Open Chronicle', self._raise_main_window)
+        menu.addAction('Open companion', lambda: self._open_companion())
+        start = menu.addAction('Start session', self._companion_bridge.start_session)
+        menu.aboutToShow.connect(lambda: start.setEnabled(not self._companion_bridge.is_live()))
+        menu.addAction('Quit Chronicle', self._quit_chronicle)
+        tray.setContextMenu(menu)
+        tray.activated.connect(
+            lambda reason: self._raise_main_window() if reason == QSystemTrayIcon.Trigger else None)
+        tray.show()
+        return tray
+
+    def _on_companion_closed(self):
+        tray = getattr(self, '_notification_tray', None)
+        if (self.isVisible() or self._companion_window.isVisible()
+                or (tray is not None and tray.isVisible())):
+            return
+        if self._companion_bridge.is_live():
+            self._raise_main_window()
+        else:
+            self._quit_chronicle()
+
+    def _quit_chronicle(self):
+        self._quit_requested = True
+        self.close()
 
     def _start_session_from_companion(self, name: str):
         """Start like the Start pop-up would, with its defaults and no pop-up."""
@@ -11496,6 +11561,14 @@ class MainWindow(QMainWindow):
     
     def closeEvent(self, event):
         """Handle window close event."""
+        companion = getattr(self, '_companion_window', None)
+        quitting = getattr(self, '_quit_requested', False) or getattr(self, 'restart_requested', False)
+        if companion is not None and companion.isVisible() and not quitting:
+            # Keep the companion and any recording running when Home closes.
+            self.hide()
+            event.ignore()
+            return
+
         # Wait for any active assistant thread to finish
         if self._assistant_thread is not None and self._assistant_thread.isRunning():
             self._assistant_thread.wait()
@@ -11528,6 +11601,7 @@ class MainWindow(QMainWindow):
                     pass  # Ignore errors during shutdown
                 event.accept()
             else:
+                self._quit_requested = False
                 event.ignore()
                 return
 
@@ -11543,6 +11617,9 @@ class MainWindow(QMainWindow):
         # Closing for real: give the capture hotkey back to the system (BU110).
         self._capture_hotkey.unregister()
         self._close_companion()  # BU223
+        tray = getattr(self, '_notification_tray', None)
+        if tray is not None:
+            tray.hide()
 
         # Clean up session manager
         if self.session_manager:
@@ -11552,3 +11629,5 @@ class MainWindow(QMainWindow):
                 pass
         
         event.accept()
+        if quitting:
+            QApplication.quit()
