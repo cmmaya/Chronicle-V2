@@ -2037,3 +2037,18 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
 - settings_dialog.py: Answer modes card on the AI page (Add/Duplicate/Delete/Reset/reorder/auto/Try it).
 - Tests: tests/test_bu228.py (8). Full suite 1728 passed, 5 skipped.
   Screens: docs/design/screens/settings_answer_modes.png, companion_chat_modes.png.
+
+## 2026-12-07 — Companion follow-up (owner feedback): auto-answer fix, answer deck, Explain prompt
+- Auto-answer never answered: every detector call got OpenRouter HTTP 402 ("maximum cost exceeds your available
+  credits, lower max_tokens") because detector calls sent no token cap, so OpenRouter reserved the model's full
+  maximum. `OpenRouterClient.chat` now takes `max_tokens`; `QuestionDetector` sends `LIVE_QA["detector_max_tokens"]`
+  (1000) and reports failures through a new `on_error` callback. Verified with one real call. Also fixes the main
+  window's Live Q&A detector.
+- Answers and explanations moved from Chat to a new answer deck (`src/app/companion/answer_deck.py`) at the bottom of
+  the Transcript view, above Ask anything: one at a time, ‹ › and Left/Right keys, newest comes to the front,
+  **Auto-answer: on/off** switch (pref `companion_auto_answer`, `AutoAnswer.set_enabled`), plain-language detector
+  errors (`friendly_detection_error`).
+- Explain has its own instruction (`EXPLAIN_INSTRUCTION`): answer the selected question directly, or give the
+  intuition behind the idea, 2–4 sentences, no "From transcripts / General knowledge" labels; uses transcript,
+  documents and general knowledge, the live answer model, not persisted to the chat conversation.
+- Tests: tests/test_bu225.py rewritten for the deck (16 tests). Full suite: 1750 passed, 5 skipped.

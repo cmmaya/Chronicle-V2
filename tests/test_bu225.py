@@ -230,7 +230,7 @@ def test_records_feed_the_detector_and_show_as_bubbles(app, window, bridge, mana
     assert "When do we ship?" in view.text.toPlainText()
 
 
-def test_detected_question_gets_one_streamed_chat_answer(app, window, bridge, manager):
+def test_detected_question_gets_one_streamed_answer_in_the_deck(app, window, bridge, manager):
     bridge.set_pref("companion_chat_mode", "transcripts")
     bridge.start_session()
     feed(app, bridge, manager, ["We ship soon.", "When do we ship?"])
@@ -245,45 +245,81 @@ def test_detected_question_gets_one_streamed_chat_answer(app, window, bridge, ma
     detector.on_candidates([candidate("When do we ship?")])
     app.processEvents()
 
-    assert len(chat.auto) == 1
-    entry = chat.auto[0]
+    # Answers go to the Transcript view's deck, not to Chat.
+    assert chat.auto == []
+    assert len(view.deck.entries) == 1
+    entry = view.deck.entries[0]
     assert entry.question == "When do we ship?"
-    assert entry.time_label == "14:05"  # the chat view adds "Heard in meeting · "
+    assert entry.label.text() == "Heard in meeting · 14:05"
     assert entry.text == "Friday at noon." and entry.response is not None
-    assert FakeThread.made[0].mode == "transcripts"  # the chat's chosen answer mode
+    assert FakeThread.made[0].mode == "transcripts"
     assert view.chunks[1].property("question") is True
-    assert view.open_answer(1) and chat.scrolled == [entry]
-    assert window.current_view_name() == "chat"
+    window.show_view("notes")
+    assert view.open_answer(1) and view.deck.current is entry
 
 
-def test_explain_sends_quote_and_earlier_context(app, window, bridge, manager):
+def test_explain_answers_in_the_deck_without_leaving_transcript(app, window, bridge, manager,
+                                                                monkeypatch):
+    from src.app.companion import answer_deck
+
+    sent = []
+    monkeypatch.setattr(answer_deck.AnswerDeck, "_run_explain",
+                        lambda self, entry, prompt: sent.append(prompt))
     bridge.start_session()
     feed(app, bridge, manager, ["Intro.", "The cache is sharded.", "By tenant id."])
     view, chat = window.view("transcript"), window.view("chat")
     window.show_view("transcript")
     view.select_records([1, 2])
     entry = view.explain_selection()
-    quote, context = chat.explained[0]
-    assert quote == "The cache is sharded. By tenant id."
-    assert [r.text for r in context] == ["Intro.", "The cache is sharded.", "By tenant id."]
-    assert entry.question.startswith("Explain: The cache")
-    assert window.current_view_name() == "chat"
+    assert chat.explained == []
+    assert view.deck.current is entry
+    assert entry.label.text() == "Explain: The cache is sharded. By tenant id."
+    assert sent[0].startswith('Selected passage: "The cache is sharded. By tenant id."')
+    assert "Intro." in sent[0]
+    assert window.current_view_name() == "transcript"
 
 
-def test_explain_while_typing_notes_stays_put(app, window, bridge, manager):
+def test_explain_instruction_answers_or_gives_intuition():
+    from src.app.companion.answer_deck import EXPLAIN_INSTRUCTION
+    text = EXPLAIN_INSTRUCTION.lower()
+    assert "answer that question directly" in text and "intuition" in text
+    assert "from transcripts" in text  # named only to forbid the label
+
+
+def test_deck_shows_one_answer_at_a_time_with_arrows(app, window, bridge, manager):
     bridge.start_session()
-    feed(app, bridge, manager, ["Something to explain."])
-    window.show()
-    notes = window.view("notes")
-    window.show_view("notes")
-    notes.editor.setFocus()
-    app.processEvents()
     view = window.view("transcript")
-    view.select_records([0])
-    view.explain_selection()
-    if QApplication.focusWidget() is notes.editor:
-        assert window.current_view_name() == "notes"
-    assert window.view("chat").explained
+    deck = view.deck
+    first = deck.post_auto_answer("One?", "14:05")
+    second = deck.post_auto_answer("Two?", "14:06")
+    assert deck.current is second and deck.count.text() == "2/2"
+    assert not first.isVisibleTo(deck) and second.isVisibleTo(deck)
+    assert deck.previous() and deck.current is first and deck.count.text() == "1/2"
+    assert not deck.previous()
+    assert deck.next() and deck.current is second
+    assert not deck.next()
+
+
+def test_auto_answer_switch_starts_and_stops_listening(app, window, bridge, manager):
+    bridge.start_session()
+    view = window.view("transcript")
+    assert view.deck.auto_switch.isChecked() and view.auto_answer.listening
+    view.deck.auto_switch.setChecked(False)
+    assert not view.auto_answer.listening and FakeDetector.instances[-1].stopped
+    assert bridge.get_pref("companion_auto_answer") is False
+    view.deck.auto_switch.setChecked(True)
+    assert view.auto_answer.listening and bridge.get_pref("companion_auto_answer") is True
+    assert view.auto_answer.session_id is not None
+
+
+def test_detector_errors_show_in_plain_words(app, window, bridge, manager):
+    from src.app.companion.auto_answer import friendly_detection_error
+    assert "out of credits" in friendly_detection_error(
+        "HTTP 402: This request's maximum cost exceeds your available credits.")
+    bridge.start_session()
+    view = window.view("transcript")
+    view.auto_answer._on_detect_error("HTTP 402: credits")
+    assert "out of credits" in view.deck.status.text() and not view.deck.status.isHidden()
 
 
 def test_no_key_keeps_auto_answer_off_with_the_hint(app, bridge, manager, monkeypatch):
@@ -345,7 +381,7 @@ def test_failed_answer_fails_the_entry(app, window, bridge, manager, monkeypatch
     feed(app, bridge, manager, ["Ok.", "Is it done?"])
     FakeDetector.instances[-1].on_candidates([candidate("Is it done?")])
     app.processEvents()
-    assert window.view("chat").auto[0].error == "The AI service is unreachable."
+    assert window.view("transcript").deck.entries[0].error == "The AI service is unreachable."
 
 
 def test_settings_card_toggles_the_pref():
@@ -367,3 +403,48 @@ def test_settings_card_toggles_the_pref():
     toggle = card.findChild(PixelToggle)
     toggle.toggled.emit(False)
     assert Host.prefs["companion_auto_answer"] is False
+
+
+def test_detector_calls_are_capped_so_low_credits_do_not_refuse_them():
+    from src.assistant.live_qa import QuestionDetector
+
+    class Client:
+        kwargs = None
+
+        def chat(self, messages, model=None, temperature=None, max_tokens=None):
+            Client.kwargs = {"max_tokens": max_tokens}
+            return "[]"
+
+    detector = QuestionDetector(Client(), lambda c: None, config={"detector_max_tokens": 1000})
+    assert detector._call_detector("New:\nWhen?", "m") == "[]"
+    assert Client.kwargs == {"max_tokens": 1000}
+
+    errors = []
+
+    class Broke:
+        def chat(self, **_):
+            raise RuntimeError("HTTP 402: credits")
+
+    detector = QuestionDetector(Broke(), lambda c: None)
+    detector.on_error = errors.append
+    assert detector._call_detector("x", "m") is None and "402" in errors[0]
+
+
+def test_left_right_keys_browse_answers(app, window, bridge, manager):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    bridge.start_session()
+    window.show()
+    window.show_view("transcript")
+    view = window.view("transcript")
+    first = view.deck.post_auto_answer("One?")
+    second = view.deck.post_auto_answer("Two?")
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window, 1000)
+    view.setFocus()
+    app.processEvents()
+    QTest.keyClick(view, Qt.Key_Left)
+    assert view.deck.current is first
+    QTest.keyClick(view, Qt.Key_Right)
+    assert view.deck.current is second

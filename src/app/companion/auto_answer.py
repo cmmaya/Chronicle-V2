@@ -7,14 +7,16 @@ the smallest window (one ~5 s chunk), fed from the bridge's
 ``transcript_record`` signal. Detection runs on the detector's worker thread
 and every answer on its own QThread; the UI thread only posts entries.
 
-Each confident question gets exactly one answer, posted through the chat
-view's API::
+Each confident question gets exactly one answer, posted through the answer
+deck in the Transcript view (anything with the same API works)::
 
-    entry = chat.post_auto_answer(question, "14:05")  # chat adds "Heard in meeting · "
+    entry = deck.post_auto_answer(question, "14:05")  # labelled "Heard in meeting · 14:05"
     entry.append(delta) ... entry.finish(response) | entry.fail(message)
 
-Settings: ``companion_auto_answer`` (on by default, Settings > AI). Detection
-model and "only questions aimed at me" reuse the Live Q&A preferences.
+Settings: ``companion_auto_answer`` (on by default; the Auto-answer switch in
+the Transcript view and Settings > AI). Detection model and "only questions
+aimed at me" reuse the Live Q&A preferences. A failing detector call (no
+credits, no network) is reported through ``detection_failed`` in plain words.
 """
 from __future__ import annotations
 
@@ -48,6 +50,19 @@ def ai_ready() -> bool:
         return bool(provider_api_key(name))
     except Exception:  # noqa: BLE001 - a broken config means no answers
         return False
+
+
+def friendly_detection_error(message: str) -> str:
+    """A detector failure in plain words, with the next step."""
+    text = (message or "").lower()
+    if "402" in text or "credit" in text:
+        return ("Auto-answer is paused: your AI account is out of credits. "
+                "Add credits or choose another AI service in Settings → AI.")
+    if "401" in text or "unauthor" in text or "invalid api key" in text:
+        return "Auto-answer is paused: the AI key was refused. Check it in Settings → AI."
+    if "429" in text or "rate" in text:
+        return "Auto-answer is waiting: the AI service is busy. It will retry on the next question."
+    return "Auto-answer could not reach the AI service. It will retry on the next question."
 
 
 def time_label(candidate) -> str:
@@ -103,8 +118,11 @@ class AutoAnswer(QObject):
     answer_finished = Signal(str, object)    # question, response
     answer_error = Signal(str, str)          # question, message
     question_marked = Signal(list, object)   # record indices, chat entry
+    detection_failed = Signal(str)           # plain message for the UI
+    detection_ok = Signal()                  # a detection went through again
 
     _detected = Signal(object)  # worker thread -> UI thread
+    _detect_error = Signal(str)  # worker thread -> UI thread
 
     def __init__(self, bridge, chat: Callable[[], object], *, detector_factory=None,
                  thread_factory=None, ready: Callable[[], bool] = ai_ready, parent=None):
@@ -119,6 +137,7 @@ class AutoAnswer(QObject):
         self._answered: set = set()
         self._threads: list = []
         self._detected.connect(self._on_detected, Qt.QueuedConnection)
+        self._detect_error.connect(self._on_detect_error, Qt.QueuedConnection)
         bridge.transcript_record.connect(self._on_record)
 
     # -- state ------------------------------------------------------------
@@ -135,10 +154,32 @@ class AutoAnswer(QObject):
         self.stop()
         self.session_id = session_id
         self._answered = set()
-        if not (self.enabled() and self.available()):
+        return self._start_detector()
+
+    def set_enabled(self, on: bool) -> bool:
+        """The Auto-answer switch: saves the choice and starts or stops
+        listening for the current session. Returns whether it is listening."""
+        self.bridge.set_pref(PREF, bool(on))
+        if not on:
+            self._stop_detector()
+            return False
+        if self.session_id is not None and self.detector is None:
+            return self._start_detector()
+        return self.detector is not None
+
+    @property
+    def listening(self) -> bool:
+        return self.detector is not None
+
+    def _start_detector(self) -> bool:
+        if self.session_id is None or not (self.enabled() and self.available()):
             return False
         try:
             self.detector = self._detector_factory(self._detected.emit, self.bridge)
+            try:
+                self.detector.on_error = self._detect_error.emit
+            except AttributeError:
+                pass
             self.detector.start()
         except Exception as e:  # noqa: BLE001 - never interrupt recording
             logger.error("Companion auto-answer unavailable: %s", e)
@@ -147,8 +188,11 @@ class AutoAnswer(QObject):
         return True
 
     def stop(self) -> None:
-        detector, self.detector = self.detector, None
+        self._stop_detector()
         self.session_id = None
+
+    def _stop_detector(self) -> None:
+        detector, self.detector = self.detector, None
         if detector is not None:
             try:
                 detector.stop()
@@ -166,10 +210,16 @@ class AutoAnswer(QObject):
         except Exception as e:  # noqa: BLE001 - recording outranks detection
             logger.error("Feeding the companion detector failed: %s", e)
 
+    @Slot(str)
+    def _on_detect_error(self, message):
+        if self.detector is not None:
+            self.detection_failed.emit(friendly_detection_error(message))
+
     @Slot(object)
     def _on_detected(self, candidates):
         if self.session_id is None:
             return
+        self.detection_ok.emit()
         directed_only = bool(self.bridge.get_pref("live_qa_directed_only", False))
         for candidate in candidates or []:
             if mode_policy_reason(candidate, directed_only) is not None:

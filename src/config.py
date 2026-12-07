@@ -197,6 +197,10 @@ LIVE_QA = {
     # sentences. Kept generous: a tight cap cuts answers off mid-sentence and
     # eats a reasoning model's thinking budget. 0 sends no cap.
     "answer_max_tokens": 500,
+    # Cap on each question-detector reply (a short JSON list). Without a cap
+    # OpenRouter reserves the model's full maximum against the account's
+    # credits and refuses the call (HTTP 402) when credits are low.
+    "detector_max_tokens": 1000,
 
     # Offered in the BU115 picker, each with the note shown at the point of
     # choice so the tradeoff is visible where it is made.

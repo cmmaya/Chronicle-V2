@@ -58,11 +58,17 @@ class OpenRouterClient:
         model: Optional[str] = None,
         temperature: Optional[float] = None,
         images: Optional[Sequence[str]] = None,
+        max_tokens: Optional[int] = None,
     ) -> str:
-        """Send a chat completion request and return the response text (synchronous)."""
+        """Send a chat completion request and return the response text (synchronous).
+
+        ``max_tokens`` caps the reply. OpenRouter reserves the model's whole
+        maximum against the account's credits when it is left out, so short
+        calls (the question detector) should always pass one."""
         return self.provider.chat(
             messages, self._model(model),
-            temperature if temperature is not None else self.temperature, images=images)
+            temperature if temperature is not None else self.temperature, images=images,
+            max_tokens=max_tokens)
 
     async def chat_async(
         self,

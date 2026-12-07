@@ -579,6 +579,9 @@ class QuestionDetector:
         self._client = client
         self._on_candidates = on_candidates
         self._clock = clock
+        # Optional: called with a plain message (from the worker thread) when a
+        # detector call fails, so the UI can say why nothing is answered.
+        self.on_error: Optional[Callable] = None
 
         self.detector_model = cfg.get("detector_model")
         self.window_chunks = self._clamp_window(cfg.get("window_chunks", 3))
@@ -752,17 +755,26 @@ class QuestionDetector:
 
     def _call_detector(self, excerpt: str, model: str) -> Optional[str]:
         """One detector call. Returns None on any failure, having logged it."""
+        messages = [
+            {"role": "system", "content": DETECTOR_SYSTEM_PROMPT},
+            {"role": "user", "content": excerpt},
+        ]
         try:
-            raw = self._client.chat(
-                messages=[
-                    {"role": "system", "content": DETECTOR_SYSTEM_PROMPT},
-                    {"role": "user", "content": excerpt},
-                ],
-                model=model,
-                temperature=0,
-            )
+            try:
+                raw = self._client.chat(messages=messages, model=model, temperature=0,
+                                        max_tokens=self._cfg.get("detector_max_tokens", 1000))
+            except TypeError as e:
+                if "max_tokens" not in str(e):
+                    raise
+                # A client without a token cap (older or test clients).
+                raw = self._client.chat(messages=messages, model=model, temperature=0)
         except Exception as e:  # noqa: BLE001 - network, rate limit, anything
             logger.warning("Detector call failed (%s), skipping window", e)
+            if self.on_error is not None:
+                try:
+                    self.on_error(str(e))
+                except Exception:  # noqa: BLE001
+                    pass
             return None
         self.call_count += 1
         self.estimated_cost += DETECTOR_COST_PER_CALL.get(model, DEFAULT_COST_PER_CALL)

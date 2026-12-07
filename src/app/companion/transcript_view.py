@@ -2,9 +2,11 @@
 
 The live transcript as grouped bubbles (speaker, HH:MM). Click or drag over
 chunks to select them (the main window's gestures, ``resolve_chunk_selection``);
-a small floating bar offers **Explain** (answered in the Chat view) and
-**Copy**. Spoken questions are detected and answered automatically
-(:mod:`auto_answer`); their chunks get a small marker that jumps to the answer.
+a small floating bar offers **Explain** and **Copy**. Spoken questions are
+detected and answered automatically (:mod:`auto_answer`, switched on and off in
+the view); their chunks get a small marker that shows the answer. Answers and
+explanations appear in the answer deck at the bottom of this view, right above
+the "Ask anything" bar, one at a time (‹ › or the Left/Right keys).
 Auto-scrolls while at the bottom; "Jump to live" brings it back otherwise.
 """
 from __future__ import annotations
@@ -12,15 +14,18 @@ from __future__ import annotations
 from datetime import timedelta
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
 
+from .answer_deck import AnswerDeck
 from .auto_answer import NO_KEY_HINT, AutoAnswer
 from .views import CompanionView, placeholder_label
 
 EXPLAIN_CONTEXT_SECONDS = 60
+DECK_MAX_SHARE = 0.5  # the answer deck never takes more than half the view
 FLASH_MS = 1400
 
 MARK_STYLE = """
@@ -103,6 +108,7 @@ class _ChunkFilter(QObject):
         if index is None:
             return False
         if kind == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            self._view.setFocus(Qt.MouseFocusReason)  # Left/Right browse answers
             self._view._select(int(index), event.modifiers())
             self._view._dragging = True
             return True
@@ -157,6 +163,15 @@ class TranscriptView(CompanionView):
         self.scroll.setWidget(self.text)
         self.scroll.viewport().setStyleSheet("background: transparent;")
         layout.addWidget(self.scroll, 1)
+        self.deck = AnswerDeck(self)
+        self.deck.auto_toggled.connect(self._on_auto_toggled)
+        self.deck.on_link = self._on_deck_link
+        layout.addWidget(self.deck)
+        self.setFocusPolicy(Qt.ClickFocus)
+        for key, step in ((Qt.Key_Left, self.deck.previous), (Qt.Key_Right, self.deck.next)):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(step)
         bar = self.scroll.verticalScrollBar()
         bar.valueChanged.connect(self._sync_jump_button)
         bar.rangeChanged.connect(self._on_range_changed)
@@ -169,7 +184,8 @@ class TranscriptView(CompanionView):
         row.setContentsMargins(4, 4, 4, 4)
         row.setSpacing(4)
         self.explain_button = QPushButton("Explain")
-        self.explain_button.setToolTip("Explain the selected lines in plain words, in Chat")
+        self.explain_button.setToolTip(
+            "Answer the selected question, or explain the idea, below the transcript")
         self.copy_button = QPushButton("Copy")
         self.copy_button.setToolTip("Copy the selected lines")
         for button in (self.explain_button, self.copy_button):
@@ -192,9 +208,11 @@ class TranscriptView(CompanionView):
     def attach(self, bridge, shell):
         super().attach(bridge, shell)
         bridge.transcript_record.connect(self._on_record)
-        self.auto_answer = AutoAnswer(bridge, lambda: self.shell.view("chat") if self.shell else None,
-                                      parent=self)
+        self.auto_answer = AutoAnswer(bridge, lambda: self.deck, parent=self)
         self.auto_answer.question_marked.connect(self._mark_question)
+        self.auto_answer.detection_failed.connect(self.deck.set_status)
+        self.auto_answer.detection_ok.connect(lambda: self.deck.set_status(""))
+        self.deck.bridge = bridge
 
     def set_session(self, session_id):
         super().set_session(session_id)
@@ -202,6 +220,7 @@ class TranscriptView(CompanionView):
         for index, record in enumerate(self.bridge.transcript_records()):
             self._add_record(record, index)
         self._follow = True
+        self.deck.session_id = session_id
         self._start_auto_answer(session_id)
 
     def clear(self):
@@ -216,6 +235,8 @@ class TranscriptView(CompanionView):
         self.auto_answer.start(session_id)
         missing = not self.auto_answer.available()
         self.ai_hint.setVisible(missing)
+        self.deck.set_auto(self.auto_answer.enabled() and not missing)
+        self.deck.auto_switch.setEnabled(not missing)
         chat = self.shell.view("chat") if self.shell else None
         set_hint = getattr(chat, "set_ai_hint", None)
         if callable(set_hint):
@@ -228,6 +249,7 @@ class TranscriptView(CompanionView):
         self._anchor = None
         self._group = None
         self._answers = {}
+        self.deck.clear()
         column = self.text.column
         while column.count() > 1:
             item = column.takeAt(0)
@@ -324,7 +346,32 @@ class TranscriptView(CompanionView):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self.deck.setMaximumHeight(max(120, int(self.height() * DECK_MAX_SHARE)))
         self._sync_jump_button()
+
+    # -- answers ----------------------------------------------------------------
+
+    def _on_auto_toggled(self, on: bool):
+        if self.auto_answer is None:
+            return
+        listening = self.auto_answer.set_enabled(on)
+        if on and not listening and self.session_id is not None \
+                and not self.auto_answer.available():
+            self.deck.set_auto(False)
+            self.deck.set_status(NO_KEY_HINT)
+
+    def _on_deck_link(self, href: str):
+        kind, _, value = href.partition(":")
+        if kind == "t":
+            for index, record in enumerate(self.records):
+                start = getattr(record, "start_dt", None) if record is not None else None
+                if start is not None and start.strftime("%H:%M:%S").startswith(value.zfill(5)):
+                    self.flash_record(index)
+                    return
+            return
+        chat = self.shell.view("chat") if self.shell else None
+        if chat is not None and hasattr(chat, "_on_link"):
+            chat._on_link(href)
 
     # -- selection -------------------------------------------------------------
 
@@ -393,10 +440,9 @@ class TranscriptView(CompanionView):
         self.selection_bar.hide()
 
     def explain_selection(self):
-        """Send the selection, with ~60 s of earlier talk, to Chat's Explain."""
+        """Answer or explain the selection, with ~60 s of earlier talk, in the deck."""
         quote = self.selected_text()
-        chat = self.shell.view("chat") if self.shell else None
-        if not quote or chat is None:
+        if not quote:
             return None
         chosen = [self.records[i] for i in self.selected if self.records[i] is not None]
         first = min(self.selected)
@@ -410,17 +456,10 @@ class TranscriptView(CompanionView):
                 earlier.append(record)
         if start is None:
             earlier = earlier[-12:]
-        entry = chat.explain(quote, earlier + chosen)
+        entry = self.deck.explain(quote, earlier + chosen)
         self.selection_bar.hide()
-        if not self._typing_notes():
-            self.shell.show_view("chat")
+        self.setFocus(Qt.OtherFocusReason)  # so Left/Right browse the answers
         return entry
-
-    def _typing_notes(self) -> bool:
-        notes = self.shell.view("notes") if self.shell else None
-        focus = QApplication.focusWidget()
-        return bool(notes is not None and focus is not None
-                    and (focus is notes or notes.isAncestorOf(focus)))
 
     # -- questions --------------------------------------------------------------
 
@@ -443,21 +482,17 @@ class TranscriptView(CompanionView):
             mark.setObjectName("CompanionQuestionMark")
             mark.setStyleSheet(MARK_STYLE)
             mark.setCursor(Qt.PointingHandCursor)
-            mark.setToolTip("Heard as a question - show its answer in Chat")
+            mark.setToolTip("Heard as a question - show its answer below")
             mark.clicked.connect(lambda _c=False, i=last: self.open_answer(i))
             header.addWidget(mark)
 
     def open_answer(self, index) -> bool:
-        """Show Chat at the answer to the question heard at ``index``."""
+        """Bring the answer to the question heard at ``index`` to the deck's front."""
         entry = self._answers.get(index)
-        chat = self.shell.view("chat") if self.shell else None
-        if entry is None or chat is None:
+        if entry is None:
             return False
-        self.shell.show_view("chat")
-        scroll_to = getattr(chat, "scroll_to_entry", None)
-        if callable(scroll_to):
-            scroll_to(entry)
-        return True
+        self.setFocus(Qt.OtherFocusReason)
+        return self.deck.show_entry(entry)
 
     def flash_record(self, index) -> bool:
         """Show this view, scroll to chunk ``index`` and highlight it briefly."""
