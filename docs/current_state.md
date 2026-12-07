@@ -18,6 +18,13 @@
   `_on_live_transcription` and `_update_ui_state`; title bar **Companion** / Ctrl+Shift+K opens it. Prefs
   `companion_on_top` (Settings → General → Companion window) and `companion_geometry`. No schema change.
   Screens: docs/design/screens/companion_*.png.
+- BU225 done (owner check pending). `src/app/companion/transcript_view.py`: bubbles grouped with
+  `should_extend_group`, chunk selection via `resolve_chunk_selection`, floating Explain/Copy bar, Jump to live,
+  `flash_record(index)`, `open_answer(index)`; Explain -> `chat.explain(quote, ~60 s context)`.
+  `auto_answer.py`: `AutoAnswer` owns one `QuestionDetector` (window_chunks=1, 5 s interval) fed from
+  `bridge.transcript_record`; one answer per question (`AssistantQueryThread`, mode from pref
+  `companion_chat_mode`), streamed into `chat.post_auto_answer(question, "Heard in meeting · HH:MM")`.
+  Pref `companion_auto_answer` (Settings → AI). No key -> off, hint line (also `chat.set_ai_hint` if present).
 - Current BU: BU170 (owner QA). Phases 1–3 complete; Phase 4 owner checks pending.
 - Next BU: Phase 5 desktop BUs (all 🔴, need owner setup) — see docs/build_plan/roadmap.md
 - Roadmap: BU171–BU205 active (desktop app). **Cloud and mobile (BU206–BU222 except BU213) are archived for the

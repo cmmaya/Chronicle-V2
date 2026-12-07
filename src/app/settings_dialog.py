@@ -1355,6 +1355,16 @@ class SettingsDialog(QDialog):
             on_top))
         return card
 
+    def _build_companion_auto_answer_card(self):
+        """BU225: the companion answers questions it hears, on by default."""
+        window = self._window
+        toggle = PixelToggle(bool(window._get_preference("companion_auto_answer", True)))
+        toggle.setAccessibleName("Companion auto-answers")
+        toggle.toggled.connect(lambda on: window._set_preference("companion_auto_answer", bool(on)))
+        return _SettingCard("Companion auto-answers",
+                            "Questions heard in a meeting are answered in the companion's Chat. "
+                            "Each detected question uses AI credits.", toggle)
+
     def _build_action_items_card(self):
         """BU198: automatic extraction, "assigned to me" name and default due time."""
         window = self._window
@@ -2232,6 +2242,7 @@ class SettingsDialog(QDialog):
                             self.ai_refresh_button)
         card.body.addWidget(self.model_combo)
         layout.addWidget(card)
+        layout.addWidget(self._build_companion_auto_answer_card())  # BU225
 
         # Advanced, folded away.
         self.ai_advanced_button = _centered_button("Show advanced", 150)
