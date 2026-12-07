@@ -24,7 +24,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from ...assistant.live_qa import (
-    LIVE_QA, QuestionDetector, answer_instruction, build_question_for_candidate,
+    LIVE_QA, QuestionDetector, build_question_for_candidate,
     mode_policy_reason, normalize_question,
 )
 
@@ -71,16 +71,20 @@ def _default_detector(on_candidates, bridge):
 
 
 def _default_answer_thread(bridge, question, mode, session_id):
+    from ...assistant.answer_modes import build_instructions, get_mode, modes_from_getter
     from ..window import AssistantQueryThread  # lazy: window.py imports the companion
 
+    # BU228: the auto-answer mode's instructions, sources, length and model.
+    kwargs = build_instructions(get_mode(modes_from_getter(bridge.get_pref), mode))
     return AssistantQueryThread(
         assistant_service=bridge.assistant_service, question=question, agent_id=None,
         explicit_scope="current_session", active_session_id=session_id,
         selected_session_id=session_id, conversation_id=None,
-        system_instruction=answer_instruction(mode), persist=False,
-        use_context=mode != "general", model=bridge.get_pref("live_qa_answer_model"),
+        system_instruction=kwargs["system_instruction"], persist=False,
+        use_context=kwargs["use_context"], sources=kwargs["sources"],
+        model=kwargs["model"] or bridge.get_pref("live_qa_answer_model"),
         stream=True, reasoning_effort=LIVE_QA.get("answer_reasoning_effort"),
-        max_tokens=LIVE_QA.get("answer_max_tokens"), task="live_answer")
+        max_tokens=kwargs["max_tokens"] or LIVE_QA.get("answer_max_tokens"), task="live_answer")
 
 
 class AutoAnswer(QObject):
@@ -181,10 +185,9 @@ class AutoAnswer(QObject):
     # -- answering --------------------------------------------------------
 
     def _answer_mode(self, chat) -> str:
-        mode = self.bridge.get_pref("companion_chat_mode") or getattr(chat, "current_mode", None)
-        if callable(mode):
-            mode = mode()
-        return mode or LIVE_QA.get("answer_mode", "transcripts")
+        # BU228: Settings > AI > Answer modes picks the auto-answer mode.
+        from ...assistant.answer_modes import auto_answer_mode
+        return auto_answer_mode(self.bridge.get_pref).id
 
     def _answer(self, candidate):
         chat = self._chat()

@@ -2026,3 +2026,14 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
 - Verification: BU226 and BU223 passed all 23 tests. The full run recorded 1703 passed, 5 skipped,
   6 failed and 1 collection error. The six single-instance and Google OAuth socket failures and the
   PulseAudio collection error also reproduced on the unchanged branch in the restricted sandbox.
+## 2026-12-07 — BU228 Custom Answer Modes (Claude subagent)
+- New `src/assistant/answer_modes.py`: mode dataclass, load/validate/save values, migration from
+  `companion_chat_mode` / `live_qa_answer_mode`, `build_instructions(mode)`, `auto_answer_mode(get_pref)`.
+- service.py: `ask_async(sources=...)` skips the transcript and/or documents a mode leaves out.
+  window.py: `AssistantQueryThread(sources=...)`, ANSWER chips built from the mode list, `_reload_answer_mode_chips`,
+  detached answers use the mode's instruction/sources/length/model.
+- chat_view.py: chips from the list (first four + "…"), mode carried into every call; `set_ai_hint`, `scroll_to_entry`
+  for BU225. auto_answer.py: auto-answer mode from Settings.
+- settings_dialog.py: Answer modes card on the AI page (Add/Duplicate/Delete/Reset/reorder/auto/Try it).
+- Tests: tests/test_bu228.py (8). Full suite 1728 passed, 5 skipped.
+  Screens: docs/design/screens/settings_answer_modes.png, companion_chat_modes.png.

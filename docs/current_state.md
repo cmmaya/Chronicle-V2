@@ -31,6 +31,14 @@
   persist=True, so the session's conversation (assistant_messages) reloads on `set_session`. `post_auto_answer`
   only creates the entry. Time links -> `shell.show_view("transcript")` + optional `flash_record(index)`.
   Cancel drops the reply (the HTTP request already sent is not recalled). Tests: tests/test_bu227.py (5).
+- BU228 done (owner check pending). `src/assistant/answer_modes.py`: `AnswerMode` (id, name, instructions,
+  sources transcript/documents/general, length short/normal/detailed, model), prefs `answer_modes`,
+  `answer_mode_default`, `answer_mode_auto` (migrate from `companion_chat_mode` / `live_qa_answer_mode`;
+  malformed -> built-ins), `build_instructions(mode)` -> system_instruction/use_context/sources/max_tokens/model,
+  `auto_answer_mode(get_pref)`. `ask_async(sources=...)` (service.py) and `AssistantQueryThread(sources=...)`
+  leave unchecked sources out. Chat chips: first 4 + "…" menu; `set_ai_hint(text)`, `scroll_to_entry(entry)`,
+  `reload_modes()`, `current_mode`. auto_answer.py uses the auto mode. Settings → AI → Answer modes card
+  (`_AnswerModesCard`); main window `_reload_answer_mode_chips()`. Tests: tests/test_bu228.py (8).
 - BU225 done (owner check pending). `src/app/companion/transcript_view.py`: bubbles grouped with
   `should_extend_group`, chunk selection via `resolve_chunk_selection`, floating Explain/Copy bar, Jump to live,
   `flash_record(index)`, `open_answer(index)`; Explain -> `chat.explain(quote, ~60 s context)`.
