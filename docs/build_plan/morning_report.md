@@ -1,69 +1,71 @@
-# Build report — 2026-12-06
+# Morning report — Phase P (companion window), 2026-12-07
 
-Phases 1–3 of the roadmap are finished. Every 🟢 and 🟡 BU is merged into `parakeet-migration` and pushed. What remains needs your accounts, keys or hardware, or your checks.
+## Merged into `parakeet-migration` and pushed
+| BU | Name | Built by | Merge / commits |
+|---|---|---|---|
+| BU223 | Companion Window Shell | Claude Opus (high) | e31f5ac, 88295d9, 06a7e25, ca2daa2 (flattened onto the branch) |
+| BU227 | Companion Chat View | Claude Opus (low) | merge 7f4ea79 |
+| BU225 | Companion Transcript View: Explain And Auto-Answer | Claude Opus (low) | merge 0b0af71 |
+| BU224 | Companion-First Flow | Codex (gpt-6.2-sol, low) | merge 4bf9814 |
+| BU226 | Companion Notes View With Enhance | Codex (gpt-6.2-sol, low) | merge d3d6d30 |
+| BU228 | Custom Answer Modes | Claude Opus (low) | merge 7aa71e4 |
+| — | Integration fix: auto-answer label was "Heard in meeting · Heard in meeting · HH:MM" | coordinator | 4dafd93 |
 
-## Merged (25 BUs this run)
-BU172, BU173, BU174, BU175, BU176, BU178, BU179, BU180, BU181, BU182, BU184, BU186, BU187, BU188, BU189, BU190, BU191, BU192, BU193, BU194, BU196, BU197, BU198, BU199, BU205. BU171, BU177 and BU185 were already done before the run. `git log --oneline` shows each merge.
-
-Schema went from v6 to v13: v7 folders and tags, v8 speaker names, v9 templates, v10 notes, v11 audio retention, v12 action items, v13 transcript language.
+Not started (deferred by you): BU229, BU230 (corporate restyle, 🔴).
+Failed / blocked: none.
 
 ## Tests
-After every merge the full suite (`pytest tests --continue-on-collection-errors --ignore=tests/test_summary.py`) showed only the known pre-existing failures:
-- test_assistant_service, test_openrouter_client and test_bu114/116/117/147/149/152 (live OpenRouter calls).
-- 5 legacy collection errors.
+Full suite offline: **1745 passed, 5 skipped, 0 failed**
+(`QT_QPA_PLATFORM=offscreen .venv312/bin/python -m pytest tests --ignore=tests/test_summary.py`).
+Run pytest on `tests` explicitly: a bare `pytest` also collects agent worktrees under `.claude/worktrees/`.
+Codex agents saw 6 socket failures and a PulseAudio collection error in their no-network sandbox; they don't
+happen in the real checkout.
 
-The final run had 1637 passed, 34 failed and 5 errors, all in that known set. `tests/test_summary.py` calls `exit(1)` on import, so it has to be excluded.
+## Owner checks (🟡) — what to try in the companion
+Compare with `docs/design/references/companion_layout_reference.webp`.
 
-Flaky only while several agents run at once (pass alone): test_session_manager_lifecycle, test_bu171, test_bu174.
+1. **BU223 shell** — `docs/design/screens/companion_idle.png`, `companion_recording.png`,
+   `companion_recording_synthwave.png`
+   - Open it next to a Meet/Zoom call on Windows (main window **Companion** button or Ctrl+Shift+K): docks
+     right at ~420×760, remembers position after you move it.
+   - Start records at once (no pop-up), button turns red with a timer; Stop goes back to idle without freezing.
+   - Click the title to rename; the OS window title follows.
+   - Close while recording → "Keep recording in the background?" with Keep recording as default.
+   - Pin button and Settings → General → Companion window → Keep on top; no flicker. Check Classic and Synthwave.
+2. **BU224 flow** — `companion_stopped.png`
+   - Launch with default settings: only the companion shows. Start, then **Home**: main window appears and
+     recording continues. Start from the main window: the companion comes to the front.
+   - Stop, then open Transcript: the just-ended session is still readable and notes editable.
+   - Main window "Detach transcript/assistant" buttons now open the companion on Transcript/Chat.
+   - Tray menu: Open Chronicle, Open companion, Start session, Quit.
+   - Set Settings → General → "When Chronicle opens" = Main window and "When a session starts" = Keep the main
+     window in front; relaunch and start: old behaviour.
+3. **BU226 notes** — `companion_notes.png`
+   - Type during a real call while live transcription runs: no lag. Focus-notes hotkey focuses the companion.
+   - Enhance (enabled once there is transcript); keep typing while it runs; accept selected, then undo.
+   - Close and reopen the companion: your text and edits are still there; switch to the main window's notes tab
+     and back: same text, nothing overwritten.
+4. **BU225 transcript** — `companion_transcript.png`
+   - Bubbles follow the newest line; scroll up → "Jump to live".
+   - Select a line → **Explain** → "Explain: …" answer in Chat. Do it while typing in Notes: stays on Notes,
+     Chat icon gets a badge.
+   - Say a question aloud ("When do we ship this?"): within ~10 s Chat shows "Heard in meeting · HH:MM" with the
+     answer; the question's lines get a gold marker, its "?" opens the answer.
+   - Settings → AI → "Companion auto-answers" off → no answers next session. With no AI key, the hint line shows.
+5. **BU227 chat** — `companion_chat.png`
+   - Ask in "Ask anything": the answer streams in Chat; Stop shows "Stopped." with Retry; no key/network → one
+     plain line with Retry.
+   - Switch to General, restart the app: still General. Click a cited time: jumps to Transcript and flashes it.
+   - Close/reopen the companion in the same session: the conversation is still there.
+6. **BU228 answer modes** — `companion_chat_modes.png`, `settings_answer_modes.png`
+   - Settings → AI → Answer modes: add "Interview coach" (instructions, only Session transcript, Short), Try it.
+   - The chip appears in the companion (5th mode on goes under "…"); answers follow the instructions.
+   - "Use for auto-answers" on it: spoken questions get answered in that style.
+   - Reorder: companion and main-window chips follow. The last mode can't be deleted; Reset restores a built-in.
+   - `settings_answer_modes.png` was rendered without the app theme (dark checkbox labels): check the real look.
 
-## Fixes made while merging
-- **secrets.py clash:** BU178 and BU186 both defined `secrets.get/set_provider_key`. BU178's are now `*_transcription_key`.
-- **Stale test tables:** several tests built stand-in tables that later BUs created for real (BU189/196/193/194/191). They now use the real schema, and schema assertions use `SCHEMA_VERSION`.
-- **Shared-file conflicts:** where BUs touched the same settings pages, start pop-up and menus, I kept both sides (BU174/175/176/179/182, BU180+BU190, BU198+BU199, BU205).
-
-## Decisions for you
-1. **Speech sample clips (licence):** the BU179 "Test" button needs `assets/samples/test_speech.opus`. The BU182 auto-int8 check needs `assets/samples/parakeet_check.wav`. The Codex agent built the first from alsa-utils' GPL `Front_Center.wav`, so I did not bundle it. Both features degrade gracefully until you add your own short recordings.
-2. **Spanish UI:** review `assets/translations/chronicle_es.ts` (BU205).
-3. **Small design choices you may want changed:**
-   - BU180 stores each session's processing mode in `sessions/<id>/processing.json`.
-   - BU197 stores voiceprints in `voiceprints.json`. Remember voices is off by default.
-   - BU199 stores study material in `<data>/study/`.
-   - BU198 "Show where it was said" opens a popup instead of jumping into the transcript, because there is no scroll-to-time API.
-4. **Files outside Allowed Files (all small and additive):**
-   - BU190: `assistant/service.py` (folder scope).
-   - BU173: session_manager guard.
-   - BU182: new `src/perf_monitor.py`.
-   - BU192, BU198, BU199: small `window.py` hooks.
-
-## Owner checks waiting (🟡)
-Each BU file and devlog entry lists exact steps. In short:
-- **BU175:** Storage page, sorting, confirmed clean-up.
-- **BU178/BU179:** cloud engines with real keys; Settings → Transcription.
-- **BU180:** Light mode CPU on a laptop; plugged-in and idle triggers.
-- **BU181:** setup wizard recommendations on weak and strong machines.
-- **BU182:** RAM/CPU on a real Windows call; deferred diarization; int8 on an AVX-VNNI CPU.
-- **BU185/BU186:** Settings → AI keeps your OpenRouter key and model; optional Ollama offline.
-- **BU188:** paste the setup into Claude Code/Codex. The packaged Windows build may lack stdio.
-- **BU190:** folder sidebar, drag and drop, tags, folder scope.
-- **BU191:** notepad hotkey, typing lag.
-- **BU192:** enhanced-notes quality.
-- **BU193:** template editor.
-- **BU194:** exports in Word, PDF and Obsidian.
-- **BU196:** setup name prompt; renaming a speaker.
-- **BU197:** a known voice is suggested in a new session.
-- **BU198:** action-item quality and dates.
-- **BU199:** study output on a real course folder; Anki import.
-- **BU205:** mixed Spanish/English session; Spanish wording.
-
-Also BU170 (diarization QA) and the older Windows-only checks.
-
-## What's next (needs you, 🔴)
-- **Phase 5:** BU195 Notion, BU200–BU202 calendar and meeting detection, BU203/BU204 macOS/Linux, BU183 GPU.
-- **Phases 6–7:** cloud and mobile.
-
-None of these were started.
-
-## Housekeeping
-- **Codex clones** `chronicle-codex1..3` are clean and up to date.
-- **Claude worktrees:** all removed.
-- **Hourly check-in:** the scheduled check-in task could not be created (permission denied).
+## Notes
+- Stop on a chat answer discards the reply, but a request already sent still completes (the service can't be
+  interrupted); nothing further is sent.
+- The old detached transcript/assistant dialogs are still in the code but unreachable (cleanup is a later BU).
+- No schema change in Phase P (still v14).

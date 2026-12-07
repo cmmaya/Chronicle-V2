@@ -1,18 +1,16 @@
 # Coordinator state
 
-Updated: 2026-12-07 (Phase P run started)
+Updated: 2026-12-07 (Phase P complete)
 
 Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in parallel where possible; watch Claude usage.
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-- BU228 Custom Answer Modes — Claude subagent (Opus low), worktree
+(none)
 
-## Next (PRIORITY, owner 2026-12-07)
-Phase P — companion window and new UI, BU223–BU230 (roadmap top, docs/coordinator_prompt.md "Schedule for Phase P").
-BU223 first, alone (Opus high). Then in parallel: BU224 + BU226 on Codex (clones codex1/codex2, gpt-6.2-sol low),
-BU225 + BU227 on Opus low; BU228 (Opus low) after BU227. BU229/BU230 deferred (owner). Owner update 2026-12-07: keep using Codex too;
-if context/usage runs low, save state here, push, schedule a check-in (see coordinator_prompt.md Workers). Companion look: reference sizes/distribution, Chronicle dark-blue retro fonts/icons. No schema bump.
+## Next
+Phase P done (BU223–BU228 merged, suite 1745 passed / 5 skipped). BU229/BU230 deferred by the owner (🔴, need reference images).
+Owner checks listed in docs/build_plan/morning_report.md. Nothing startable left in Phase P.
 
 Done this round:
 - Legacy test collection errors fixed (f04fc9b).
@@ -25,6 +23,7 @@ Done this round:
 (none)
 
 ## Done / merged
+- BU228 Custom Answer Modes (merge 7aa71e4) + integration fix 4dafd93 (doubled "Heard in meeting" label).
 - BU226 Notes View With Enhance (Codex, merged; window.py conflict with BU224 in _open_companion resolved keeping both), suite 1737 passed.
 - BU224 Companion-First Flow (Codex, clone commit 2294dc6, merged), suite 1732 passed.
 - BU225 Transcript View (merge 0b0af71), suite 1720 passed. Glue (chat.set_ai_hint, chat.scroll_to_entry, auto_answer mode from answer_modes) delegated to the BU228 agent.
