@@ -18,6 +18,11 @@
   `_on_live_transcription` and `_update_ui_state`; title bar **Companion** / Ctrl+Shift+K opens it. Prefs
   `companion_on_top` (Settings → General → Companion window) and `companion_geometry`. No schema change.
   Screens: docs/design/screens/companion_*.png.
+- BU226 done (owner check pending). Companion **Notes** uses the same `SessionNotepad` as the main window.
+  One editor and save queue move between hosts, preserving timestamped drafts through handover. The companion
+  keeps the session's notes available after Stop. **Enhance** enables with transcript text and runs in the
+  background. Its review stays in Notes and supports accepting all or selected additions, undo and retry.
+  The live notes shortcut focuses the companion when it is open. No new settings or schema changes.
 - Current BU: BU170 (owner QA). Phases 1–3 complete; Phase 4 owner checks pending.
 - Next BU: Phase 5 desktop BUs (all 🔴, need owner setup) — see docs/build_plan/roadmap.md
 - Roadmap: BU171–BU205 active (desktop app). **Cloud and mobile (BU206–BU222 except BU213) are archived for the

@@ -1978,3 +1978,16 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
   the default folder; Stop goes through `_on_stop_session` (background finalize). settings_dialog.py: one
   "Companion window" card on General (keep on top).
 - Tests: tests/test_bu223.py (18). No schema change.
+
+## 2026-12-07 — BU226 Companion Notes View With Enhance (owner check pending)
+
+- Companion Notes hosts the existing timestamped editor with autosave and keeps it editable after Stop.
+  The main window moves the same editor and save queue between hosts. The live notes shortcut focuses
+  the companion when open.
+- Enhance runs in the background when transcript text is available. The inline review reuses BU192's
+  selection, transcript timestamps and merge logic. Accept all, accept selected, undo and retry are
+  available in the companion. Existing notepad and Enhance preferences apply.
+- Added `tests/test_bu226.py` and captured `docs/design/screens/companion_notes.png`. No schema change.
+- Verification: BU226 and BU223 passed all 23 tests. The full run recorded 1703 passed, 5 skipped,
+  6 failed and 1 collection error. The six single-instance and Google OAuth socket failures and the
+  PulseAudio collection error also reproduced on the unchanged branch in the restricted sandbox.
