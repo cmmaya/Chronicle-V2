@@ -29,16 +29,16 @@ logger = logging.getLogger(__name__)
 # mode: the modes' "From transcripts / General knowledge" layout is noise here.
 EXPLAIN_INSTRUCTION = (
     "You help someone follow a live meeting or lecture. They selected a passage of the "
-    "transcript because they want to understand it.\n"
-    "- If the passage asks a question, answer that question directly in the first sentence, "
-    "using the meeting context and your general knowledge.\n"
-    "- Otherwise give the intuition behind it: what it means in plain words and why it "
-    "matters at this point of the meeting. Use a short everyday example or analogy when it "
-    "helps.\n"
-    "Write 2 to 4 short sentences of plain text. No headings, no labels such as "
-    "\"From transcripts\" or \"General knowledge\", no lists, and do not repeat the passage. "
-    "If the passage is too garbled to understand, say what it most likely means."
+    "transcript. Reply in at most 2 short sentences (about 40 words), plain text.\n"
+    "- If the passage asks a real question, answer it directly, starting with the answer.\n"
+    "- Otherwise (including rhetorical questions) say simply what is being discussed here "
+    "and what it means, using the meeting context.\n"
+    "Do not describe the speaker's feelings or tone, do not start with \"The speaker\", "
+    "do not repeat the passage, and use no headings, lists or labels such as "
+    "\"From transcripts\" or \"General knowledge\"."
 )
+# Explanations are short by design; the cap keeps a chatty model from running on.
+EXPLAIN_MAX_TOKENS = 600  # room for reasoning models; the instruction keeps the reply short
 
 DECK_STYLE = ENTRY_STYLE + """
 QFrame#CompanionAnswerDeck { background: #071D52; border: 2px solid #254D9C; border-radius: 8px; }
@@ -231,7 +231,7 @@ class AnswerDeck(QFrame):
             sources=(SOURCE_TRANSCRIPT, SOURCE_DOCUMENTS, SOURCE_GENERAL),
             model=get("live_qa_answer_model") or LIVE_QA.get("answer_model") or None,
             stream=True, reasoning_effort=LIVE_QA.get("answer_reasoning_effort"),
-            max_tokens=LIVE_QA.get("answer_max_tokens"), task="live_answer")
+            max_tokens=EXPLAIN_MAX_TOKENS, task="live_answer")
         shown = [0]
 
         def on_delta(so_far):

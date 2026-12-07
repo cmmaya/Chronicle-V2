@@ -294,7 +294,8 @@ def test_explain_answers_in_the_deck_without_leaving_transcript(app, window, bri
 def test_explain_instruction_answers_or_gives_intuition():
     from src.app.companion.answer_deck import EXPLAIN_INSTRUCTION
     text = EXPLAIN_INSTRUCTION.lower()
-    assert "answer that question directly" in text and "intuition" in text
+    assert "answer it directly" in text and "what is being discussed" in text
+    assert "at most 2 short sentences" in text and "speaker's feelings" in text
     assert "from transcripts" in text  # named only to forbid the label
 
 

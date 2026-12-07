@@ -2076,3 +2076,9 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
 - `ChatEntry` renders answers with `format_answer_html` (bold, lists, gold source labels) and drops
   "From transcripts/documents: No answer found" lines when another line answers (`drop_empty_sources`).
 - tests/test_bu225.py: 20 tests (wait/merge/different-question/silence/formatting).
+
+## 2026-12-07 — Companion follow-up 3: shorter Explain
+`EXPLAIN_INSTRUCTION` now asks for at most 2 short sentences (~40 words): answer a real question first, otherwise
+say plainly what is being discussed; no describing the speaker's feelings, no "The speaker…", no repeating the
+passage. `EXPLAIN_MAX_TOKENS` = 600 (Gemini 3.8 Flash reasons before answering; 160 cut replies mid-sentence).
+Checked with two real calls on the owner's answer model.
