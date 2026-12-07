@@ -219,12 +219,14 @@ def start_instance_server(name: str, on_activate):
     return server
 
 
-def _bring_to_front(app) -> None:
+def _bring_to_front(app, main_window=None) -> None:
     from PySide6.QtCore import Qt
     from src.app.window import MainWindow
 
     windows = [w for w in app.topLevelWidgets() if w.isVisible()]
     if not windows:
+        if main_window is not None:
+            main_window._show_startup_window()
         return
     target = next((w for w in windows if isinstance(w, MainWindow)), windows[0])
     target.setWindowState(target.windowState() & ~Qt.WindowMinimized)
@@ -333,7 +335,8 @@ def main(argv=None) -> int:
     if notify_running_instance(server_name):
         logger.info("Chronicle is already running; asked it to come to the front")
         return 0
-    instance_server = start_instance_server(server_name, lambda: _bring_to_front(app))
+    window = None
+    instance_server = start_instance_server(server_name, lambda: _bring_to_front(app, window))
     hold_app_mutex()
     CrashReporter().install()
 
@@ -347,7 +350,8 @@ def main(argv=None) -> int:
 
     from src.app.window import MainWindow
     window = MainWindow()
-    window.show()
+    window._init_chronicle_tray()
+    window._show_startup_window()
     code = app.exec()
     instance_server.close()
     if window.restart_requested:

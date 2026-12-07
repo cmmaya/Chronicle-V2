@@ -1334,7 +1334,9 @@ class SettingsDialog(QDialog):
             layout.addWidget(_SettingCard(interface_text(title), interface_text(detail), control))
 
     def _build_companion_card(self):
-        """BU223: the companion window's one setting, keep on top."""
+        """Controls for when and how the companion is shown."""
+        from .companion.window import SESSION_START_WINDOW_PREF, STARTUP_WINDOW_PREF
+
         window = self._window
         on_top = PixelToggle(bool(window._get_preference("companion_on_top", False)))
         on_top.setAccessibleName("Keep the companion window on top")
@@ -1353,6 +1355,22 @@ class SettingsDialog(QDialog):
             interface_text("Keep on top"),
             interface_text("Keep the companion above other windows, such as your call."),
             on_top))
+        for key, title, detail, companion_label, main_label in (
+            (STARTUP_WINDOW_PREF, "When Chronicle opens",
+             "Choose the window you see when you launch Chronicle.",
+             "Companion window", "Main window"),
+            (SESSION_START_WINDOW_PREF, "When a session starts",
+             "Choose which window is in front when recording begins.",
+             "Show only the companion", "Keep the main window in front"),
+        ):
+            control = QComboBox()
+            control.addItem(interface_text(companion_label), "companion")
+            control.addItem(interface_text(main_label), "main")
+            control.setCurrentIndex(max(0, control.findData(window._get_preference(key))))
+            control.currentIndexChanged.connect(
+                lambda _index, c=control, k=key: window._set_preference(k, c.currentData()))
+            control.setAccessibleName(interface_text(title))
+            card.body.addWidget(_SettingCard(interface_text(title), interface_text(detail), control))
         return card
 
     def _build_companion_auto_answer_card(self):

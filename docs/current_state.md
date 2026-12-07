@@ -6,8 +6,14 @@
   ask the owner for reference images first. Already available to reuse: detached transcript window with
   live Q&A (BU112–BU117, BU151: question detector, manual/suggest/auto, Transcripts/General answer modes,
   chunk selection), Live Notepad (BU191), Enhance notes (BU192), `default_session_name()`, the
-  `boring_corporate` theme. Missing: one companion window, companion-first launch/start flow, "Explain"
+  `boring_corporate` theme. Still planned: "Explain"
   on selected text, auto-answers posted into chat, custom answer modes, corporate redesign.
+- BU224 done (owner check pending). Chronicle opens the companion after setup. The bridge’s start signal
+  brings the companion forward and hides the main window. Home and the tray reopen the main window
+  without interrupting recording. Stop retains the current session in the companion until Start or close.
+  The main-window detach buttons open the companion Transcript or Chat view. Settings → General →
+  Companion window controls launch (`startup_window`) and which window stays in front when a session
+  starts (`session_start_window`). No schema change. Screen: `docs/design/screens/companion_stopped.png`.
 - BU223 done (owner check pending). `src/app/companion/`: `CompanionBridge` (bridge.py; the companion's only
   door: start/stop/rename/open main, live `transcript_record`s of the live session, prefs, db,
   `assistant_service`), `CompanionWindow` (window.py; shell, `view(name)`, `show_view(name)`,

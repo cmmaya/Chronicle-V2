@@ -23,7 +23,7 @@ Methods::
     assistant_service, db            (properties)
 
 ``transcript_records()`` and the ``transcript_record`` index cover only the
-companion's session (the live one), whatever the main window is showing.
+companion's session, whatever the main window is showing.
 """
 from __future__ import annotations
 
@@ -106,6 +106,7 @@ class CompanionBridge(QObject):
         self._set_pref = set_pref
         self._prefs = {}
         self._session_id: Optional[int] = None
+        self._display_session = None
         self._name = ""
         self._records: list = []
         self._ticker = QTimer(self)
@@ -140,8 +141,8 @@ class CompanionBridge(QObject):
 
     def session_info(self) -> Optional[dict]:
         """``{"id", "name", "started_at", "folder"}`` for the companion's
-        session (``folder`` is a name or None), or None when idle."""
-        session = self._live_session()
+        session (``folder`` is a name or None), or None if there is no display session."""
+        session = self._live_session() or self._display_session
         if session is None:
             return None
         folder = None
@@ -221,6 +222,11 @@ class CompanionBridge(QObject):
         if self._open_main is not None:
             self._open_main()
 
+    def clear_stopped_session(self) -> None:
+        """Discard the display snapshot when the companion closes."""
+        if not self.is_live():
+            self._display_session, self._name, self._records = None, "", []
+
     # -- what the host calls -----------------------------------------------
 
     def sync(self) -> None:
@@ -231,9 +237,10 @@ class CompanionBridge(QObject):
         if new_id != self._session_id:
             if self._session_id is not None:
                 old = self._session_id
-                self._session_id, self._name, self._records = None, "", []
+                self._session_id = None
                 self.session_stopped.emit(old)
             if session is not None:
+                self._display_session = session
                 self._session_id, self._name = session.id, session.name
                 self._records = self._stored_records(session.id)
                 self.session_started.emit(session.id, session.name)

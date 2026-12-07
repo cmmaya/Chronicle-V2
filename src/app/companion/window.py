@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 GEOMETRY_PREF = "companion_geometry"
 ON_TOP_PREF = "companion_on_top"
+STARTUP_WINDOW_PREF = "startup_window"
+SESSION_START_WINDOW_PREF = "session_start_window"
 IDLE_TITLE = "New session"
 IDLE_HINT = "Press Start to record this meeting."
 IDLE_DETAIL = "Notes, the transcript and chat about the session appear here while you record."
@@ -278,6 +280,8 @@ class CompanionWindow(QWidget):
     MIN_SIZE = QSize(340, 480)
     SCREEN_MARGIN = 12  # gap kept to the screen edge when docking
 
+    closed = Signal()
+
     def __init__(self, bridge, parent=None):
         super().__init__(parent)
         self.bridge = bridge
@@ -287,6 +291,7 @@ class CompanionWindow(QWidget):
         self._current = DEFAULT_VIEW
         self._placed = False
         self._quiet_close = False
+        self._retaining_session = False
 
         self.setWindowTitle("Chronicle")
         self.setProperty("pixelChrome", False)  # builds its own title bar
@@ -298,16 +303,17 @@ class CompanionWindow(QWidget):
 
         self._build()
         self.question_submitted.connect(self._route_question)
+        bridge.recording_state.connect(self._on_recording_state)
+        bridge.sync()
         bridge.session_started.connect(self._on_session_started)
         bridge.session_stopped.connect(self._on_session_stopped)
         bridge.session_renamed.connect(self._on_session_renamed)
-        bridge.recording_state.connect(self._on_recording_state)
 
-        bridge.sync()
         info = bridge.session_info() if bridge.is_live() else None
         if info is not None:
             self._on_session_started(info["id"], info["name"])
         else:
+            bridge.clear_stopped_session()
             self._show_idle()
 
     # -- public API (for views and the host) -------------------------------
@@ -327,7 +333,7 @@ class CompanionWindow(QWidget):
         self._current = name
         for key, button in self._buttons.items():
             button.setChecked(key == name)
-        if view.needs_session and not self.bridge.is_live():
+        if view.needs_session and view.session_id is None:
             return False
         self.body.setCurrentWidget(view)
         view.activated()
@@ -528,6 +534,12 @@ class CompanionWindow(QWidget):
     # -- session state -------------------------------------------------------
 
     def _on_session_started(self, session_id: int, name: str):
+        if self._retaining_session:
+            self._retaining_session = False
+            self._current = DEFAULT_VIEW
+            self.ask_input.clear()
+            for view in self.views.values():
+                view.clear()
         self.title.set_text(name, editable=True)
         self.setWindowTitle(name)
         self._refresh_chips()
@@ -537,6 +549,17 @@ class CompanionWindow(QWidget):
         self.show_view(self._current if self._current in self.views else DEFAULT_VIEW)
 
     def _on_session_stopped(self, _session_id: int):
+        if self.isVisible():
+            self._retaining_session = True
+            self.title.set_text(self.title.label.text(), editable=False)
+            self._set_live_controls(False, has_session=True)
+        else:
+            self._clear_session()
+
+    def _clear_session(self):
+        self._retaining_session = False
+        self.bridge.clear_stopped_session()
+        self.ask_input.clear()
         for view in self.views.values():
             view.clear()
         self._current = DEFAULT_VIEW
@@ -562,7 +585,7 @@ class CompanionWindow(QWidget):
         for key, button in self._buttons.items():
             button.setChecked(key == self._current)
 
-    def _set_live_controls(self, live: bool):
+    def _set_live_controls(self, live: bool, *, has_session: bool = False):
         button = self.start_button
         _restyle(button, "live", live)
         if live:
@@ -575,10 +598,11 @@ class CompanionWindow(QWidget):
             button.setAccessibleName("Start recording")
             button.setToolTip("Start recording this meeting now")
         for name, view_button in self._buttons.items():
-            view_button.setEnabled(live or not self.views[name].needs_session)
-        self.ask_input.setEnabled(live)
-        self.ask_input.setPlaceholderText("Ask anything" if live else "Start a session to ask")
-        _restyle(self.ask_bar, "idle", not live)
+            view_button.setEnabled(live or has_session or not self.views[name].needs_session)
+        can_ask = live or has_session
+        self.ask_input.setEnabled(can_ask)
+        self.ask_input.setPlaceholderText("Ask anything" if can_ask else "Start a session to ask")
+        _restyle(self.ask_bar, "idle", not can_ask)
 
     def _refresh_chips(self):
         info = self.bridge.session_info()
@@ -590,6 +614,10 @@ class CompanionWindow(QWidget):
         folder = info.get("folder") if info else None
         self.folder_chip.set_text(folder or "")
         self.folder_chip.setVisible(bool(folder))
+
+    def refresh_session_details(self):
+        """Refresh the date and folder chips after the start path files the session."""
+        self._refresh_chips()
 
     # -- actions ---------------------------------------------------------------
 
@@ -611,7 +639,7 @@ class CompanionWindow(QWidget):
 
     def _submit_question(self):
         text = self.ask_input.text().strip()
-        if not text or not self.bridge.is_live():
+        if not text or not self.ask_input.isEnabled():
             return
         self.ask_input.clear()
         self.question_submitted.emit(text)
@@ -644,7 +672,7 @@ class CompanionWindow(QWidget):
         box.setWindowTitle("Keep recording?")
         box.setText("Keep recording in the background?")
         box.setInformativeText(
-            "The session keeps recording; open the companion again from the main window.")
+            "The session keeps recording. Reopen the companion from Chronicle.")
         keep = box.addButton("Keep recording", QMessageBox.AcceptRole)
         stop = box.addButton("Stop and close", QMessageBox.RejectRole)
         box.setDefaultButton(keep)
@@ -657,9 +685,14 @@ class CompanionWindow(QWidget):
             box.exec()
             if box.clickedButton() is stop:
                 self.bridge.stop_session()
+        quiet = self._quiet_close
         self._quiet_close = False
         self._save_geometry()
         super().closeEvent(event)
+        if not quiet and event.isAccepted():
+            if not self.bridge.is_live():
+                self._clear_session()
+            self.closed.emit()
 
     def showEvent(self, event):  # noqa: N802
         if not self._placed:
