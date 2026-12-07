@@ -1941,3 +1941,10 @@ peak RSS, average CPU, wall time, real-time factor, words and session/audio size
   `Archived — Next Phase (Cloud & Mobile, on hold)`; index rows and roadmap phases 6–7 labelled accordingly.
 - BU213 (sync data model, Done) stays in place; it changes nothing for users while sync is off.
 - AGENTS.md and docs/current_state.md point agents at the desktop app only.
+
+## 2026-12-07 — Phase P planned: companion window and new UI (BU223–BU230)
+Owner decision: the desktop app becomes companion-first and this is the priority. Planned BU223 (companion shell),
+BU224 (companion-first launch/start flow), BU225 (transcript view: Explain + auto-answers at a 1-chunk window),
+BU226 (notes view + Enhance), BU227 (chat view with answer-mode chips), BU228 (custom answer modes), BU229 (corporate
+design system + companion restyle, 🔴 needs reference images), BU230 (restyle of main window, Settings, dialogs, 🔴).
+Roadmap Phase P, index, current_state, coordinator prompt and state updated. No code changes.

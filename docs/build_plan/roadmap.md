@@ -1,4 +1,4 @@
-# Roadmap Execution Order (BU171–BU222)
+# Roadmap Execution Order (BU171–BU230)
 
 This file decides **what to build next and who builds it**. BU numbers are identifiers, not the order.
 Two AIs can work at once: one on **Lane A**, one on **Lane B**. Inside a lane, go top to bottom.
@@ -10,6 +10,30 @@ A BU may start when its `Dependencies: Required` are Done and it is not claimed 
 | 🟢 Autonomous | An AI can build and validate it alone. |
 | 🟡 Owner check | An AI builds and tests it (mocks/fixtures); you do a short real-world check, collected in Phase 4 (or at the end of its phase for 6–7). The BU can be marked Done (pending owner check) so later BUs are not blocked. |
 | 🔴 Needs owner setup | Do not start until you provide what is listed (accounts, keys, hardware, decisions). Kept at the end. |
+
+## Phase P — PRIORITY: Companion window and new UI (owner decision, 2026-12-07)
+
+**Do this phase before anything else that is startable.** The app becomes companion-first: one small
+auxiliary window for live sessions (Notes · Transcript · Chat, Start/Stop top left, Home opens the main
+window), the main window stays in the background unless invoked. Philosophy: the companion stays simple;
+customisation and granular data live in the main window and Settings.
+
+Order: **BU223 alone first** (it creates `src/app/companion/` with one module per view). Then up to four
+agents in parallel, each in its own files: BU224 (flow), BU225 (transcript), BU226 (notes), BU227 (chat).
+BU225 and BU227 share one interface (`chat_view.post_auto_answer/explain`, defined in BU227's spec): BU227's
+agent owns `chat_view.py`; BU225 codes against the interface and its tests use a fake chat view.
+BU228 after BU227. BU229/BU230 are 🔴: they need the owner's reference images first.
+
+| Order | BU | Name | Lane | Owner | What you provide / check |
+|---|---|---|---|---|---|
+| 1 | BU223 | Companion Window Shell | Solo | 🟡 | Open it beside a real call; size, placement, matches the reference |
+| 2 | BU224 | Companion-First Flow | A | 🟡 | Launch, start, stop: only the companion shows until Home |
+| 3 | BU226 | Companion Notes View With Enhance | A | 🟡 | Notes during a real call, then Enhance; no typing lag |
+| 4 | BU225 | Companion Transcript View: Explain And Auto-Answer | B | 🟡 | Explain a selection; a spoken question gets answered in Chat |
+| 5 | BU227 | Companion Chat View | B | 🟡 | Ask about the live meeting; switch answer mode |
+| 6 | BU228 | Custom Answer Modes | B | 🟡 | Create a mode and use it in the companion |
+| 7 | BU229 | Corporate Design System And Companion Restyle | Solo | 🔴 | **Reference images** + approve the design skill/system |
+| 8 | BU230 | Corporate Restyle Of Main Window, Settings And Dialogs | Solo | 🔴 | Review screenshots of each restyled screen |
 
 ## Phase 1 — Foundations (autonomous)
 
@@ -140,6 +164,7 @@ BU219 solo, then Lane A: recording; Lane B: assistant/study, reminders.
 
 Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right before editing, small edit, commit and push right after):
 
+- `src/app/companion/*` (Phase P) — one view module per BU; the shell (`window.py`, `bridge.py`) changes only in BU223/BU224/BU229.
 - `src/app/settings_dialog.py` — each BU adds its own card/page in its own method; never reformat other pages.
 - `src/app/window.py`, `src/app/start_session_popover.py` — add new methods; keep edits to existing ones minimal.
 - `src/storage/database.py` — schema migrations: bump `SCHEMA_VERSION` in a commit of its own, pushed immediately.

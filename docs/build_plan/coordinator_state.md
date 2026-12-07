@@ -6,7 +6,12 @@ Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in 
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-(none — waiting for owner: remaining BUs are 🔴; proposed next: Linux parts of BU203/BU204)
+(none)
+
+## Next (PRIORITY, owner 2026-12-07)
+Phase P — companion window and new UI, BU223–BU230 (roadmap top, docs/coordinator_prompt.md "Schedule for Phase P").
+BU223 first, alone. Then BU224, BU225, BU226, BU227 in parallel; BU228 after BU227. BU229/BU230 🔴: wait for the
+owner's reference images and design-system approval. No schema bump in Phase P.
 
 Done this round:
 - Legacy test collection errors fixed (f04fc9b).

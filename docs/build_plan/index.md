@@ -5,6 +5,7 @@ One row per Builder Unit. Status is read from each BU file; for older BUs whose 
 - **Track B — Features** (BU185–BU205): competitor parity and differentiation.
 - **Track C — Chronicle Cloud** (BU206–BU218): **archived for the next phase** (owner decision, 2026-12-07). Files in `docs/build_plan/next_phase/`. BU213 (sync data model) was already Done and stays here.
 - **Track D — Mobile** (BU219–BU222): **archived for the next phase**. Files in `docs/build_plan/next_phase/`.
+- **Companion window and new UI** (BU223–BU230): **current priority** (owner, 2026-12-07) — roadmap Phase P.
 
 **Execution order, parallel lanes and what needs the owner:** `docs/build_plan/roadmap.md`.
 User-facing descriptions of every feature live in `docs/features.md`.
@@ -233,4 +234,12 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU219 | Mobile App Foundation | Archived — Next Phase | BU214 | BU220 |
 | BU220 | Mobile Recording And Upload | Archived — Next Phase | BU212, BU219 | BU221 |
 | BU221 | Mobile Assistant, Notes And Study | Archived — Next Phase | BU199, BU210, BU219 | BU222 |
-| BU222 | Mobile Reminders And Briefs | Archived — Next Phase | BU201, BU219 | None (end of current roadmap) |
+| BU222 | Mobile Reminders And Briefs | Archived — Next Phase | BU201, BU219 | None |
+| BU223 | Companion Window Shell | Pending | BU191, BU192 | BU224 |
+| BU224 | Companion-First Flow | Pending | BU223 | BU226 |
+| BU225 | Companion Transcript View: Explain And Auto-Answer | Pending | BU223 | BU227 |
+| BU226 | Companion Notes View With Enhance | Pending | BU223 | BU228 |
+| BU227 | Companion Chat View | Pending | BU223 | BU228 |
+| BU228 | Custom Answer Modes | Pending | BU227 | BU229 |
+| BU229 | Corporate Design System And Companion Restyle | Pending (🔴 needs reference images) | BU223–BU227 | BU230 |
+| BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |

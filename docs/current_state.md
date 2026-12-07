@@ -1,6 +1,13 @@
 # Current State
 
 ## Execution Status
+- **PRIORITY (owner, 2026-12-07): Phase P — companion window and new UI, BU223–BU230** (roadmap Phase P).
+  Start with BU223 (shell), then BU224/BU225/BU226/BU227 in parallel, BU228 after BU227. BU229/BU230 are 🔴:
+  ask the owner for reference images first. Already available to reuse: detached transcript window with
+  live Q&A (BU112–BU117, BU151: question detector, manual/suggest/auto, Transcripts/General answer modes,
+  chunk selection), Live Notepad (BU191), Enhance notes (BU192), `default_session_name()`, the
+  `boring_corporate` theme. Missing: one companion window, companion-first launch/start flow, "Explain"
+  on selected text, auto-answers posted into chat, custom answer modes, corporate redesign.
 - Current BU: BU170 (owner QA). Phases 1–3 complete; Phase 4 owner checks pending.
 - Next BU: Phase 5 desktop BUs (all 🔴, need owner setup) — see docs/build_plan/roadmap.md
 - Roadmap: BU171–BU205 active (desktop app). **Cloud and mobile (BU206–BU222 except BU213) are archived for the
