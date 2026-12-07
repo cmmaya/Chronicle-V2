@@ -10,8 +10,9 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 
 ## Next (PRIORITY, owner 2026-12-07)
 Phase P — companion window and new UI, BU223–BU230 (roadmap top, docs/coordinator_prompt.md "Schedule for Phase P").
-BU223 first, alone. Then BU224, BU225, BU226, BU227 in parallel; BU228 after BU227. BU229/BU230 deferred (owner). All agents Claude Opus: BU223 effort high,
-others effort low. Companion look: reference sizes/distribution, Chronicle dark-blue retro fonts/icons. No schema bump.
+BU223 first, alone (Opus high). Then in parallel: BU224 + BU226 on Codex (clones codex1/codex2, gpt-6.2-sol low),
+BU225 + BU227 on Opus low; BU228 (Opus low) after BU227. BU229/BU230 deferred (owner). Owner update 2026-12-07: keep using Codex too;
+if context/usage runs low, save state here, push, schedule a check-in (see coordinator_prompt.md Workers). Companion look: reference sizes/distribution, Chronicle dark-blue retro fonts/icons. No schema bump.
 
 Done this round:
 - Legacy test collection errors fixed (f04fc9b).

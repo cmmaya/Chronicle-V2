@@ -66,13 +66,21 @@ BUs and why, what to do next. Every run starts by reading it plus `git log` and
 No Phase P BU bumps `SCHEMA_VERSION` (answer modes live in preferences). If a worker thinks it needs a
 migration, stop it and assign the next number explicitly (current value in `src/storage/database.py`).
 
-## Workers (Claude Opus subagents only for Phase P, max 4 at a time)
-- Agent tool, `isolation: "worktree"`, `run_in_background: true`, **`model: "opus"`** for every BU.
-  - **BU223 (the UI design BU): `effort: "high"`.**
-  - **BU224, BU225, BU226, BU227, BU228: `effort: "low"`** (owner asked for "Opus fast").
+## Workers (Claude Opus subagents + Codex agents for Phase P)
+- Owner update (2026-12-07): **keep using Codex agents alongside the Opus subagents.**
+- Claude: Agent tool, `isolation: "worktree"`, `run_in_background: true`, **`model: "opus"`**.
+  - **BU223 (the UI design BU): Opus, `effort: "high"`.**
+  - **BU225 and BU227 (shared interface) and BU228: Opus, `effort: "low"`** (owner asked for "Opus fast").
   Their worktree may start from `main`: tell them to first `git reset --hard parakeet-migration` if their
   branch has no commits. They commit on their branch; they don't push or merge.
-- No Codex agents and no Sonnet for Phase P unless the owner says otherwise.
+- Codex: through the `codex-agents` skill, clones `~/work/app-projects/chronicle-codex1..3`, model
+  `gpt-6.2-sol`, effort `low`, at most 3 at a time; the coordinator commits their changes in the clone.
+  Good candidates: **BU224 and BU226**. No Sonnet.
+- Running low on context or usage: write everything needed to continue into `coordinator_state.md`, push
+  it, then schedule a check-in for after the reset (scheduled-tasks tool or ScheduleWakeup with a long
+  delay) with the prompt "Coordinator check-in: read docs/build_plan/coordinator_state.md and continue
+  coordinating Chronicle Phase P per docs/coordinator_prompt.md." If scheduling is refused, note it in the
+  state file and the report; don't work around it.
 - Give every worker a self-contained prompt: BU id and spec path, the companion philosophy paragraph
   above, docs to read, Allowed Files, the shared interface (BU225/BU227), test command
   (`QT_QPA_PLATFORM=offscreen /home/moncho/work/app-projects/chronicle/.venv312/bin/python -m pytest`),
