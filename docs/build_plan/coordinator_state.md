@@ -1,12 +1,12 @@
 # Coordinator state
 
-Updated: 2026-12-06 03:00 EST (earlier entries had wrong clock times)
+Updated: 2026-12-07 (Phase P run started)
 
 Usage policy (owner, 2026-12-06): use both Claude subagents and Codex agents in parallel where possible; watch Claude usage.
 Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until then.
 
 ## Running
-(none)
+- BU223 Companion Window Shell — Claude subagent (Opus, effort high), worktree. Started 2026-12-07.
 
 ## Next (PRIORITY, owner 2026-12-07)
 Phase P — companion window and new UI, BU223–BU230 (roadmap top, docs/coordinator_prompt.md "Schedule for Phase P").
