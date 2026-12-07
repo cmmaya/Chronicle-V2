@@ -1279,6 +1279,7 @@ class SettingsDialog(QDialog):
             interface_text("Show log messages"),
             interface_text("Keep the one-line app log under the chat input."),
             self.logs_toggle))
+        layout.addWidget(self._build_companion_card())  # BU223
         self._add_language_settings(layout)
         layout.addWidget(self._build_export_card())
         layout.addWidget(self._build_action_items_card())
@@ -1331,6 +1332,28 @@ class SettingsDialog(QDialog):
                 lambda _index, c=control, k=key: window._set_preference(k, c.currentData()))
             control.setAccessibleName(interface_text(title))
             layout.addWidget(_SettingCard(interface_text(title), interface_text(detail), control))
+
+    def _build_companion_card(self):
+        """BU223: the companion window's one setting, keep on top."""
+        window = self._window
+        on_top = PixelToggle(bool(window._get_preference("companion_on_top", False)))
+        on_top.setAccessibleName("Keep the companion window on top")
+
+        def apply(enabled):
+            if hasattr(window, "_set_companion_on_top"):
+                window._set_companion_on_top(enabled)
+            else:
+                window._set_preference("companion_on_top", bool(enabled))
+
+        on_top.toggled.connect(apply)
+        card = _SettingCard(interface_text("Companion window"),
+                            interface_text("The small window with notes, transcript and chat "
+                                           "for the live session."))
+        card.body.addWidget(_SettingCard(
+            interface_text("Keep on top"),
+            interface_text("Keep the companion above other windows, such as your call."),
+            on_top))
+        return card
 
     def _build_action_items_card(self):
         """BU198: automatic extraction, "assigned to me" name and default due time."""

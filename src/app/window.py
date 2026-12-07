@@ -109,6 +109,8 @@ from ..calendar_sync.due_dates import parse_due_date_entries
 from .notepad import DEFAULT_HOTKEY, NotesAssistantService, SessionGlobalHotkey, SessionNotepad
 from .notepad import add_enhance_settings
 from .study_dialog import StudyDialog, add_study_settings  # BU199
+from .companion import CompanionBridge, CompanionWindow, companion_icon  # BU223
+from .companion.window import ON_TOP_PREF as COMPANION_ON_TOP_PREF  # BU223
 from ..screenshots.hotkeys import ClipboardDeduper, is_reserved_by_windows, parse_hotkey
 
 logger = logging.getLogger(__name__)
@@ -1469,6 +1471,7 @@ class MainWindow(QMainWindow):
         
         # Initialize session manager
         self._init_session_manager(sessions_path)
+        self._init_companion()  # BU223
 
     def eventFilter(self, obj, event):
         if (event.type() in (event.Type.ChildAdded, event.Type.ChildRemoved,
@@ -5215,6 +5218,9 @@ class MainWindow(QMainWindow):
         rework) is checked against what's actually on screen so a straggler
         never gets appended to the wrong session's view.
         """
+        # BU223: the companion follows the live session whatever is displayed.
+        self._feed_companion(result)
+
         # Skip if we're viewing historical transcripts (not live)
         if self._viewing_historical_transcripts:
             return
@@ -7094,6 +7100,7 @@ class MainWindow(QMainWindow):
             active_session and active_session.status in (
                 Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
         ))
+        self._sync_companion()  # BU223
 
     def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None, transcription_language=None):
         """Start a session, attaching ``documents`` (already extracted
@@ -7394,6 +7401,112 @@ class MainWindow(QMainWindow):
         self._start_popover = popover
         popover.open()
     
+    # =========================
+    # Companion window (BU223)
+    # =========================
+
+    def _init_companion(self):
+        """Create the companion's bridge. It exists from launch, so it follows
+        every session whether or not the companion window is open."""
+        self._companion_window = None
+        self._companion_bridge = CompanionBridge(
+            self.session_manager,
+            assistant_service=getattr(self, 'assistant_service', None),
+            start=self._start_session_from_companion,
+            stop=self._on_stop_session,
+            open_main=self._raise_main_window,
+            get_pref=self._get_preference,
+            set_pref=self._set_preference,
+            parent=self,
+        )
+        self._companion_bridge.session_renamed.connect(self._on_companion_session_renamed)
+        self._companion_bridge.sync()
+        self._add_companion_entry()
+
+    def _add_companion_entry(self):
+        """"Open companion window": a title bar button and Ctrl+Shift+K."""
+        self.open_companion_action = QAction('Open companion window', self)
+        self.open_companion_action.setShortcut(QKeySequence('Ctrl+Shift+K'))
+        self.open_companion_action.triggered.connect(self._open_companion)
+        self.addAction(self.open_companion_action)
+        bar = getattr(self, 'title_bar', None)
+        if bar is None:
+            return
+        button = QToolButton()
+        button.setObjectName('OpenCompanionButton')
+        button.setText('Companion')
+        button.setIcon(companion_icon('chat'))
+        button.setIconSize(QSize(16, 16))
+        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setFixedHeight(PixelTitleBar.HEIGHT - 4)
+        button.setToolTip('Open the companion window: notes, transcript and chat beside your '
+                          'call (Ctrl+Shift+K)')
+        button.setStyleSheet(
+            "QToolButton#OpenCompanionButton { color: %s; background: transparent;"
+            " border: 1px solid transparent; border-radius: 5px; padding: 0px 8px;"
+            " font-family: 'Courier New'; font-size: 12px; font-weight: 700; }"
+            " QToolButton#OpenCompanionButton:hover { background: #274F9B; border-color: #3A67C7; }"
+            % theme.role('title_bar_text'))
+        button.clicked.connect(self._open_companion)
+        layout = bar.layout()
+        layout.insertWidget(layout.indexOf(bar.min_button), button, 0, Qt.AlignVCenter)
+        layout.insertSpacing(layout.indexOf(bar.min_button), 8)
+        self._open_companion_button = button
+
+    def _open_companion(self):
+        """Show the companion window (built on first use), in front."""
+        window = getattr(self, '_companion_window', None)
+        if window is None:
+            window = self._companion_window = CompanionWindow(self._companion_bridge)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        return window
+
+    def _start_session_from_companion(self, name: str):
+        """Start like the Start pop-up would, with its defaults and no pop-up."""
+        self._on_start_session(name, (), default_processing_mode(self._read_preferences()),
+                               self._get_preference('transcription_language'))
+        self._file_new_session(self._new_session_folder_id())
+
+    def _raise_main_window(self):
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _on_companion_session_renamed(self, session_id: int, name: str):
+        if getattr(self, 'session_name_input', None) is not None:
+            self.session_name_input.setText(name)
+        if (getattr(self, '_selected_session_id', None) == session_id
+                and getattr(self, '_search_input_shows_session', False)):
+            self.session_search_input.setText(name)
+        self._refresh_session_completer()
+
+    def _feed_companion(self, result: dict):
+        bridge = getattr(self, '_companion_bridge', None)
+        if bridge is not None:
+            bridge.feed_live_result(result)
+
+    def _sync_companion(self):
+        bridge = getattr(self, '_companion_bridge', None)
+        if bridge is not None:
+            bridge.sync()
+
+    def _set_companion_on_top(self, on_top: bool):
+        """Settings > General > Companion window: keep on top."""
+        self._set_preference(COMPANION_ON_TOP_PREF, bool(on_top))
+        window = getattr(self, '_companion_window', None)
+        if window is not None:
+            window.set_on_top(on_top)
+
+    def _close_companion(self):
+        window = getattr(self, '_companion_window', None)
+        if window is not None:
+            window.close_quietly()
+
     def _on_view_screenshots_icon_clicked(self):
         """Handle view screenshots icon button click - uses selected session."""
         # Delegate to the complete handler
@@ -11429,6 +11542,7 @@ class MainWindow(QMainWindow):
 
         # Closing for real: give the capture hotkey back to the system (BU110).
         self._capture_hotkey.unregister()
+        self._close_companion()  # BU223
 
         # Clean up session manager
         if self.session_manager:
