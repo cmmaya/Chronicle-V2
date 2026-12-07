@@ -23,7 +23,7 @@ unless invoked, including at launch. Philosophy: **the companion stays simple an
 customisation and granular data belong in the main window and Settings.** Every BU spec repeats this rule;
 reject worker output that adds pickers, tuning or granular controls to the companion.
 
-**Look (owner, 2026-12-07):** the reference screenshot (Granola-style side window) gives only **sizes,
+**Look (owner, 2026-12-07):** the reference screenshot `docs/design/references/companion_layout_reference.webp` (Granola-style side window) gives only **sizes,
 proportions and distribution**. Colours, letter type and icons stay Chronicle's current **dark-blue
 synth/retro** style (navy blues, the pixel/monospace fonts in `src/app/pixel_theme.py`, the icons in
 `assets/pixel/` and `assets/themes/`). No light theme, serif font or thin line icons. BU223 sets this
