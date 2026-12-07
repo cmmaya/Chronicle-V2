@@ -23,7 +23,6 @@ modes). The chosen mode is remembered in ``answer_mode_default`` (and the old
 """
 from __future__ import annotations
 
-import html
 import logging
 import re
 from typing import Callable, Optional
@@ -61,6 +60,19 @@ def explain_question(quote: str, context_records=()) -> str:
     context = "\n".join(line for line in lines if line)
     prompt = f'{EXPLAIN_PROMPT}.\n\nQuote: "{quote}"'
     return prompt + (f"\n\nContext:\n{context}" if context else "")
+
+
+_NO_ANSWER_RE = re.compile(
+    r"^\s*(From transcripts|From documents)\s*:\s*No answer found\.?\s*$", re.I | re.M)
+
+
+def drop_empty_sources(text: str) -> str:
+    """Remove "From transcripts: No answer found" lines when another line
+    carries the answer: they say nothing the reader needs."""
+    stripped = _NO_ANSWER_RE.sub("", text or "")
+    if not stripped.strip():
+        return text or ""
+    return re.sub(r"\n{3,}", "\n\n", stripped).strip("\n")
 
 
 def _quote_of(question: str) -> Optional[str]:
@@ -211,7 +223,9 @@ class ChatEntry(QFrame):
         self.stop_button.setVisible(self.kind != "auto")
 
     def _render(self, text: str, screenshot_refs=()) -> None:
-        body = html.escape(text).replace("\n", "<br>")
+        from ..pixel_widgets import format_answer_html
+
+        body = format_answer_html(drop_empty_sources(text)) if text else ""
         body = _TIME_RE.sub(
             lambda m: f'<a href="t:{m.group(1)}" style="color:#FFE9A8;">{m.group(0)}</a>', body)
         for shot in screenshot_refs:

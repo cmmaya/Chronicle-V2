@@ -24,7 +24,6 @@ from .chat_view import _STYLE as ENTRY_STYLE, ChatEntry
 
 logger = logging.getLogger(__name__)
 
-EXPLAIN_LABEL = "Explain"
 # Explain answers the selected question, or gives an intuition for the idea,
 # using the meeting around it. It is its own instruction rather than an answer
 # mode: the modes' "From transcripts / General knowledge" layout is noise here.
@@ -140,6 +139,7 @@ class AnswerDeck(QFrame):
         self.body_layout = QVBoxLayout(self.body)
         self.body_layout.setContentsMargins(0, 0, 0, 0)
         self.body_layout.setSpacing(0)
+        self.body_layout.addStretch(1)  # the card sits at the top, never stretched
         self.scroll.setWidget(self.body)
         self.scroll.viewport().setStyleSheet("background: transparent;")
         self.scroll.hide()
@@ -196,14 +196,16 @@ class AnswerDeck(QFrame):
 
     def explain(self, quote: str, context_records=()) -> ChatEntry:
         """Answer or explain ``quote`` here, in the background."""
-        entry = self._add(ChatEntry(quote, kind="explain", label=f"{EXPLAIN_LABEL}: {quote}"))
+        # Answer only: the selection can be long, and it is still highlighted above.
+        entry = self._add(ChatEntry(quote, kind="explain"))
         self._run_explain(entry, explain_prompt(quote, context_records))
         return entry
 
     def _add(self, entry: ChatEntry) -> ChatEntry:
         entry.on_link = lambda href: self.on_link and self.on_link(href)
         entry.installEventFilter(self)  # grows the card as the answer streams in
-        self.body_layout.addWidget(entry)
+        entry.label.setWordWrap(True)
+        self.body_layout.insertWidget(self.body_layout.count() - 1, entry)
         self.entries.append(entry)
         self.show_index(len(self.entries) - 1)
         return entry

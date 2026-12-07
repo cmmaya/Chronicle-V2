@@ -204,6 +204,15 @@ def candidate(text="When do we ship?", indices=(1,)):
                             detected_at=START + timedelta(seconds=5))
 
 
+def settle(app, view, ms=60000):
+    """Let held questions come due (they wait for the question to finish)."""
+    auto = view.auto_answer
+    base = auto._now()
+    auto._clock = lambda: base + ms
+    auto._flush_due()
+    app.processEvents()
+
+
 # -- tests ----------------------------------------------------------------------
 
 def test_detector_uses_one_chunk_window_and_no_manual_controls(app, window, bridge, manager):
@@ -241,9 +250,12 @@ def test_detected_question_gets_one_streamed_answer_in_the_deck(app, window, bri
     worker.start()
     worker.join()
     app.processEvents()
+    assert view.deck.entries == []  # held until the question has finished
+    settle(app, view)
     # The same question again (overlapping windows) is not answered twice.
     detector.on_candidates([candidate("When do we ship?")])
     app.processEvents()
+    settle(app, view)
 
     # Answers go to the Transcript view's deck, not to Chat.
     assert chat.auto == []
@@ -273,7 +285,7 @@ def test_explain_answers_in_the_deck_without_leaving_transcript(app, window, bri
     entry = view.explain_selection()
     assert chat.explained == []
     assert view.deck.current is entry
-    assert entry.label.text() == "Explain: The cache is sharded. By tenant id."
+    assert entry.label.isHidden() and entry.question_label.isHidden()  # answer only
     assert sent[0].startswith('Selected passage: "The cache is sharded. By tenant id."')
     assert "Intro." in sent[0]
     assert window.current_view_name() == "transcript"
@@ -381,6 +393,7 @@ def test_failed_answer_fails_the_entry(app, window, bridge, manager, monkeypatch
     feed(app, bridge, manager, ["Ok.", "Is it done?"])
     FakeDetector.instances[-1].on_candidates([candidate("Is it done?")])
     app.processEvents()
+    settle(app, view)
     assert window.view("transcript").deck.entries[0].error == "The AI service is unreachable."
 
 
@@ -448,3 +461,68 @@ def test_left_right_keys_browse_answers(app, window, bridge, manager):
     assert view.deck.current is first
     QTest.keyClick(view, Qt.Key_Right)
     assert view.deck.current is second
+
+
+def test_question_waits_and_a_longer_reading_replaces_it(app, window, bridge, manager):
+    bridge.start_session()
+    view = window.view("transcript")
+    auto = view.auto_answer
+    now = [0]
+    auto._clock = lambda: now[0]
+    feed(app, bridge, manager, ["Okay.", "Do you know which is the best thermal"])
+    auto._on_detected([candidate("Do you know which is the best thermal?", (0, 1))])
+    now[0] = 3000
+    auto._flush_due()
+    assert view.deck.entries == []  # not answered mid-question
+    feed(app, bridge, manager, ["paste for a workstation?"])
+    auto._on_detected([candidate("Do you know which is the best thermal paste for a workstation?",
+                                 (1, 2))])
+    now[0] = 6000
+    auto._flush_due()
+    assert view.deck.entries == []  # the continuation re-armed the wait
+    settle(app, view)
+    assert [e.question for e in view.deck.entries] == [
+        "Do you know which is the best thermal paste for a workstation?"]
+    assert "paste for a workstation?" in FakeThread.made[-1].question
+
+
+def test_a_different_next_question_is_answered_too(app, window, bridge, manager):
+    bridge.start_session()
+    view = window.view("transcript")
+    feed(app, bridge, manager, ["When do we ship?", "Who owns the budget?"])
+    view.auto_answer._on_detected([candidate("When do we ship?", (0,))])
+    view.auto_answer._on_detected([candidate("Who owns the budget?", (0, 1))])
+    settle(app, view)
+    assert [e.question for e in view.deck.entries] == ["When do we ship?", "Who owns the budget?"]
+
+
+def test_silence_answers_without_a_next_chunk(app, window, bridge, manager):
+    from src.app.companion.auto_answer import SILENCE_MS
+    bridge.start_session()
+    view = window.view("transcript")
+    auto = view.auto_answer
+    now = [0]
+    auto._clock = lambda: now[0]
+    feed(app, bridge, manager, ["When do we ship?"])
+    auto._on_detected([candidate("When do we ship?", (0,))])
+    now[0] = SILENCE_MS - 1
+    auto._flush_due()
+    assert view.deck.entries == []
+    now[0] = SILENCE_MS
+    auto._flush_due()
+    assert len(view.deck.entries) == 1
+
+
+def test_answers_render_markdown_and_drop_empty_sources():
+    from src.app.companion.chat_view import drop_empty_sources
+    text = "From transcripts: No answer found\nGeneral knowledge: Use **Arctic MX-6**."
+    assert drop_empty_sources(text) == "General knowledge: Use **Arctic MX-6**."
+    assert drop_empty_sources("From transcripts: No answer found") == \
+        "From transcripts: No answer found"
+    QApplication.instance() or QApplication([])
+    from src.app.companion.chat_view import ChatEntry
+    entry = ChatEntry("Q?", kind="auto")
+    entry.append(text)
+    html_text = entry.answer_label.text()
+    assert "<b>Arctic MX-6</b>" in html_text and "**" not in html_text
+    assert "No answer found" not in html_text

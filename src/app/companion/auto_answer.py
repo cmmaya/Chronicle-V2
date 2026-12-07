@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 from typing import Callable, Optional
 
-from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
 from ...assistant.live_qa import (
     LIVE_QA, QuestionDetector, build_question_for_candidate,
@@ -36,6 +36,17 @@ PREF = "companion_auto_answer"
 WINDOW_CHUNKS = 1  # one chunk of ChunkedAudioRecorder.CHUNK_DURATION (5 s)
 DETECT_INTERVAL_SECONDS = 5
 NO_KEY_HINT = "Add an AI key in Settings → AI to get answers"
+# A question is only answered once it has finished. With 5 s chunks the
+# detector often sees "Do you know which thermal paste" before the speaker says
+# "is best for a workstation?", so a candidate waits until the next chunk has
+# been checked (or the speaker went quiet). A later candidate from the same or
+# the next lines replaces it: that is the finished question.
+SETTLE_AFTER_NEXT_CHUNK_MS = 4000   # detector time for the chunk after the question
+SILENCE_MS = 7000                   # no new chunk: the speaker stopped, answer now
+MAX_WAIT_MS = 20000                 # never hold a question longer than this
+CONTINUATION_NOTE = ("The speaker may have kept talking after the detected words; if the "
+                     "lines after it complete or change the question, answer the question "
+                     "as finally asked.")
 
 
 def ai_ready() -> bool:
@@ -63,6 +74,16 @@ def friendly_detection_error(message: str) -> str:
     if "429" in text or "rate" in text:
         return "Auto-answer is waiting: the AI service is busy. It will retry on the next question."
     return "Auto-answer could not reach the AI service. It will retry on the next question."
+
+
+def same_question(earlier: str, later: str) -> bool:
+    """Whether ``later`` is a longer or corrected reading of ``earlier``:
+    most of the earlier words are still there."""
+    a = set(normalize_question(earlier).split())
+    b = set(normalize_question(later).split())
+    if not a or not b:
+        return False
+    return len(a & b) / len(a) >= 0.6
 
 
 def time_label(candidate) -> str:
@@ -136,6 +157,11 @@ class AutoAnswer(QObject):
         self.session_id: Optional[int] = None
         self._answered: set = set()
         self._threads: list = []
+        self._waiting: list = []   # [{"candidate", "last", "since", "next_seen"}]
+        self._settle = QTimer(self)
+        self._settle.setSingleShot(True)
+        self._settle.timeout.connect(self._flush_due)
+        self._clock = None  # tests: callable returning ms
         self._detected.connect(self._on_detected, Qt.QueuedConnection)
         self._detect_error.connect(self._on_detect_error, Qt.QueuedConnection)
         bridge.transcript_record.connect(self._on_record)
@@ -189,6 +215,8 @@ class AutoAnswer(QObject):
 
     def stop(self) -> None:
         self._stop_detector()
+        self._waiting = []
+        self._settle.stop()
         self.session_id = None
 
     def _stop_detector(self) -> None:
@@ -202,6 +230,10 @@ class AutoAnswer(QObject):
     # -- detection --------------------------------------------------------
 
     def _on_record(self, record, index):
+        for item in self._waiting:
+            if index > item["last"] and not item["next_seen"]:
+                item["next_seen"] = self._now()
+        self._arm()
         detector = self.detector
         if detector is None:
             return
@@ -229,8 +261,73 @@ class AutoAnswer(QObject):
             key = normalize_question(candidate.text)
             if key in self._answered:
                 continue
+            self._hold(candidate)
+        self._arm()
+
+    # -- waiting for the question to finish ---------------------------------
+
+    def _now(self) -> int:
+        if self._clock is not None:
+            return int(self._clock())
+        from time import monotonic
+        return int(monotonic() * 1000)
+
+    @staticmethod
+    def _span(candidate):
+        indices = [i for i in (candidate.record_indices or []) if i is not None]
+        return (min(indices), max(indices)) if indices else (None, None)
+
+    def _hold(self, candidate):
+        """Wait for ``candidate`` to finish; a continuation replaces a held one."""
+        first, last = self._span(candidate)
+        for item in self._waiting:
+            _f, held_last = self._span(item["candidate"])
+            if (first is not None and held_last is not None and first <= held_last + 1
+                    and same_question(item["candidate"].text, candidate.text)):
+                # Same lines or the very next one: the newer reading saw more
+                # of the question, so it wins (the older text is not answered).
+                self._answered.add(normalize_question(item["candidate"].text))
+                item["candidate"] = candidate
+                item["last"] = max(item["last"], last if last is not None else -1)
+                item["next_seen"] = None
+                return
+        self._waiting.append({"candidate": candidate, "since": self._now(), "next_seen": None,
+                              "last": last if last is not None else len(
+                                  self.bridge.transcript_records()) - 1})
+
+    def _due(self, item, now) -> bool:
+        if now - item["since"] >= MAX_WAIT_MS:
+            return True
+        if item["next_seen"] is not None:
+            return now - item["next_seen"] >= SETTLE_AFTER_NEXT_CHUNK_MS
+        return now - item["since"] >= SILENCE_MS
+
+    def _flush_due(self):
+        now = self._now()
+        due = [item for item in self._waiting if self._due(item, now)]
+        self._waiting = [item for item in self._waiting if item not in due]
+        for item in due:
+            key = normalize_question(item["candidate"].text)
+            if key in self._answered or self.session_id is None:
+                continue
             self._answered.add(key)
-            self._answer(candidate)
+            self._answer(item["candidate"])
+        self._arm()
+
+    def _arm(self):
+        """Wake up when the next held question is due."""
+        if not self._waiting:
+            self._settle.stop()
+            return
+        now = self._now()
+        waits = []
+        for item in self._waiting:
+            if item["next_seen"] is not None:
+                end = item["next_seen"] + SETTLE_AFTER_NEXT_CHUNK_MS
+            else:
+                end = item["since"] + SILENCE_MS
+            waits.append(min(end, item["since"] + MAX_WAIT_MS) - now)
+        self._settle.start(max(0, min(waits)))
 
     # -- answering --------------------------------------------------------
 
@@ -251,8 +348,11 @@ class AutoAnswer(QObject):
         records = self.bridge.transcript_records()
         indices = [i for i in (candidate.record_indices or []) if 0 <= i < len(records)]
         mode = self._answer_mode(chat)
-        history = [] if mode == "general" or not indices else records[:max(indices) + 1]
+        # Everything heard so far, so the lines that finished the question are in.
+        history = [] if mode == "general" or not indices else list(records)
         prompt = build_question_for_candidate(candidate, history)
+        if indices and len(records) > max(indices) + 1:
+            prompt = f"{prompt}\n\n{CONTINUATION_NOTE}"
         try:
             thread = self._thread_factory(self.bridge, prompt, mode, self.session_id)
         except Exception as e:  # noqa: BLE001

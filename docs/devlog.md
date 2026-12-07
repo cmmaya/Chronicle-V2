@@ -2052,3 +2052,27 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
   intuition behind the idea, 2–4 sentences, no "From transcripts / General knowledge" labels; uses transcript,
   documents and general knowledge, the live answer model, not persisted to the chat conversation.
 - Tests: tests/test_bu225.py rewritten for the deck (16 tests). Full suite: 1750 passed, 5 skipped.
+
+## 2026-12-07 — Notes: live Markdown, screenshots into notes, Wayland capture fix (owner request)
+- Screenshots failed on Omarchy/Hyprland: Qt's `QScreen.grabWindow(0)` returns an empty pixmap on Wayland. New
+  `src/screenshots/system_capture.py`: on Wayland `slurp` picks the region and `grim` captures it (async `QProcess`,
+  clear message when they are missing); elsewhere the existing snipping overlay. `ScreenshotCapture` uses it for the
+  main window's capture and full-screen grabs.
+- New `src/app/markdown_editor.py` (`MarkdownEditor`, a `QTextEdit`): notes still stored as one Markdown line per
+  block, but rendered live with the syntax hidden (headings, bullets/numbered/nested lists, checkboxes, quotes,
+  dividers, bold/italic/code/strike/links, centred images scaled to the width). `toPlainText()` returns Markdown.
+  Images use a private URL scheme + scaled document resource so resizing never edits the document.
+- `SessionNotepad`: **Snap**/**Screenshot** button and image paste save to the session's screenshots
+  (`screenshot_saved` signal refreshes an open viewer) and insert the picture into the notes.
+- Tests: tests/test_notes_markdown.py (11).
+
+## 2026-12-07 — Companion follow-up 2 (owner feedback): Explain card, finished questions, answer formatting
+- Explain card shows only the answer (no "Explain: <selection>" title, which could be very long and forced the card
+  wider than the window); the deck body has a stretch so the card is never stretched vertically.
+- Auto-answer no longer answers half-asked questions: `AutoAnswer` holds each candidate until the chunk after it has
+  been checked (4 s settle) or 7 s of silence (cap 20 s). A later candidate on the same or next lines with most of the
+  same words (`same_question`) replaces it, so the finished question is answered. The prompt carries everything heard
+  so far plus a note to answer the question as finally asked.
+- `ChatEntry` renders answers with `format_answer_html` (bold, lists, gold source labels) and drops
+  "From transcripts/documents: No answer found" lines when another line answers (`drop_empty_sources`).
+- tests/test_bu225.py: 20 tests (wait/merge/different-question/silence/formatting).
