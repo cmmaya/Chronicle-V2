@@ -248,7 +248,7 @@ def test_detected_question_gets_one_streamed_chat_answer(app, window, bridge, ma
     assert len(chat.auto) == 1
     entry = chat.auto[0]
     assert entry.question == "When do we ship?"
-    assert entry.time_label == "Heard in meeting · 14:05"
+    assert entry.time_label == "14:05"  # the chat view adds "Heard in meeting · "
     assert entry.text == "Friday at noon." and entry.response is not None
     assert FakeThread.made[0].mode == "transcripts"  # the chat's chosen answer mode
     assert view.chunks[1].property("question") is True

@@ -10,7 +10,7 @@ and every answer on its own QThread; the UI thread only posts entries.
 Each confident question gets exactly one answer, posted through the chat
 view's API::
 
-    entry = chat.post_auto_answer(question, "Heard in meeting · 14:05")
+    entry = chat.post_auto_answer(question, "14:05")  # chat adds "Heard in meeting · "
     entry.append(delta) ... entry.finish(response) | entry.fail(message)
 
 Settings: ``companion_auto_answer`` (on by default, Settings > AI). Detection
@@ -34,7 +34,6 @@ PREF = "companion_auto_answer"
 WINDOW_CHUNKS = 1  # one chunk of ChunkedAudioRecorder.CHUNK_DURATION (5 s)
 DETECT_INTERVAL_SECONDS = 5
 NO_KEY_HINT = "Add an AI key in Settings → AI to get answers"
-LABEL_PREFIX = "Heard in meeting"
 
 
 def ai_ready() -> bool:
@@ -52,8 +51,9 @@ def ai_ready() -> bool:
 
 
 def time_label(candidate) -> str:
+    """HH:MM of the question; the chat view prefixes "Heard in meeting · "."""
     when = getattr(candidate, "detected_at", None)
-    return f"{LABEL_PREFIX} · {when.strftime('%H:%M')}" if when else LABEL_PREFIX
+    return when.strftime('%H:%M') if when else ""
 
 
 def _default_detector(on_candidates, bridge):
