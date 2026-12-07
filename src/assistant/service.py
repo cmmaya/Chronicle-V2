@@ -3,7 +3,7 @@
 import logging
 from dataclasses import dataclass, fields
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from .context import search_query
 from .context_models import (
@@ -128,6 +128,7 @@ class AssistantAnswerService:
         # Folder scope of the current Any Session request (BU190); None
         # searches every session.
         self._folder_id: Optional[int] = None
+        self._sources: Optional[Set[str]] = None  # BU228
         # Scope offers the user declined, per conversation (BU092). In-memory
         # only - not persisted, and cleared with the process.
         self._declined_offers: Dict[Optional[int], Set[int]] = {}
@@ -166,6 +167,7 @@ class AssistantAnswerService:
         self._last_documents = {}
         # BU190: Folder scope is Any Session restricted to one folder.
         self._folder_id = folder_id
+        self._sources = None  # BU228: all sources
 
         # Step 1: Resolve session scope
         resolution = self._resolver.resolve(
@@ -281,6 +283,7 @@ class AssistantAnswerService:
         max_tokens: Optional[int] = None,
         task: str = "assistant",
         folder_id: Optional[int] = None,
+        sources: Optional[Iterable[str]] = None,
     ) -> AnswerResponse:
         """
         Process a user question and return an answer.
@@ -318,6 +321,9 @@ class AssistantAnswerService:
         self._last_documents = {}
         # BU190: Folder scope is Any Session restricted to one folder.
         self._folder_id = folder_id
+        # BU228: an answer mode's sources ("transcript", "documents",
+        # "general"); None uses all of them.
+        self._sources = None if sources is None else set(sources)
 
         # Step 1: Resolve session scope
         resolution = self._resolver.resolve(
@@ -628,7 +634,13 @@ class AssistantAnswerService:
             evidence = self._question_evidence_prompt(context)
             if not background and not evidence and not full_transcript:
                 evidence = "(No context found)"
-            self._load_session_documents(session_id, question)
+            sources = getattr(self, "_sources", None)
+            if sources is None or "documents" in sources:
+                self._load_session_documents(session_id, question)
+            if sources is not None and "transcript" not in sources:
+                # BU228: the answer mode leaves the transcript out.
+                self._last_screenshot_ids = set()
+                return "", "(The transcript is not used for this answer.)", ""
             return background, evidence, full_transcript
         except Exception as e:
             return "", f"Context retrieval failed: {str(e)}", ""

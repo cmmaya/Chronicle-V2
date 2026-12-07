@@ -16,9 +16,9 @@ Public API (BU225 and the shell code against it; signatures are fixed):
   ``entry.fail(message)``.
 - ``unread_changed(int)``: entries added while Chat is not on screen.
 
-Answer modes come from :func:`answer_modes` only, so BU228 changes its source
-and nothing else. The chosen mode is remembered in the ``companion_chat_mode``
-pref. Scope is always this session; the service persists the conversation in
+Answer modes come from :func:`answer_modes` (BU228: Settings > AI > Answer
+modes). The chosen mode is remembered in ``answer_mode_default`` (and the old
+``companion_chat_mode``). Scope is always this session; the service persists the conversation in
 ``assistant_messages`` so reopening the session shows it again.
 """
 from __future__ import annotations
@@ -28,8 +28,8 @@ import logging
 import re
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea,
                                QVBoxLayout, QWidget)
 
 from .views import CompanionView, placeholder_label
@@ -42,12 +42,15 @@ _QUOTE_RE = re.compile(r'^Quote: "(.*)"$', re.M)
 _TIME_RE = re.compile(r"\[?\b(\d{1,2}:\d{2}(?::\d{2})?)\b\]?")
 
 
-def answer_modes() -> list:
-    """``[(key, label, tooltip)]`` the chips offer. BU228 swaps the source."""
-    return [
-        ("transcripts", "Transcripts", "Answer from this session first, and say so when it can't"),
-        ("general", "General", "Answer directly from general knowledge, without the session"),
-    ]
+VISIBLE_CHIPS = 4
+
+
+def answer_modes(prefs_getter=None) -> list:
+    """``[(key, label, tooltip)]`` the chips offer, from Settings > AI >
+    Answer modes (BU228). Without prefs, the built-ins."""
+    from ...assistant.answer_modes import chip_list, modes_from_getter
+    prefs = modes_from_getter(prefs_getter) if prefs_getter is not None else {}
+    return chip_list(prefs)
 
 
 def explain_question(quote: str, context_records=()) -> str:
@@ -84,6 +87,10 @@ QPushButton#CompanionChatChip, QPushButton#CompanionChatSmall {
     font-family: 'Courier New'; font-size: 12px; padding: 2px 8px; }
 QPushButton#CompanionChatChip:checked { color: #FFE9A8; background: #274F9B; border-color: #FFE9A8; }
 QPushButton#CompanionChatChip:hover, QPushButton#CompanionChatSmall:hover { border-color: #4A78D8; }
+QPushButton#CompanionChatHint { color: #8EA7D8; background: transparent; border: none;
+    font-family: 'Courier New'; font-size: 12px; text-align: left; padding: 2px 0; }
+QPushButton#CompanionChatHint:hover { color: #FFE9A8; }
+QFrame#CompanionChatEntry[flash="true"] { border: 1px solid #FFE9A8; }
 QScrollArea#CompanionChatScroll, QWidget#CompanionChatThread { background: transparent; border: none; }
 """
 
@@ -223,6 +230,7 @@ class ChatView(CompanionView):
         self.entries: list = []
         self.conversation_id: Optional[int] = None
         self.mode = answer_modes()[0][0]
+        self._all_modes: list = []
         self._unread = 0
         self._threads: dict = {}
         self.setStyleSheet(_STYLE)
@@ -246,33 +254,28 @@ class ChatView(CompanionView):
         self.scroll.setWidget(self.thread_widget)
         self.scroll.verticalScrollBar().rangeChanged.connect(
             lambda _lo, hi: self.scroll.verticalScrollBar().setValue(hi))
+        self.ai_hint = QPushButton()
+        self.ai_hint.setObjectName("CompanionChatHint")
+        self.ai_hint.setCursor(Qt.PointingHandCursor)
+        self.ai_hint.setToolTip("Open Chronicle's main window")
+        self.ai_hint.clicked.connect(lambda: self.bridge is not None and self.bridge.open_main_window())
+        self.ai_hint.hide()
+        layout.addWidget(self.ai_hint)
         layout.addWidget(self.scroll, 1)
 
-        chips = QHBoxLayout()
-        chips.setContentsMargins(0, 0, 0, 0)
-        chips.setSpacing(6)
+        self.chips_layout = QHBoxLayout()
+        self.chips_layout.setContentsMargins(0, 0, 0, 0)
+        self.chips_layout.setSpacing(6)
         self.mode_chips: dict = {}
-        for key, label, tip in answer_modes():
-            chip = QPushButton(label)
-            chip.setObjectName("CompanionChatChip")
-            chip.setCheckable(True)
-            chip.setToolTip(tip)
-            chip.setCursor(Qt.PointingHandCursor)
-            chip.clicked.connect(lambda _c=False, k=key: self.set_mode(k))
-            chips.addWidget(chip)
-            self.mode_chips[key] = chip
-        chips.addStretch(1)
-        layout.addLayout(chips)
-        self._check_chip()
+        self.more_chip: Optional[QPushButton] = None
+        layout.addLayout(self.chips_layout)
+        self._build_chips(answer_modes())
 
     # -- lifecycle ----------------------------------------------------------
 
     def attach(self, bridge, shell):
         super().attach(bridge, shell)
-        stored = bridge.get_pref(MODE_PREF, None)
-        if stored in self.mode_chips:
-            self.mode = stored
-        self._check_chip()
+        self.reload_modes()
 
     def set_session(self, session_id):
         if session_id == self.session_id and self.entries:
@@ -290,17 +293,105 @@ class ChatView(CompanionView):
 
     # -- modes --------------------------------------------------------------
 
+    def _prefs(self) -> dict:
+        from ...assistant.answer_modes import modes_from_getter
+        return modes_from_getter(self.bridge.get_pref) if self.bridge is not None else {}
+
+    def reload_modes(self) -> None:
+        """Rebuild the chips from Settings > AI > Answer modes (BU228)."""
+        from ...assistant.answer_modes import default_mode_id
+        self._build_chips(answer_modes(self.bridge.get_pref if self.bridge is not None else None))
+        self.mode = default_mode_id(self._prefs())
+        self._check_chip()
+
+    @property
+    def current_mode(self) -> str:
+        return self.mode
+
+    def _build_chips(self, modes) -> None:
+        """The first four modes as chips; the rest under a "…" chip."""
+        while self.chips_layout.count():
+            item = self.chips_layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        self.mode_chips = {}
+        self.more_chip = None
+        self._all_modes = list(modes)
+        for key, label, tip in modes[:VISIBLE_CHIPS]:
+            self.mode_chips[key] = self._chip(label, tip, lambda _c=False, k=key: self.set_mode(k))
+        if len(modes) > VISIBLE_CHIPS:
+            self.more_chip = self._chip("…", "More answer modes", lambda _c=False: self._show_more())
+            self.more_chip.setCheckable(True)
+            menu = QMenu(self.more_chip)
+            for key, label, tip in modes[VISIBLE_CHIPS:]:
+                action = menu.addAction(label)
+                action.setToolTip(tip)
+                action.setData(key)
+                action.triggered.connect(lambda _c=False, k=key: self.set_mode(k))
+            self._more_menu = menu
+        self.chips_layout.addStretch(1)
+        if self.mode not in [m[0] for m in modes] and modes:
+            self.mode = modes[0][0]
+        self._check_chip()
+
+    def _chip(self, label, tip, slot) -> QPushButton:
+        chip = QPushButton(label)
+        chip.setObjectName("CompanionChatChip")
+        chip.setCheckable(True)
+        chip.setToolTip(tip)
+        chip.setCursor(Qt.PointingHandCursor)
+        chip.clicked.connect(slot)
+        self.chips_layout.addWidget(chip)
+        return chip
+
+    def _show_more(self) -> None:
+        self._check_chip()
+        self._more_menu.popup(self.more_chip.mapToGlobal(self.more_chip.rect().bottomLeft()))
+
     def set_mode(self, key: str) -> None:
-        if key not in self.mode_chips:
+        if key not in [m[0] for m in getattr(self, "_all_modes", [])]:
             return
         self.mode = key
         self._check_chip()
         if self.bridge is not None:
+            from ...assistant.answer_modes import DEFAULT_PREF
+            self.bridge.set_pref(DEFAULT_PREF, key)
             self.bridge.set_pref(MODE_PREF, key)
 
     def _check_chip(self):
         for key, chip in self.mode_chips.items():
             chip.setChecked(key == self.mode)
+        if self.more_chip is not None:
+            hidden = [m[0] for m in self._all_modes[VISIBLE_CHIPS:]]
+            self.more_chip.setChecked(self.mode in hidden)
+            name = next((m[1] for m in self._all_modes if m[0] == self.mode), "")
+            self.more_chip.setText(f"… {name}" if self.mode in hidden else "…")
+
+    # -- hints and scrolling (used by BU225) --------------------------------
+
+    def set_ai_hint(self, text: str) -> None:
+        """One quiet line atop the thread; clicking opens the main window."""
+        self.ai_hint.setText(text or "")
+        self.ai_hint.setVisible(bool(text))
+
+    def scroll_to_entry(self, entry) -> None:
+        """Scroll to ``entry`` and flash it briefly."""
+        if entry not in self.entries:
+            return
+        self.scroll.ensureWidgetVisible(entry, 0, 20)
+        entry.setProperty("flash", True)
+        entry.style().unpolish(entry)
+        entry.style().polish(entry)
+
+        def unflash():
+            try:
+                entry.setProperty("flash", False)
+                entry.style().unpolish(entry)
+                entry.style().polish(entry)
+            except RuntimeError:
+                pass
+
+        QTimer.singleShot(1200, unflash)
 
     # -- public API ---------------------------------------------------------
 
@@ -327,11 +418,11 @@ class ChatView(CompanionView):
         if service is None:
             entry.fail("The assistant isn't ready yet. Open Chronicle's main window and try again.")
             return
-        from ...assistant.live_qa import answer_instruction
+        from ...assistant.answer_modes import build_instructions, get_mode
         from ...config import ASSISTANT_AGENTS
         from ..window import AssistantQueryThread
 
-        mode = self.mode
+        kwargs = build_instructions(get_mode(self._prefs(), self.mode))
         thread = AssistantQueryThread(
             assistant_service=service,
             question=question,
@@ -340,9 +431,12 @@ class ChatView(CompanionView):
             active_session_id=self.session_id,
             selected_session_id=self.session_id,
             conversation_id=self.conversation_id,
-            system_instruction=answer_instruction(mode),
+            system_instruction=kwargs["system_instruction"],
             persist=True,
-            use_context=mode != "general",
+            use_context=kwargs["use_context"],
+            sources=kwargs["sources"],
+            model=kwargs["model"],
+            max_tokens=kwargs["max_tokens"],
             stream=True,
         )
         shown = [0]

@@ -326,6 +326,9 @@ def normalize_live_qa_answer_mode(value) -> str:
     """Coerce a stored answer mode to one of LIVE_QA_ANSWER_MODES."""
     if value in LIVE_QA_ANSWER_MODES:
         return value
+    # BU228: a custom answer mode from Settings > AI > Answer modes.
+    if isinstance(value, str) and value:
+        return value
     return LIVE_QA_DEFAULT_ANSWER_MODE
 
 
@@ -534,8 +537,9 @@ class AssistantQueryThread(QThread):
     error_signal = Signal(str)  # Emits error message
     delta_signal = Signal(str)  # Emits the answer so far, while it streams
 
-    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None, task="assistant", folder_id=None):
+    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None, task="assistant", folder_id=None, sources=None):
         super().__init__()
+        self.sources = sources  # BU228: answer-mode sources, None = all
         self.folder_id = folder_id  # BU190: Folder scope
         self.task = task  # BU186: per-feature model from Settings > AI
         self.max_tokens = max_tokens or None
@@ -596,6 +600,8 @@ class AssistantQueryThread(QThread):
 
         async def run_query():
             folder = {} if self.folder_id is None else {"folder_id": self.folder_id}
+            if self.sources is not None:
+                folder["sources"] = tuple(self.sources)
             return await self.assistant_service.ask_async(
                 **folder,
                 question=self.question,
@@ -5519,15 +5525,8 @@ class MainWindow(QMainWindow):
         answer_row.addWidget(pixel_group_label("ANSWER"), 0)
 
         self._live_qa_answer_mode_chips = {}
-        for entry in LIVE_QA.get('answer_modes', []):
-            chip = pixel_filter_chip(entry['label'], compact=True)
-            chip.setMinimumHeight(26)
-            chip.setToolTip(entry.get('note', ''))
-            chip.clicked.connect(
-                lambda _checked=False, m=entry['id']: self._set_live_qa_answer_mode(m)
-            )
-            answer_row.addWidget(chip, 0)
-            self._live_qa_answer_mode_chips[entry['id']] = chip
+        self._live_qa_answer_row = answer_row  # BU228: rebuilt by _reload_answer_mode_chips
+        self._add_answer_mode_chips(answer_row)
         answer_row.addStretch(1)
         self._sync_live_qa_answer_mode_chips()
         body.addLayout(answer_row)
@@ -5875,6 +5874,46 @@ class MainWindow(QMainWindow):
         self._live_qa_answer_mode = normalize_live_qa_answer_mode(mode)
         self._sync_live_qa_answer_mode_chips()
         self._save_live_qa_preferences()
+
+    def _add_answer_mode_chips(self, row, at=None):
+        """BU228: one chip per answer mode, from Settings > AI > Answer modes."""
+        from ..assistant.answer_modes import chip_list
+        position = row.count() if at is None else at
+        for mode_id, label, tip in chip_list(self._read_preferences()):
+            chip = pixel_filter_chip(label, compact=True)
+            chip.setMinimumHeight(26)
+            chip.setToolTip(tip)
+            chip.clicked.connect(
+                lambda _checked=False, m=mode_id: self._set_live_qa_answer_mode(m))
+            row.insertWidget(position, chip, 0)
+            position += 1
+            self._live_qa_answer_mode_chips[mode_id] = chip
+
+    def _reload_answer_mode_chips(self):
+        """BU228: Settings changed the answer modes; rebuild both chip rows."""
+        row = getattr(self, '_live_qa_answer_row', None)
+        if row is not None:
+            chips = getattr(self, '_live_qa_answer_mode_chips', {})
+            first = min((row.indexOf(c) for c in chips.values()), default=1)
+            for chip in chips.values():
+                row.removeWidget(chip)
+                chip.deleteLater()
+            self._live_qa_answer_mode_chips = {}
+            self._add_answer_mode_chips(row, max(first, 0))
+            if self._live_qa_answer_mode not in self._live_qa_answer_mode_chips:
+                from ..assistant.answer_modes import default_mode_id
+                self._live_qa_answer_mode = default_mode_id(self._read_preferences())
+            self._sync_live_qa_answer_mode_chips()
+        companion = getattr(self, '_companion_window', None)
+        chat = companion.view("chat") if companion is not None else None
+        if chat is not None and hasattr(chat, "reload_modes"):
+            chat.reload_modes()
+
+    def _answer_mode_kwargs(self, has_documents=False) -> dict:
+        """BU228: the chosen mode's instruction, context, sources, length, model."""
+        from ..assistant.answer_modes import build_instructions, get_mode
+        mode = get_mode(self._read_preferences(), self._live_qa_answer_mode)
+        return build_instructions(mode, has_documents)
 
     def _sync_live_qa_answer_mode_chips(self):
         for mode, chip in getattr(self, '_live_qa_answer_mode_chips', {}).items():
@@ -6553,6 +6592,8 @@ class MainWindow(QMainWindow):
         several detached answers may be in flight at once, and none of them
         should disable the chat panel's Ask button.
         """
+        # BU228: the chosen answer mode (Settings > AI > Answer modes).
+        mode_kwargs = self._answer_mode_kwargs(self._displayed_document_count() > 0)
         thread = AssistantQueryThread(
             assistant_service=self.assistant_service,
             question=question,
@@ -6565,18 +6606,18 @@ class MainWindow(QMainWindow):
             # agent and get_selected_model() still decide which model runs.
             # BU151: a session with documents earns the middle tier. The
             # documents themselves reach the prompt through the service.
-            system_instruction=answer_instruction(
-                self._live_qa_answer_mode, self._displayed_document_count() > 0),
+            system_instruction=mode_kwargs['system_instruction'],
             # Live answers live on their cards only; they are not chat
             # history and must not show up in the past-conversations list.
             persist=False,
             # General mode answers without the session: no transcript, summary
             # or screenshots are fetched or sent.
-            use_context=self._live_qa_answer_mode != 'general',
-            model=self._live_qa_answer_model,
+            use_context=mode_kwargs['use_context'],
+            sources=mode_kwargs['sources'],
+            model=mode_kwargs['model'] or self._live_qa_answer_model,
             stream=True,
             reasoning_effort=LIVE_QA.get('answer_reasoning_effort'),
-            max_tokens=LIVE_QA.get('answer_max_tokens'),
+            max_tokens=mode_kwargs['max_tokens'] or LIVE_QA.get('answer_max_tokens'),
             task="live_answer",
         )
         self._detached_answer_threads[card_id] = thread

@@ -2262,6 +2262,9 @@ class SettingsDialog(QDialog):
         layout.addWidget(card)
         layout.addWidget(self._build_companion_auto_answer_card())  # BU225
 
+        self.answer_modes_card = _AnswerModesCard(self._window)  # BU228
+        layout.addWidget(self.answer_modes_card)
+
         # Advanced, folded away.
         self.ai_advanced_button = _centered_button("Show advanced", 150)
         self.ai_advanced_button.setCheckable(True)
@@ -3060,3 +3063,271 @@ class SettingsDialog(QDialog):
             self._google_thread = None
             self._google_flow = None
         super().done(result)
+
+
+class _AnswerModesCard(_SettingCard):
+    """BU228: Settings > AI > Answer modes. Add, edit, duplicate, delete,
+    drag to reorder, pick the auto-answer mode and try a mode out."""
+
+    def __init__(self, window):
+        super().__init__("Answer modes",
+                         "How questions are answered. The companion shows the first four as "
+                         "chips; drag to reorder.")
+        from PySide6.QtWidgets import QListWidget
+
+        from ..assistant import answer_modes as am
+        self._am = am
+        self._window = window
+        self._try_thread = None
+        prefs = window._read_preferences()
+        self.modes = am.load_modes(prefs)
+        self.default_id = am.default_mode_id(prefs)
+        self.auto_id = am.auto_mode_id(prefs)
+
+        self.list = QListWidget()
+        self.list.setDragDropMode(QAbstractItemView.InternalMove)
+        self.list.setFixedHeight(130)
+        self.list.setToolTip("Drag a mode to change the order of the chips.")
+        self.list.model().rowsMoved.connect(self._on_reordered)
+        self.list.currentRowChanged.connect(self._show_current)
+        self.body.addWidget(self.list)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(6)
+        self.add_button = _centered_button("Add", 70)
+        self.duplicate_button = _centered_button("Duplicate", 110)
+        self.delete_button = _centered_button("Delete", 90)
+        self.reset_button = _centered_button("Reset", 80)
+        self.reset_button.setToolTip("Put a built-in mode back to how it shipped.")
+        self.auto_button = _centered_button("Use for auto-answers", 190)
+        self.auto_button.setToolTip("Questions heard in the meeting are answered with this mode.")
+        for button, slot in ((self.add_button, self.add_mode), (self.duplicate_button, self.duplicate_mode),
+                             (self.delete_button, self.delete_mode), (self.reset_button, self.reset_mode),
+                             (self.auto_button, self.use_for_auto)):
+            button.clicked.connect(slot)
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        self.body.addLayout(buttons)
+
+        self.body.addWidget(_label("Name - shown on the chip, keep it short", MUTED, 9.5))
+        self.name_input = QLineEdit()
+        self.name_input.setMaxLength(am.MAX_NAME)
+        self.body.addWidget(self.name_input)
+        self.body.addWidget(_label("Instructions - how to answer, in your own words", MUTED, 9.5))
+        self.instructions_input = QPlainTextEdit()
+        self.instructions_input.setFixedHeight(90)
+        self.body.addWidget(self.instructions_input)
+        self.body.addWidget(_label("Sources - what the answer may use", MUTED, 9.5))
+        row = QHBoxLayout()
+        self.source_boxes = {}
+        for key in am.SOURCES:
+            box = QCheckBox(am.SOURCE_LABELS[key])
+            self.source_boxes[key] = box
+            row.addWidget(box)
+        row.addStretch(1)
+        self.body.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(_label("Length", CREAM, 10))
+        self.length_combo = SettingsDialog._combo(140)
+        self.length_combo.setToolTip("Short answers fit a glance; Detailed explains more.")
+        for key in am.LENGTHS:
+            self.length_combo.addItem(am.LENGTH_LABELS[key], key)
+        row.addWidget(self.length_combo)
+        row.addWidget(_label("Model", CREAM, 10))
+        self.model_combo = SettingsDialog._combo(240)
+        self.model_combo.setToolTip("Leave on the AI page's model unless this mode needs another.")
+        self.model_combo.addItem("AI page's model", None)
+        for model in ALLOWED_MODELS:
+            model_id = model.get("id") if isinstance(model, dict) else model
+            self.model_combo.addItem(str(model_id), model_id)
+        row.addWidget(self.model_combo)
+        row.addStretch(1)
+        self.body.addLayout(row)
+        self.save_button = _centered_button("Save mode", 120)
+        self.save_button.clicked.connect(self.save_current)
+        self.status_label = _label("", GOLD, 10, wrap=True)
+        row = QHBoxLayout()
+        row.addWidget(self.save_button)
+        row.addWidget(self.status_label, 1)
+        self.body.addLayout(row)
+
+        self.body.addWidget(_label("Try it - asks about your last session", MUTED, 9.5))
+        row = QHBoxLayout()
+        self.try_input = QLineEdit()
+        self.try_input.setPlaceholderText("e.g. What were the main points?")
+        self.try_button = _centered_button("Try it", 90)
+        self.try_button.clicked.connect(self.try_mode)
+        row.addWidget(self.try_input, 1)
+        row.addWidget(self.try_button)
+        self.body.addLayout(row)
+        self.try_result = _label("", CREAM, 10, wrap=True)
+        self.try_result.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.body.addWidget(self.try_result)
+        self._fill_list(0)
+
+    # -- list ---------------------------------------------------------------
+
+    def _fill_list(self, row: int) -> None:
+        from PySide6.QtWidgets import QListWidgetItem
+        with QSignalBlocker(self.list):
+            self.list.clear()
+            for mode in self.modes:
+                text = mode.name + ("   (auto-answers)" if mode.id == self.auto_id else "")
+                item = QListWidgetItem(text)
+                item.setData(Qt.UserRole, mode.id)
+                item.setToolTip(mode.tooltip)
+                self.list.addItem(item)
+            self.list.setCurrentRow(max(0, min(row, len(self.modes) - 1)))
+        self._show_current()
+
+    def current(self):
+        row = self.list.currentRow()
+        return self.modes[row] if 0 <= row < len(self.modes) else None
+
+    def _show_current(self, _row=None) -> None:
+        mode = self.current()
+        if mode is None:
+            return
+        self.name_input.setText(mode.name)
+        self.instructions_input.setPlainText(mode.instructions)
+        for key, box in self.source_boxes.items():
+            box.setChecked(key in mode.sources)
+        self.length_combo.setCurrentIndex(max(0, self.length_combo.findData(mode.length)))
+        index = self.model_combo.findData(mode.model) if mode.model else 0
+        if index < 0:
+            self.model_combo.addItem(mode.model, mode.model)
+            index = self.model_combo.count() - 1
+        self.model_combo.setCurrentIndex(index)
+        self.reset_button.setEnabled(self._am.builtin(mode.id) is not None)
+        self.delete_button.setEnabled(self._am.can_delete(self.modes))
+
+    def _on_reordered(self, *_args) -> None:
+        order = [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count())]
+        by_id = {m.id: m for m in self.modes}
+        self.modes = [by_id[i] for i in order if i in by_id]
+        self._persist("Order saved.")
+
+    def move(self, row: int, to: int) -> None:
+        """Move a mode (what drag-and-drop does)."""
+        self.modes.insert(to, self.modes.pop(row))
+        self._persist("Order saved.")
+        self._fill_list(to)
+
+    # -- actions ------------------------------------------------------------
+
+    def _persist(self, message: str) -> bool:
+        try:
+            values = self._am.save_values(self.modes, self.default_id, self.auto_id)
+        except ValueError as e:
+            self.status_label.setText(str(e))
+            return False
+        self.default_id, self.auto_id = values[self._am.DEFAULT_PREF], values[self._am.AUTO_PREF]
+        self._window._update_preferences(values)
+        reload = getattr(self._window, "_reload_answer_mode_chips", None)
+        if reload is not None:
+            reload()
+        self.status_label.setText(message)
+        return True
+
+    def add_mode(self) -> None:
+        mode = self._am.AnswerMode(self._am.new_id("New mode", {m.id for m in self.modes}),
+                                   "New mode", "Answer the question clearly.")
+        self.modes.append(mode)
+        self._persist("Added. Give it a name and instructions, then Save mode.")
+        self._fill_list(len(self.modes) - 1)
+
+    def duplicate_mode(self) -> None:
+        source = self.current()
+        if source is None:
+            return
+        copy = self._am.AnswerMode(**dict(source.to_dict(), builtin=False))
+        copy.name = (source.name + " copy")[: self._am.MAX_NAME]
+        copy.id = self._am.new_id(copy.name, {m.id for m in self.modes})
+        row = self.list.currentRow() + 1
+        self.modes.insert(row, copy)
+        self._persist("Duplicated.")
+        self._fill_list(row)
+
+    def delete_mode(self) -> None:
+        mode = self.current()
+        if mode is None:
+            return
+        if not self._am.can_delete(self.modes):
+            self.status_label.setText("Keep at least one answer mode.")
+            return
+        row = self.list.currentRow()
+        self.modes.pop(row)
+        self._persist(f'Deleted "{mode.name}".')
+        self._fill_list(row)
+
+    def reset_mode(self) -> None:
+        mode = self.current()
+        preset = self._am.builtin(mode.id) if mode else None
+        if preset is None:
+            return
+        row = self.list.currentRow()
+        self.modes[row] = preset
+        self._persist("Back to default.")
+        self._fill_list(row)
+
+    def use_for_auto(self) -> None:
+        mode = self.current()
+        if mode is None:
+            return
+        self.auto_id = mode.id
+        row = self.list.currentRow()
+        self._persist(f'Auto-answers now use "{mode.name}".')
+        self._fill_list(row)
+
+    def save_current(self) -> None:
+        mode = self.current()
+        if mode is None:
+            return
+        name = self.name_input.text().strip()
+        if not name:
+            self.status_label.setText("Give the mode a name; it is shown on the chip.")
+            return
+        sources = [k for k in self._am.SOURCES if self.source_boxes[k].isChecked()]
+        if not sources:
+            self.status_label.setText("Pick at least one source.")
+            return
+        mode.name = name
+        mode.instructions = self.instructions_input.toPlainText().strip()
+        mode.sources = sources
+        mode.length = self.length_combo.currentData()
+        mode.model = self.model_combo.currentData()
+        row = self.list.currentRow()
+        self._persist("Saved.")
+        self._fill_list(row)
+
+    def try_mode(self) -> None:
+        """Ask a sample question about the last session, in the background."""
+        question = self.try_input.text().strip()
+        mode = self.current()
+        service = getattr(self._window, "assistant_service", None)
+        if not question or mode is None:
+            self.try_result.setText("Type a question to try this mode.")
+            return
+        if service is None:
+            self.try_result.setText("The assistant isn't ready. Check the AI service above first.")
+            return
+        session_id = None
+        try:
+            sessions = self._window.session_manager.db.list_sessions()
+            session_id = sessions[0]["id"] if sessions else None
+        except Exception:  # noqa: BLE001 - general knowledge still works
+            logger.debug("No session for Try it", exc_info=True)
+        from .window import AssistantQueryThread
+        kwargs = self._am.build_instructions(mode)
+        thread = AssistantQueryThread(
+            assistant_service=service, question=question,
+            agent_id=config.ASSISTANT_AGENTS.get("default"), explicit_scope="current_session",
+            active_session_id=session_id, selected_session_id=session_id, conversation_id=None,
+            persist=False, task="assistant", **kwargs)
+        thread.finished_signal.connect(lambda r: self.try_result.setText(
+            getattr(r, "answer", None) or getattr(r, "error", None) or "No answer."))
+        thread.error_signal.connect(lambda _m: self.try_result.setText(
+            "The answer could not be made. Check your AI connection on this page."))
+        self.try_result.setText("Thinking...")
+        self._try_thread = thread
+        thread.start()
