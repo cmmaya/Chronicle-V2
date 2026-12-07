@@ -8,7 +8,6 @@ Claude 5h window: 88% at 03:00, resets 06:20 EST -> new BUs go to Codex until th
 ## Running
 - BU224 Companion-First Flow — Codex, clone chronicle-codex1 (name chronicle-BU224)
 - BU226 Notes View With Enhance — Codex, clone chronicle-codex2 (name chronicle-BU226)
-- BU225 Transcript View — Claude subagent (Opus low), worktree
 - BU228 Custom Answer Modes — Claude subagent (Opus low), worktree
 
 ## Next (PRIORITY, owner 2026-12-07)
@@ -28,6 +27,7 @@ Done this round:
 (none)
 
 ## Done / merged
+- BU225 Transcript View (merge 0b0af71), suite 1720 passed. Glue (chat.set_ai_hint, chat.scroll_to_entry, auto_answer mode from answer_modes) delegated to the BU228 agent.
 - BU227 Companion Chat View (merge 7f4ea79), suite 1709 passed.
 - BU223 Companion Window Shell (merge f000141), suite 1704 passed / 5 skipped. Run full suite as `pytest tests --ignore=tests/test_summary.py` (bare pytest also collects .claude/worktrees).
 - BU171, BU177, BU185 (before this run)
