@@ -439,3 +439,19 @@ def test_main_window_hooks_route_start_and_live_results(app, manager, monkeypatc
     assert window.windowFlags() & Qt.WindowStaysOnTopHint and host.prefs[ON_TOP_PREF] is True
     host._close_companion()
     assert not window.isVisible()
+
+
+
+def test_header_shows_date_under_title_and_renames_on_double_click(app, window, bridge, manager):
+    from datetime import datetime
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from src.app.companion.window import format_session_date
+
+    assert format_session_date(datetime(2026, 12, 7, 13, 55)) == "Mon 7 Dec 2026 · 13:55"
+    window.start_button.click()
+    assert window.date_label.isVisibleTo(window) and "·" in window.date_label.text()
+    QTest.mouseClick(window.title.label, Qt.LeftButton)
+    assert window.title.currentWidget() is window.title.label  # one click does nothing
+    QTest.mouseDClick(window.title.label, Qt.LeftButton)
+    assert window.title.currentWidget() is window.title.edit

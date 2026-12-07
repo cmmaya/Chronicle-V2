@@ -13,7 +13,7 @@ Views are found by name (views.VIEW_NAMES) and reached through
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import datetime
 from typing import Dict, Optional
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
@@ -71,6 +71,14 @@ QToolButton#CompanionTopButton {
 QToolButton#CompanionTopButton:hover { background: #274F9B; border-color: #3A67C7; }
 QToolButton#CompanionTopButton:checked { background: #274F9B; border-color: #FFE9A8; }
 
+QLabel#CompanionDate {
+    color: #8EA7D8;
+    background: transparent;
+    border: none;
+    font-family: "Courier New";
+    font-size: 13px;
+    font-weight: 700;
+}
 QLabel#CompanionTitle {
     color: #FFF0BF;
     background: transparent;
@@ -167,6 +175,13 @@ QLineEdit#CompanionAsk:disabled { color: #8090B8; }
 """
 
 
+def format_session_date(started) -> str:
+    """The date line under the title, e.g. "Sun 7 Dec 2026 · 13:55"."""
+    started = started or datetime.now()
+    return (f"{started.strftime('%a')} {started.day} {started.strftime('%b %Y')}"
+            f" · {started.strftime('%H:%M')}")
+
+
 def format_elapsed(seconds: float) -> str:
     """12:34 under an hour, 1:02:03 from then on."""
     total = max(0, int(seconds))
@@ -204,8 +219,8 @@ class _Chip(QFrame):
 
 
 class _Title(QStackedWidget):
-    """The session name, large. A click while a session is live edits it in
-    place; Enter saves, Esc or leaving the field cancels."""
+    """The session name, large. A double-click while a session is live edits
+    it in place; Enter saves, Esc or leaving the field cancels."""
 
     rename_requested = Signal(str)
 
@@ -229,8 +244,7 @@ class _Title(QStackedWidget):
     def set_text(self, text: str, editable: bool) -> None:
         self.label.setText(text)
         self.editable = editable
-        self.label.setCursor(Qt.IBeamCursor if editable else Qt.ArrowCursor)
-        self.label.setToolTip("Click to rename this session" if editable else "")
+        self.label.setToolTip("Double-click to rename this session" if editable else "")
         if not editable:
             self.cancel()
 
@@ -252,7 +266,7 @@ class _Title(QStackedWidget):
             self.rename_requested.emit(text)
 
     def eventFilter(self, obj, event):
-        if obj is self.label and event.type() == QEvent.MouseButtonRelease:
+        if obj is self.label and event.type() == QEvent.MouseButtonDblClick:
             self.start_editing()
             return True
         if obj is self.edit:
@@ -385,6 +399,11 @@ class CompanionWindow(QWidget):
         self.title = _Title()
         self.title.rename_requested.connect(self.bridge.rename_session)
         layout.addWidget(self.title)
+        layout.addSpacing(4)
+        self.date_label = QLabel("")
+        self.date_label.setObjectName("CompanionDate")
+        self.date_label.setToolTip("When this session started")
+        layout.addWidget(self.date_label)
         layout.addSpacing(10)
         layout.addLayout(self._build_chips())
         layout.addSpacing(22)
@@ -442,13 +461,9 @@ class CompanionWindow(QWidget):
     def _build_chips(self):
         row = QHBoxLayout()
         row.setSpacing(6)
-        self.date_chip = _Chip("calendar")
-        self.date_chip.set_text("Today")
-        self.date_chip.setToolTip("When this session started")
         self.folder_chip = _Chip("folder")
         self.folder_chip.setToolTip("Folder of this session (change it in All Sessions)")
         self.folder_chip.hide()
-        row.addWidget(self.date_chip)
         row.addWidget(self.folder_chip)
         row.addStretch(1)
         return row
@@ -607,10 +622,8 @@ class CompanionWindow(QWidget):
     def _refresh_chips(self):
         info = self.bridge.session_info()
         started = info.get("started_at") if info else None
-        if started is None or started.date() == date.today():
-            self.date_chip.set_text("Today")
-        else:
-            self.date_chip.set_text(started.strftime("%a %d %b"))
+        self.date_label.setText(format_session_date(started) if info else "")
+        self.date_label.setVisible(bool(info))
         folder = info.get("folder") if info else None
         self.folder_chip.set_text(folder or "")
         self.folder_chip.setVisible(bool(folder))

@@ -109,15 +109,17 @@ def setup(app, db):  # noqa: F811
 
 def test_companion_chips_reflect_the_list_and_reach_the_service(app, setup):
     chat, bridge, service = setup
-    assert list(chat.mode_chips) == ["transcripts", "general", "coach", "m0"]
-    assert chat.more_chip is not None and chat.mode == "coach"
+    modes = [c[0] for c in chat.choices() if c[0].startswith("mode:")]
+    assert modes == ["mode:transcripts", "mode:general", "mode:coach", "mode:m0", "mode:m1", "mode:m2"]
+    chat.set_mode("coach")
+    assert chat.mode == "coach"
     entry = chat.ask("How did I do?")
     _wait(app, chat, entry)
     call = service.calls[-1]
     assert call["sources"] == ("transcript",) and call["max_tokens"] == 250
     assert call["model"] == "openai/gpt-oss-20b"
-    chat.set_mode("m2")  # under the "…" chip
-    assert chat.more_chip.isChecked() and "Mode 2" in chat.more_chip.text()
+    chat.set_mode("m2")
+    assert "Mode 2" in chat.type_button.text()
     assert bridge.get_pref(am.DEFAULT_PREF) == "m2"
 
 

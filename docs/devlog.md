@@ -2082,3 +2082,13 @@ Roadmap Phase P, index, current_state, coordinator prompt and state updated. No 
 say plainly what is being discussed; no describing the speaker's feelings, no "The speaker…", no repeating the
 passage. `EXPLAIN_MAX_TOKENS` = 600 (Gemini 3.8 Flash reasons before answering; 160 cut replies mid-sentence).
 Checked with two real calls on the owner's answer model.
+
+## 2026-12-07 — Companion follow-up 4: chat answer types, header date, double-click rename
+- Companion Chat: the Transcripts/General chips are replaced by one **answer type** picker (`CompanionAnswerType`
+  button + menu): the `ASSISTANT_AGENTS` agents first (default `research_helper`, as in the main window), then the
+  BU228 answer modes. An agent calls `AssistantQueryThread` exactly like the main window (agent_id, no
+  system_instruction, `sources=None` so transcript, documents and screenshots are used). Pref
+  `companion_chat_answer_type` ("agent:<id>" / "mode:<id>"); picking a mode still writes `answer_mode_default`.
+- Header: date line under the title (`format_session_date`, "Mon 7 Dec 2026 · 13:55") replaces the "Today" chip;
+  folder chip kept. Title renames on double-click (single click no longer edits).
+- Tests: bu227 (picker, agent call), bu228 (modes in the picker), bu223 (date line, double-click).

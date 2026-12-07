@@ -16,10 +16,15 @@ Public API (BU225 and the shell code against it; signatures are fixed):
   ``entry.fail(message)``.
 - ``unread_changed(int)``: entries added while Chat is not on screen.
 
-Answer modes come from :func:`answer_modes` (BU228: Settings > AI > Answer
-modes). The chosen mode is remembered in ``answer_mode_default`` (and the old
-``companion_chat_mode``). Scope is always this session; the service persists the conversation in
-``assistant_messages`` so reopening the session shows it again.
+One **answer type** picker above the box, like the main window's chat: the
+assistant agents first (Chronicle Assistant, Concise Helper, Research Helper -
+``config.ASSISTANT_AGENTS``; an agent answers exactly as the main window does,
+with the session's transcript, documents and screenshots), then the answer
+modes from Settings > AI > Answer modes (BU228). The choice is remembered in
+``companion_chat_answer_type`` ("agent:<id>" or "mode:<id>"); the default is
+the main window's default agent. Scope is always this session; the service
+persists the conversation in ``assistant_messages`` so reopening the session
+shows it again.
 """
 from __future__ import annotations
 
@@ -41,7 +46,18 @@ _QUOTE_RE = re.compile(r'^Quote: "(.*)"$', re.M)
 _TIME_RE = re.compile(r"\[?\b(\d{1,2}:\d{2}(?::\d{2})?)\b\]?")
 
 
-VISIBLE_CHIPS = 4
+TYPE_PREF = "companion_chat_answer_type"
+
+
+def agent_choices() -> list:
+    """``[(agent_id, label)]`` in the main window's order."""
+    from ...config import ASSISTANT_AGENTS
+    return [(key, info.get("label", key)) for key, info in ASSISTANT_AGENTS.get("agents", {}).items()]
+
+
+def default_answer_type() -> str:
+    from ...config import ASSISTANT_AGENTS
+    return f"agent:{ASSISTANT_AGENTS.get('default') or next(iter(agent_choices()), ('', ''))[0]}"
 
 
 def answer_modes(prefs_getter=None) -> list:
@@ -98,6 +114,10 @@ QPushButton#CompanionChatChip, QPushButton#CompanionChatSmall {
     color: #BFD2FF; background: transparent; border: 1px solid #254D9C;
     font-family: 'Courier New'; font-size: 12px; padding: 2px 8px; }
 QPushButton#CompanionChatChip:checked { color: #FFE9A8; background: #274F9B; border-color: #FFE9A8; }
+QPushButton#CompanionAnswerType { color: #FFE9A8; background: #274F9B; border: 1px solid #FFE9A8;
+    font-family: 'Courier New'; font-size: 12px; font-weight: 700; padding: 5px 12px; text-align: left; }
+QPushButton#CompanionAnswerType:hover { border-color: #FFF0BF; }
+QPushButton#CompanionAnswerType::menu-indicator { width: 0px; }
 QPushButton#CompanionChatChip:hover, QPushButton#CompanionChatSmall:hover { border-color: #4A78D8; }
 QPushButton#CompanionChatHint { color: #8EA7D8; background: transparent; border: none;
     font-family: 'Courier New'; font-size: 12px; text-align: left; padding: 2px 0; }
@@ -243,7 +263,7 @@ class ChatView(CompanionView):
         super().__init__(parent)
         self.entries: list = []
         self.conversation_id: Optional[int] = None
-        self.mode = answer_modes()[0][0]
+        self.answer_type = default_answer_type()
         self._all_modes: list = []
         self._unread = 0
         self._threads: dict = {}
@@ -277,13 +297,19 @@ class ChatView(CompanionView):
         layout.addWidget(self.ai_hint)
         layout.addWidget(self.scroll, 1)
 
-        self.chips_layout = QHBoxLayout()
-        self.chips_layout.setContentsMargins(0, 0, 0, 0)
-        self.chips_layout.setSpacing(6)
-        self.mode_chips: dict = {}
-        self.more_chip: Optional[QPushButton] = None
-        layout.addLayout(self.chips_layout)
-        self._build_chips(answer_modes())
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        self.type_button = QPushButton()
+        self.type_button.setObjectName("CompanionAnswerType")
+        self.type_button.setCursor(Qt.PointingHandCursor)
+        self.type_button.setToolTip("How answers are written: an assistant like the main "
+                                    "window's, or one of your answer modes (Settings → AI)")
+        self.type_menu = QMenu(self.type_button)
+        self.type_button.setMenu(self.type_menu)
+        row.addWidget(self.type_button)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self._build_menu(answer_modes())
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -312,75 +338,84 @@ class ChatView(CompanionView):
         return modes_from_getter(self.bridge.get_pref) if self.bridge is not None else {}
 
     def reload_modes(self) -> None:
-        """Rebuild the chips from Settings > AI > Answer modes (BU228)."""
-        from ...assistant.answer_modes import default_mode_id
-        self._build_chips(answer_modes(self.bridge.get_pref if self.bridge is not None else None))
-        self.mode = default_mode_id(self._prefs())
-        self._check_chip()
+        """Rebuild the picker (Settings > AI > Answer modes changed, BU228)."""
+        self._build_menu(answer_modes(self.bridge.get_pref if self.bridge is not None else None))
+        stored = self.bridge.get_pref(TYPE_PREF, None) if self.bridge is not None else None
+        self.answer_type = stored if self._valid(stored) else default_answer_type()
+        self._sync_type()
 
     @property
-    def current_mode(self) -> str:
+    def mode(self) -> Optional[str]:
+        """The answer mode id, or None when an agent answers."""
+        kind, _, key = self.answer_type.partition(":")
+        return key if kind == "mode" else None
+
+    @property
+    def agent_id(self) -> Optional[str]:
+        kind, _, key = self.answer_type.partition(":")
+        return key if kind == "agent" else None
+
+    @property
+    def current_mode(self) -> Optional[str]:
         return self.mode
 
-    def _build_chips(self, modes) -> None:
-        """The first four modes as chips; the rest under a "…" chip."""
-        while self.chips_layout.count():
-            item = self.chips_layout.takeAt(0)
-            if item.widget() is not None:
-                item.widget().setParent(None)
-                item.widget().deleteLater()
-        self.mode_chips = {}
-        self.more_chip = None
+    def choices(self) -> list:
+        """``[(answer_type, label)]`` the picker offers, in order."""
+        return ([(f"agent:{key}", label) for key, label in agent_choices()]
+                + [(f"mode:{key}", label) for key, label, _tip in self._all_modes])
+
+    def _valid(self, answer_type) -> bool:
+        return bool(answer_type) and answer_type in [c[0] for c in self.choices()]
+
+    def _build_menu(self, modes) -> None:
         self._all_modes = list(modes)
-        for key, label, tip in modes[:VISIBLE_CHIPS]:
-            self.mode_chips[key] = self._chip(label, tip, lambda _c=False, k=key: self.set_mode(k))
-        if len(modes) > VISIBLE_CHIPS:
-            self.more_chip = self._chip("…", "More answer modes", lambda _c=False: self._show_more())
-            self.more_chip.setCheckable(True)
-            menu = QMenu(self.more_chip)
-            for key, label, tip in modes[VISIBLE_CHIPS:]:
-                action = menu.addAction(label)
-                action.setToolTip(tip)
-                action.setData(key)
-                action.triggered.connect(lambda _c=False, k=key: self.set_mode(k))
-            self._more_menu = menu
-        self.chips_layout.addStretch(1)
-        if self.mode not in [m[0] for m in modes] and modes:
-            self.mode = modes[0][0]
-        self._check_chip()
+        self.type_menu.clear()
+        self._type_actions = {}
+        agents = agent_choices()
+        if agents:
+            self.type_menu.addSection("Assistants")
+        for key, label in agents:
+            self._add_type_action(f"agent:{key}", label, "Answers like the main window's chat, "
+                                  "using this session's transcript, documents and screenshots")
+        if modes:
+            self.type_menu.addSection("Answer modes")
+        for key, label, tip in modes:
+            self._add_type_action(f"mode:{key}", label, tip)
+        if not self._valid(self.answer_type):
+            self.answer_type = default_answer_type()
+        self._sync_type()
 
-    def _chip(self, label, tip, slot) -> QPushButton:
-        chip = QPushButton(label)
-        chip.setObjectName("CompanionChatChip")
-        chip.setCheckable(True)
-        chip.setToolTip(tip)
-        chip.setCursor(Qt.PointingHandCursor)
-        chip.clicked.connect(slot)
-        self.chips_layout.addWidget(chip)
-        return chip
+    def _add_type_action(self, answer_type, label, tip):
+        action = self.type_menu.addAction(label)
+        action.setCheckable(True)
+        action.setToolTip(tip)
+        action.triggered.connect(lambda _c=False, a=answer_type: self.set_answer_type(a))
+        self._type_actions[answer_type] = action
 
-    def _show_more(self) -> None:
-        self._check_chip()
-        self._more_menu.popup(self.more_chip.mapToGlobal(self.more_chip.rect().bottomLeft()))
+    def set_answer_type(self, answer_type: str) -> None:
+        if not self._valid(answer_type):
+            return
+        self.answer_type = answer_type
+        self._sync_type()
+        if self.bridge is not None:
+            self.bridge.set_pref(TYPE_PREF, answer_type)
+            if self.mode is not None:
+                from ...assistant.answer_modes import DEFAULT_PREF
+                self.bridge.set_pref(DEFAULT_PREF, self.mode)
+                self.bridge.set_pref(MODE_PREF, self.mode)
 
     def set_mode(self, key: str) -> None:
-        if key not in [m[0] for m in getattr(self, "_all_modes", [])]:
-            return
-        self.mode = key
-        self._check_chip()
-        if self.bridge is not None:
-            from ...assistant.answer_modes import DEFAULT_PREF
-            self.bridge.set_pref(DEFAULT_PREF, key)
-            self.bridge.set_pref(MODE_PREF, key)
+        """Pick answer mode ``key`` (BU228)."""
+        self.set_answer_type(f"mode:{key}")
 
-    def _check_chip(self):
-        for key, chip in self.mode_chips.items():
-            chip.setChecked(key == self.mode)
-        if self.more_chip is not None:
-            hidden = [m[0] for m in self._all_modes[VISIBLE_CHIPS:]]
-            self.more_chip.setChecked(self.mode in hidden)
-            name = next((m[1] for m in self._all_modes if m[0] == self.mode), "")
-            self.more_chip.setText(f"… {name}" if self.mode in hidden else "…")
+    def set_agent(self, agent_id: str) -> None:
+        self.set_answer_type(f"agent:{agent_id}")
+
+    def _sync_type(self):
+        for answer_type, action in getattr(self, "_type_actions", {}).items():
+            action.setChecked(answer_type == self.answer_type)
+        label = dict(self.choices()).get(self.answer_type, "")
+        self.type_button.setText(f"{label} ▾")
 
     # -- hints and scrolling (used by BU225) --------------------------------
 
@@ -437,11 +472,18 @@ class ChatView(CompanionView):
         from ...config import ASSISTANT_AGENTS
         from ..window import AssistantQueryThread
 
-        kwargs = build_instructions(get_mode(self._prefs(), self.mode))
+        if self.agent_id is not None:
+            # Exactly the main window's chat: the agent's own instructions and
+            # model, every source of the session (transcript, documents, screenshots).
+            kwargs = {"agent_id": self.agent_id, "system_instruction": None, "use_context": True,
+                      "sources": None, "model": None, "max_tokens": None}
+        else:
+            kwargs = build_instructions(get_mode(self._prefs(), self.mode))
+            kwargs["agent_id"] = ASSISTANT_AGENTS.get("default")
         thread = AssistantQueryThread(
             assistant_service=service,
             question=question,
-            agent_id=ASSISTANT_AGENTS.get("default"),
+            agent_id=kwargs["agent_id"],
             explicit_scope="current_session",
             active_session_id=self.session_id,
             selected_session_id=self.session_id,

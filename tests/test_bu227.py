@@ -115,18 +115,36 @@ def test_ask_streams_and_is_stored_in_the_session_conversation(app, db, setup):
     assert service.calls[1]["conversation_id"] == conv["id"]
 
 
-def test_mode_chip_changes_the_mode_and_is_remembered(app, setup):
+def test_answer_type_picker_lists_agents_then_modes_and_is_remembered(app, setup):
     chat, bridge, service, shell, _ = setup
-    assert [m[0] for m in answer_modes()] == ["transcripts", "general"]
-    chat.mode_chips["general"].click()
+    from src.config import ASSISTANT_AGENTS
+    types = [c[0] for c in chat.choices()]
+    agents = [f"agent:{k}" for k in ASSISTANT_AGENTS["agents"]]
+    assert types[:len(agents)] == agents
+    assert types[len(agents):] == ["mode:transcripts", "mode:general"]
+    # Default: the main window's default agent.
+    assert chat.answer_type == f"agent:{ASSISTANT_AGENTS['default']}"
+    assert "Research Helper" in chat.type_button.text()
+
+    chat.set_mode("general")
     assert bridge.get_pref(MODE_PREF) == "general"
     entry = chat.ask("What is a heap?")
     _wait(app, chat, entry)
     assert service.calls[-1]["use_context"] is False
     fresh = ChatView()
     fresh.attach(bridge, shell)
-    assert fresh.mode == "general" and fresh.mode_chips["general"].isChecked()
+    assert fresh.mode == "general" and "General" in fresh.type_button.text()
 
+
+def test_agent_answers_like_the_main_window_with_documents(app, setup):
+    chat, bridge, service, shell, _ = setup
+    chat.set_agent("concise_helper")
+    entry = chat.ask("What is the topic?")
+    _wait(app, chat, entry)
+    call = service.calls[-1]
+    assert call["agent_id"] == "concise_helper"
+    assert call.get("system_instruction") is None and call.get("sources") is None
+    assert call["use_context"] is True
 
 def test_auto_answer_and_explain_labels_and_unread(app, setup):
     chat, bridge, service, shell, _ = setup
