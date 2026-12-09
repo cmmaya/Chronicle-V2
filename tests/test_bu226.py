@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QMainWindow, QPushButton, QSplitter, QTabWidget
+from PySide6.QtWidgets import QMainWindow, QPushButton, QSplitter, QTabWidget  # noqa: F401
 
 from src.app.companion import CompanionWindow
 from src.app.notepad import SessionNotepad
@@ -49,20 +49,19 @@ def test_companion_autosaves_timestamps_and_stays_editable_after_stop(companion,
     assert notes.editor.isVisible() and notes.editor.isEnabled()
     assert notes.session_id == session_id
     assert companion.windowTitle() == db.get_session(session_id)["name"]
-    assert not notes.enhance_button.isEnabled()
-    db.add_transcript(session_id, datetime.now(), "Confirm the date on Monday.", "mic")
+    assert notes.enhance_button.isEnabled()  # notes to polish, even before transcript
     QTest.keyClicks(notes.editor, " Monday")
     wait_until(lambda: db.get_session_notes(session_id)[-1]["text"] == "Confirm date Monday")
-    wait_until(notes.enhance_button.isEnabled)
 
 
-@pytest.mark.parametrize("accept", ["Accept all", "Accept selected"])
-def test_enhance_reviews_inline_and_undo_keeps_user_edits(companion, bridge, db, monkeypatch, accept):
+def test_enhance_polishes_in_one_click_and_undo_restores(companion, bridge, db, monkeypatch,
+                                                         tmp_path):
+    monkeypatch.setenv("CHRONICLE_DATA_DIR", str(tmp_path / "data"))
     assert bridge.start_session()
     session_id = bridge.active_session_id()
     notes = companion.view("notes")._notepad
     wait_until(notes.editor.isEnabled)
-    assert not notes.enhance_button.isEnabled()
+    assert not notes.enhance_button.isEnabled()  # nothing to polish yet
     now = datetime.now()
     db.add_transcript(session_id, now, "The release is Friday.", "mic")
     bridge.feed_live_result({"text": "The release is Friday.", "session_id": session_id})
@@ -74,10 +73,7 @@ def test_enhance_reviews_inline_and_undo_keeps_user_edits(companion, bridge, db,
     def fake_call(_messages):
         entered.set()
         assert release.wait(3)
-        return ('[{"type":"ai", "text":"The release is Friday.", "time":"'
-                + now.strftime("%H:%M:%S")
-                + '"},{"type":"ai", "text":"Prepare the release.", "time":"'
-                + now.strftime("%H:%M:%S") + '"}]')
+        return '[{"block": 1, "text": "Our release is **Friday**."}]'
 
     monkeypatch.setattr(enhance, "default_call", fake_call)
     QTest.keyClicks(notes.editor, "our replase")
@@ -85,23 +81,16 @@ def test_enhance_reviews_inline_and_undo_keeps_user_edits(companion, bridge, db,
     try:
         wait_until(entered.is_set)
         assert notes.enhance_button.text() == "Enhancing…"
-        assert notes.editor.isEnabled()
-        QTest.keyClicks(notes.editor, " note")
+        assert notes.editor.isReadOnly()  # no typing is lost while it runs
     finally:
         release.set()
-    wait_until(lambda: notes._inline_review is not None)
-    review = notes._inline_review
-    assert review.window() is companion
-    if accept == "Accept selected":
-        review.checks[1][0].setChecked(False)
-    next(b for b in review.findChildren(QPushButton) if b.text() == accept).click()
-    assert notes._inline_review is None
-    assert "our replase note" in notes.editor.toPlainText()
-    assert "The release is Friday." in notes.editor.toPlainText()
-    assert ("Prepare the release." in notes.editor.toPlainText()) == (accept == "Accept all")
+    wait_until(notes.undo_enhance_button.isVisible, timeout_ms=8000)
+    assert notes.editor.toPlainText() == "Our release is **Friday**."
+    assert not notes.editor.isReadOnly()
     notes.undo_enhance_button.click()
-    assert notes.editor.toPlainText() == "our replase note"
-    wait_until(lambda: [r["text"] for r in db.get_session_notes(session_id)] == ["our replase note"])
+    wait_until(lambda: notes.editor.toPlainText() == "our replase", timeout_ms=8000)
+    wait_until(lambda: [r["text"] for r in db.get_session_notes(session_id)] == ["our replase"],
+               timeout_ms=8000)
 
 
 def test_enhance_error_leaves_editor_editable_with_retry(companion, bridge, db, monkeypatch):

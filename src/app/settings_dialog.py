@@ -1319,29 +1319,6 @@ class SettingsDialog(QDialog):
             (interface, "interface_language", "en", "Interface language",
              "Restart Chronicle to apply the interface language."),
         ]
-        if getattr(window, "session_manager", None) is not None:
-            from ..summarization.enhance import STYLES
-            style = QComboBox()
-            for label, value in STYLES:
-                style.addItem(interface_text(label), value)
-            template = QComboBox()
-            template.addItem(interface_text("Session's summary template"), None)
-            try:
-                for record in window.session_manager.db.list_templates():
-                    template.addItem(record["name"], record["id"])
-            except Exception:
-                logger.exception("Could not list templates for Enhance notes")
-            enhancement = QComboBox()
-            fill_language_combo(enhancement, "Same as my notes", "", names=True)
-            controls.extend((
-                (style, "enhance_style", "concise", "Enhancement style",
-                 "Concise adds only what your notes miss; Detailed adds full explanations."),
-                (template, "enhance_template_id", None, "Enhancement template",
-                 "Which template's sections to cover when filling gaps in your notes."),
-                (enhancement, "enhance_language", "", "Enhancement language",
-                 "The language of the paragraphs the AI adds to your notes."),
-            ))
-
         for control, key, default, title, detail in controls:
             control.setCurrentIndex(max(0, control.findData(window._get_preference(key, default))))
             control.currentIndexChanged.connect(

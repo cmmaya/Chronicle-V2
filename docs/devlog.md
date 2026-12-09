@@ -2148,3 +2148,26 @@ Checked with two real calls on the owner's answer model.
 - Tests: tests/test_bu232.py (7). Owner check: create a template with three sections (one reused Due Dates, two of
   your own), reorder, try the limits, save, run it on a transcribed session.
 
+
+## 2026-12-08 — BU236 One-Click Enhance (Lane B, owner request)
+- `src/summarization/enhance.py` rewritten: one polish prompt (grammar, gaps from the transcript, in-note
+  instructions answered in the same tone, image titles + captions, light Markdown). Notes go in numbered with their
+  time; images get their stored screenshot AI context or the speech within 60 s of the note. Reply is
+  `[{"block": n|null, "text", "time"?}]`. Guards in code: a dropped note comes back verbatim after its predecessor;
+  a line whose image path changed is replaced by the original; invented image links are stripped; replies under
+  40% or over 250%+400 chars of the notes' text (when notes ≥ 80 chars) are refused with a plain message.
+- Undo: `notes_before_enhance.json` in the session folder holds `original` and `enhanced`; written in the save
+  worker before the polished notes replace the editor (if it cannot be written nothing changes). Undo asks first if
+  the notes differ from `enhanced`, restores `original` (ids, text, timestamps) and removes the file. Undo shows
+  again when the session is reopened.
+- `notepad.py`: review dialog, inline review, accept/merge paths, other-session enhance, `enhance_preferences`,
+  `add_enhance_settings` removed. Editor is read-only while polishing. Compact Enhance enables with notes or
+  transcript.
+- Removed: the three Enhance cards in Settings → General (both copies) and **Enhance notes…** in the All Sessions
+  ••• menu. Old `enhance_*` preference keys are ignored. Spanish `.ts` strings for the removed cards left as is.
+- Tests: tests/test_bu236.py (9); test_bu192 trimmed to the kept helpers; test_bu226 enhance test now one-click.
+  Full suite with a clean `CHRONICLE_DATA_DIR`: 1799 passed, 5 skipped (test_summary.py ignored: it is a script that
+  needs a local chronicle.db). With the owner's local preferences.json (theme, output language) 19 prompt/style
+  baseline tests in bu128/145/149/159 fail; they pass with a clean data folder.
+- Owner check: rough notes + an in-note instruction + a screenshot in a real meeting → Enhance in the companion and
+  in the main Notes; same meaning and tone, instruction answered, image titled; Undo restores the original.

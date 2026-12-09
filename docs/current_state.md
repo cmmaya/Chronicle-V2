@@ -1,9 +1,10 @@
 # Current State
 
 ## Execution Status
-- **BU236 — One-click Enhance (owner, 2026-12-08)**: startable now (Lane B, Phase P). Enhance polishes
-  notes without changing their essence (grammar, gaps from the transcript, in-note instructions, image
-  titles), applies directly with Undo, and the three Enhance settings are removed. Replaces BU192's review flow.
+- **BU236 — One-click Enhance: done (owner check pending)**. Enhance polishes notes without changing their
+  essence (grammar, gaps from the transcript, in-note instructions, image titles), applies directly with Undo
+  (original kept in `sessions/session_XXX/notes_before_enhance.json`), no review dialog, no settings, not in the
+  All Sessions ••• menu. Replaces BU192's review flow.
 - **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
@@ -70,8 +71,8 @@
   Pref `companion_auto_answer` (Settings → AI). No key -> off, hint line (also `chat.set_ai_hint` if present).
 - BU226 done (owner check pending). Companion **Notes** uses the same `SessionNotepad` as the main window.
   One editor and save queue move between hosts, preserving timestamped drafts through handover. The companion
-  keeps the session's notes available after Stop. **Enhance** enables with transcript text and runs in the
-  background. Its review stays in Notes and supports accepting all or selected additions, undo and retry.
+  keeps the session's notes available after Stop. **Enhance** (BU236 one-click polish) enables with notes or
+  transcript text, runs in the background and applies directly, with undo and retry.
   The live notes shortcut focuses the companion when it is open. No new settings or schema changes.
 - Current BU: BU170 (owner QA). Phases 1–3 complete; Phase 4 owner checks pending.
 - Next BU: Phase 5 desktop BUs (all 🔴, need owner setup) — see docs/build_plan/roadmap.md
@@ -137,11 +138,10 @@
 - BU191 done, owner check pending. Schema v10 adds local Markdown notes with paragraph anchors and
   autosave. Notes open from the session or recording shortcut, and saved notes supply Specific
   Session assistant evidence and searchable RAG chunks.
-- BU192 done, owner check pending. Enhance notes (`src/summarization/enhance.py`) asks the
-  summary AI to expand the notes with timestamped transcript facts. The model cites notes by number,
-  so user text is restored verbatim and never lost. The notepad shows a review dialog with accept
-  all, accept selected and undo. Preferences: `enhance_style`, `enhance_template_id`,
-  `enhance_language`. No schema change.
+- BU192's expand-and-review Enhance was replaced by BU236 (one-click polish). `src/summarization/enhance.py`
+  sends notes by number; code guards put dropped notes and changed/lost images back and refuse replies that
+  shrink or grow the notes too much. The `enhance_style`, `enhance_template_id`, `enhance_language`
+  preferences are no longer read. No schema change.
 
 - BU199 done (owner check pending). Study mode (`src/study/generator.py`, `src/app/study_dialog.py`):
   Study… on a transcribed session or a folder makes a study guide, flashcards, practice questions and

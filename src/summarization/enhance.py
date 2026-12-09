@@ -1,46 +1,52 @@
-"""Enhance My Notes (BU192): expand the user's notes with facts from the transcript.
+"""One-click Enhance (BU236): polish the user's notes without changing them.
 
-The user's notes are the outline and the transcript is the evidence. The model
-never re-types a user note: it refers to each one by number, and this module
-puts the original text back. A note the model leaves out is kept anyway, so
-user sentences are never altered or lost. AI additions carry the transcript
-time they came from.
+The AI fixes grammar, fills clear gaps from the transcript, carries out
+instructions the user wrote in the notes ("here say what she said about the
+delivery"), titles images and tidies the Markdown. Guards in code keep the
+user's meaning: a note the model drops is put back verbatim, image paths never
+change, and a reply that shrinks or grows the notes too much is refused.
+The notes from before the click are saved so Undo can restore them exactly.
 """
 from datetime import datetime
 import json
 import re
 from uuid import uuid4
 
-STYLES = (("Concise", "concise"), ("Detailed", "detailed"))
-LANGUAGES = ("", "English", "Spanish", "French", "German", "Portuguese", "Italian")
 MAX_TRANSCRIPT_CHARS = 200_000
+MAX_IMAGE_CONTEXT_CHARS = 300
+BACKUP_NAME = "notes_before_enhance.json"
+
+_IMAGE = re.compile(r"!\[([^\]]*)\]\((<[^>]+>|[^)\s]+)\)")
 
 _SYSTEM_PROMPT = (
-    "You help a person complete the notes they took during a recording. Their notes are the "
-    "outline: keep their structure, order and priorities. The transcript is the evidence: add "
-    "only facts that are stated in it. Never invent names, dates, decisions or tasks. Never "
-    "rewrite, merge, correct or repeat the user's notes; refer to each note only by its number. "
-    "Add AI paragraphs where they fill a gap: after the user note they expand, or after the last "
-    "note for important topics the notes missed. Every AI paragraph cites the [HH:MM:SS] time of "
-    "the transcript line it comes from.\n\n"
-    "Reply with only a JSON array, no other text. Each item is either\n"
-    '{"type": "user", "note": <note number>}\n'
-    'or {"type": "ai", "text": "<Markdown paragraph>", "time": "HH:MM:SS"}.\n'
-    "List every user note once, in the original order."
+    "You polish the notes a person took during a recording. They must still read as their notes.\n"
+    "- Fix grammar, spelling and punctuation; turn fragments into short, clear sentences.\n"
+    "- Keep their meaning, order, priorities, language and tone (casual stays casual, terse stays "
+    "terse) and about the same length. Do not add a summary or new topics.\n"
+    "- Fill a gap only where a note is clearly incomplete and the transcript states the missing "
+    "fact (a name, number, date, the end of a cut-off sentence). Never invent anything.\n"
+    "- Some notes are instructions to you, e.g. \"Here say what she mentioned about the delivery\", "
+    "\"add the deadline he gave\", \"TODO: list the options\". Replace each instruction with the "
+    "answer from the transcript, as concise as the rest of the notes. If the transcript has nothing "
+    "on it, keep the instruction and add \" (not found in the transcript)\".\n"
+    "- Image lines look like ![alt](path). Keep each one where it is with exactly the same path; "
+    "set alt to a short title and add one caption line in italics right after it, using the image "
+    "context given.\n"
+    "- Make it clean with light Markdown only: ## headings where the topic clearly changes, "
+    "bullets for lists, **bold** for key terms, decisions and due dates. No tables, no emojis.\n\n"
+    "Reply with only a JSON array, no other text. Each item is one line of the polished notes, in "
+    'order: {"block": <number of the note it comes from, or null for a new line>, "text": '
+    '"<Markdown line>"}. A new line may add "time": "HH:MM:SS" of the transcript it comes from.'
 )
 
 _NO_NOTES_PROMPT = (
-    "You write notes for a person from a recording transcript. Use only facts stated in the "
-    "transcript. Never invent names, dates, decisions or tasks. Every paragraph cites the "
-    "[HH:MM:SS] time of the transcript line it comes from.\n\n"
-    "Reply with only a JSON array, no other text. Each item is "
-    '{"type": "ai", "text": "<Markdown paragraph>", "time": "HH:MM:SS"}.'
+    "You write short notes for a person from a recording transcript, in the transcript's "
+    "language. Use only facts stated in the transcript; never invent names, dates, decisions or "
+    "tasks. Light Markdown only: ## headings per topic, bullets, **bold** for key terms, decisions "
+    "and due dates.\n\n"
+    'Reply with only a JSON array, no other text. Each item is {"block": null, "text": '
+    '"<Markdown line>", "time": "HH:MM:SS"} with the time of the transcript line it comes from.'
 )
-
-_STYLE_RULES = {
-    "concise": "Keep additions short: at most two sentences each, only what the notes are missing.",
-    "detailed": "Add full detail: explanations, examples, numbers and who said what when stated.",
-}
 
 
 class EnhanceError(Exception):
@@ -65,49 +71,56 @@ def transcript_lines(rows):
     return lines, times
 
 
-def build_messages(notes, transcript_rows, style="concise", outline="", language=""):
-    """Chat messages for one enhancement. ``notes`` are note blocks with 'text'."""
+def image_paths(text):
+    """The image targets in a Markdown line, without <> wrapping."""
+    return [match.group(2).strip("<>") for match in _IMAGE.finditer(text or "")]
+
+
+def build_messages(notes, transcript_rows, image_context=None):
+    """Chat messages for one polish. ``notes`` are non-empty note blocks with 'text';
+    ``image_context`` maps an image path to what is known about that image."""
     lines, _times = transcript_lines(transcript_rows)
-    if not lines:
-        raise EnhanceError("No transcript text found. Transcribe the session first.")
-    transcript = "\n".join(lines)
-    if len(transcript) > MAX_TRANSCRIPT_CHARS:
-        transcript = transcript[:MAX_TRANSCRIPT_CHARS]
-    rules = [_STYLE_RULES.get(style, _STYLE_RULES["concise"])]
-    if outline:
-        rules.append(outline)
-    rules.append(f"Write the AI paragraphs in {language}." if language
-                 else "Write the AI paragraphs in the language of the notes, or of the transcript "
-                      "when there are no notes.")
-    if notes:
-        numbered = "\n".join(f"{i}. {note['text']}" for i, note in enumerate(notes, 1))
-        user = f"User notes:\n{numbered}\n\nTranscript:\n{transcript}"
-        system = _SYSTEM_PROMPT
-    else:
-        user = f"The person took no notes.\n\nTranscript:\n{transcript}"
-        system = _NO_NOTES_PROMPT
-    return [{"role": "system", "content": system + "\n\n" + "\n".join(rules)},
-            {"role": "user", "content": user}]
+    transcript = "\n".join(lines)[:MAX_TRANSCRIPT_CHARS]
+    if not notes:
+        if not lines:
+            raise EnhanceError("Nothing to enhance yet. Take some notes or wait for the transcript.")
+        return [{"role": "system", "content": _NO_NOTES_PROMPT},
+                {"role": "user", "content": f"Transcript:\n{transcript}"}]
+    numbered = []
+    for index, note in enumerate(notes, 1):
+        stamp = f" ({_clock(note['timestamp'])})" if note.get("timestamp") else ""
+        numbered.append(f"[{index}]{stamp} {note['text']}")
+    parts = ["Notes:\n" + "\n".join(numbered)]
+    images = [(path, (image_context or {}).get(path, "")) for note in notes
+              for path in image_paths(note["text"])]
+    if images:
+        parts.append("Image context:\n" + "\n".join(
+            f"{path}: {context[:MAX_IMAGE_CONTEXT_CHARS] or 'no context'}"
+            for path, context in images))
+    parts.append(f"Transcript:\n{transcript}" if lines else
+                 "There is no transcript yet: only fix the writing and title the images.")
+    return [{"role": "system", "content": _SYSTEM_PROMPT},
+            {"role": "user", "content": "\n\n".join(parts)}]
 
 
 def _parse_json(reply):
     text = (reply or "").strip()
     start, end = text.find("["), text.rfind("]")
     if start < 0 or end < start:
-        raise EnhanceError("The AI reply could not be read. Try Enhance notes again.")
+        raise EnhanceError("The AI reply could not be read. Try Enhance again.")
     try:
         items = json.loads(text[start:end + 1])
     except ValueError:
-        raise EnhanceError("The AI reply could not be read. Try Enhance notes again.")
+        raise EnhanceError("The AI reply could not be read. Try Enhance again.")
     return [item for item in items if isinstance(item, dict)]
 
 
 def _resolve_time(label, times):
-    if not times:
+    if not times or not label:
         return None
     if label in times:
         return times[label]
-    match = re.fullmatch(r"\s*\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*", str(label or ""))
+    match = re.fullmatch(r"\s*\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*", str(label))
     if not match:
         return None
     seconds = int(match[1]) * 3600 + int(match[2]) * 60 + int(match[3] or 0)
@@ -119,78 +132,74 @@ def _resolve_time(label, times):
     return times[min(times, key=distance)]
 
 
+def _visible_length(blocks):
+    return sum(len(_IMAGE.sub("", block["text"]).strip()) for block in blocks)
+
+
 def parse_reply(reply, notes, transcript_rows):
-    """Enhanced blocks in order. User blocks are the original note dicts' text,
-    verbatim; AI blocks carry 'timestamp' (from the cited transcript time) and
-    'after' (the block_id of the user note they follow, or None for the top)."""
+    """Polished note blocks ({block_id, text, timestamp}) in order.
+
+    A line taken from note N keeps that note's block_id (its first line) and
+    timestamp; new lines get a fresh id and the time they cite or the time of
+    the line before. Dropped notes and images come back verbatim; images the
+    model invents are removed."""
     _lines, times = transcript_lines(transcript_rows)
-    blocks, placed = [], 0
-    after = None
-
-    def place_user_until(index):
-        nonlocal placed, after
-        while placed <= index:
-            note = notes[placed]
-            blocks.append({"kind": "user", "text": note["text"], "block_id": note["block_id"],
-                           "timestamp": note.get("timestamp")})
-            after = note["block_id"]
-            placed += 1
-
+    known_images = {path for note in notes for path in image_paths(note["text"])}
+    result, used, sources = [], set(), []
+    last_time = notes[0]["timestamp"] if notes else None
     for item in _parse_json(reply):
-        if item.get("type") == "user":
-            try:
-                index = int(item.get("note")) - 1
-            except (TypeError, ValueError):
-                continue
-            if placed <= index < len(notes):
-                place_user_until(index)
-        elif item.get("type") == "ai":
-            text = str(item.get("text") or "").strip()
-            timestamp = _resolve_time(item.get("time"), times)
-            if not text or timestamp is None:
-                continue
-            for paragraph in (p.strip() for p in text.split("\n") if p.strip()):
-                blocks.append({"kind": "ai", "text": paragraph, "timestamp": timestamp,
-                               "time": _clock(timestamp), "after": after})
-    if notes:
-        place_user_until(len(notes) - 1)
-    if not any(block["kind"] == "ai" for block in blocks):
-        raise EnhanceError("The AI found nothing to add from the transcript.")
-    return blocks
-
-
-def merge_accepted(current, accepted):
-    """Insert accepted AI blocks into ``current`` note blocks after their anchor.
-
-    Returns (new_blocks, added_block_ids). Existing blocks are kept unchanged.
-    """
-    result = [dict(block) for block in current]
-    added = []
-    last_insert = {}
-    for block in accepted:
-        new = {"block_id": uuid4().hex, "text": block["text"], "timestamp": block["timestamp"]}
-        anchor = block.get("after")
-        ids = [row["block_id"] for row in result]
-        if anchor in last_insert:
-            position = ids.index(last_insert[anchor]) + 1
-        elif anchor is None:
-            position = 0
-        elif anchor in ids:
-            position = ids.index(anchor) + 1
+        text = str(item.get("text") or "").rstrip()
+        try:
+            index = int(item["block"]) - 1 if item.get("block") is not None else None
+        except (TypeError, ValueError):
+            index = None
+        source = notes[index] if index is not None and 0 <= index < len(notes) else None
+        if source is not None and image_paths(source["text"]) and \
+                not set(image_paths(source["text"])) <= set(image_paths(text)):
+            text = source["text"]  # never move or rename an image
+        kept = _IMAGE.sub(lambda m: m.group(0) if m.group(2).strip("<>") in known_images else "",
+                          text)
+        text = kept.strip() if kept != text else text  # drop images the model invented
+        if not text.strip():
+            continue
+        if source is not None:
+            timestamp = source["timestamp"]
+            block_id = source["block_id"] if source["block_id"] not in used else uuid4().hex
+            used.add(source["block_id"])
         else:
-            position = len(result)
-        result.insert(position, new)
-        last_insert[anchor] = new["block_id"]
-        added.append(new["block_id"])
-    return result, added
+            timestamp = _resolve_time(item.get("time"), times) or last_time
+            block_id = uuid4().hex
+        if timestamp is None:
+            timestamp = int(datetime.now().timestamp())
+        last_time = timestamp
+        result.append({"block_id": block_id, "text": text, "timestamp": timestamp})
+        sources.append(source["block_id"] if source is not None else None)
 
+    # Put back every note the model left out (and any image it lost), after
+    # the last output line of the note before it.
+    present_images = {path for block in result for path in image_paths(block["text"])}
+    for position, note in enumerate(notes):
+        missing_image = any(path not in present_images for path in image_paths(note["text"]))
+        if note["block_id"] in used and not missing_image:
+            continue
+        earlier = {n["block_id"] for n in notes[:position]}
+        insert_at = 0
+        for i, source in enumerate(sources):
+            if source in earlier:
+                insert_at = i + 1
+        block_id = note["block_id"] if note["block_id"] not in used else uuid4().hex
+        result.insert(insert_at, {"block_id": block_id, "text": note["text"],
+                                  "timestamp": note["timestamp"]})
+        sources.insert(insert_at, note["block_id"])
+        used.add(note["block_id"])
+        present_images.update(image_paths(note["text"]))
 
-def remove_added(current, added):
-    """Undo: drop AI blocks that the user has not edited since accepting.
-
-    ``added`` maps block_id -> the text as accepted."""
-    return [block for block in current
-            if not (block["block_id"] in added and block["text"] == added[block["block_id"]])]
+    if not result:
+        raise EnhanceError("The AI found nothing to write. Try Enhance again.")
+    before, after = _visible_length(notes), _visible_length(result)
+    if notes and before >= 80 and (after < before * 0.4 or after > before * 2.5 + 400):
+        raise EnhanceError("The AI changed your notes too much; nothing was changed. Try again.")
+    return result
 
 
 def default_call(messages):
@@ -203,19 +212,71 @@ def default_call(messages):
         raise EnhanceError(f"Could not reach the AI service. Check Settings → AI. ({error})")
 
 
-def enhance_notes(db, session_id, style="concise", template_id=None, language="", call=None,
-                  notes=None):
-    """Run one enhancement for a session. Blocking; run it off the UI thread.
+def image_context(db, session_id, notes, transcript_rows):
+    """Path -> what is known about each note image: its stored AI context, or
+    else what was being said around the time of its note."""
+    context = {}
+    for note in notes:
+        for path in image_paths(note["text"]):
+            text = ""
+            try:
+                shot = db.get_screenshot_by_filepath(path)
+            except Exception:
+                shot = None
+            if shot:
+                text = " ".join(part for part in (shot.get("ai_summary"), shot.get("visible_text"))
+                                if part)
+            if not text and note.get("timestamp"):
+                text = "Said around then: " + " ".join(
+                    row["text"] for row in transcript_rows
+                    if row.get("timestamp") is not None and row.get("text")
+                    and abs(row["timestamp"] - note["timestamp"]) <= 60)
+            context[path] = text.strip()
+    return context
+
+
+def enhance_notes(db, session_id, call=None, notes=None):
+    """Polish the notes of a session. Blocking; run it off the UI thread.
 
     ``notes`` defaults to the saved notes; the notepad passes its live editor
     blocks so unsaved typing is included."""
-    from .templates import template_outline
-
     if notes is None:
         notes = db.get_session_notes(session_id)
     notes = [note for note in notes if note["text"].strip()]
     rows = db.get_transcripts(session_id)
-    record = (db.get_template(template_id) if template_id else None) \
-        or db.resolve_summary_template(session_id)
-    messages = build_messages(notes, rows, style, template_outline(record), language)
+    messages = build_messages(notes, rows, image_context(db, session_id, notes, rows))
     return parse_reply((call or default_call)(messages), notes, rows)
+
+
+# -- Undo: the notes from before the click ---------------------------------------
+
+def backup_path(session_id):
+    from .. import paths
+
+    return paths.sessions_dir() / f"session_{session_id:03d}" / BACKUP_NAME
+
+
+def save_backup(session_id, original, enhanced):
+    """Keep the notes from before Enhance (and what Enhance wrote) for Undo."""
+    path = backup_path(session_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"original": original, "enhanced": enhanced}), encoding="utf-8")
+    tmp.replace(path)
+
+
+def load_backup(session_id):
+    """{"original": [...], "enhanced": [...]} or None."""
+    try:
+        data = json.loads(backup_path(session_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and isinstance(data.get("original"), list) else None
+
+
+def clear_backup(session_id):
+    """Remove the backup after Undo has restored it into the notes."""
+    try:
+        backup_path(session_id).unlink()
+    except FileNotFoundError:
+        pass

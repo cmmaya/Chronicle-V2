@@ -107,7 +107,6 @@ from ..export import exporter
 from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
 from .notepad import DEFAULT_HOTKEY, NotesAssistantService, SessionGlobalHotkey, SessionNotepad
-from .notepad import add_enhance_settings
 from .study_dialog import StudyDialog, add_study_settings  # BU199
 from .companion import CompanionBridge, CompanionWindow  # BU223
 from .companion.window import ON_TOP_PREF as COMPANION_ON_TOP_PREF  # BU223
@@ -883,8 +882,6 @@ class SpeakerSettingsDialog(SettingsDialog):
             layout.addWidget(_SettingCard(title, detail, control))
         hotkey.setAccessibleName("Notes focus shortcut")
         layout.addWidget(hotkey_card)
-        if getattr(window, "session_manager", None) is not None:  # BU192
-            add_enhance_settings(layout, window, _SettingCard, window.session_manager.db)
         add_study_settings(layout, window, _SettingCard)  # BU199
 
 
@@ -9331,8 +9328,6 @@ class MainWindow(QMainWindow):
         menu.addAction(
             f"Documents ({document_count})…" if document_count else "Documents…",
             lambda: self._open_session_documents(session_id, session_name, dialog))
-        if trans_ready and self._notepad is not None:  # BU192
-            menu.addAction("Enhance notes…", lambda: self._notepad.enhance(session_id, self))
         if trans_ready:  # BU198
             menu.addAction("Action items…",
                            lambda: self._open_action_items(session_id, session_name, dialog))
