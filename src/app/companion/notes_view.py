@@ -8,7 +8,7 @@ from ..notepad import SessionNotepad
 from .views import CompanionView
 
 _QSS = """
-QPlainTextEdit#CompanionNotesEditor {
+QTextEdit#CompanionNotesEditor {
     background: transparent; border: none; padding: 8px 0;
     color: #FFF0BF; font-family: 'Courier New';
     selection-background-color: #254D9C;
@@ -108,6 +108,8 @@ class NotesView(CompanionView):
             return
         if self._notepad is None:
             self._notepad = SessionNotepad(self.bridge.db, self)
+            self._notepad.font_size_requested.connect(
+                lambda size: self.bridge.set_pref("notepad_font_size", size))
         notes = self._notepad
         if self.layout().indexOf(notes) < 0:
             notes.flush()

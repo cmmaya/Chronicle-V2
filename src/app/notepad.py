@@ -3,20 +3,20 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from html import escape
 import logging
-import re
 from time import time
 from uuid import uuid4
 
 from PySide6.QtCore import QEvent, QTimer, Qt, Signal
-from PySide6.QtGui import QFont, QSyntaxHighlighter, QTextBlockUserData, QTextCharFormat
+from PySide6.QtGui import QTextBlockUserData
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea,
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QToolTip, QVBoxLayout, QWidget,
 )
 
 from ..assistant.service import AssistantAnswerService
 from ..summarization import enhance
 from .global_hotkey import GlobalHotkey, _HotkeyEventFilter
+from .markdown_editor import MarkdownEditor, block_markdown
 
 logger = logging.getLogger(__name__)
 DEFAULT_HOTKEY = "Ctrl+Shift+N"
@@ -96,30 +96,22 @@ class _NoteAnchor(QTextBlockUserData):
         self.block_id = block_id or uuid4().hex
 
 
-class _MarkdownHighlight(QSyntaxHighlighter):
-    _bold = re.compile(r"\*\*.+?\*\*|__.+?__")
-    _marker = re.compile(r"^\s*(?:[-+*]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)")
-
-    def highlightBlock(self, text):
-        emphasis = QTextCharFormat()
-        emphasis.setFontWeight(QFont.Weight.Bold)
-        if re.match(r"^#{1,6}\s", text):
-            self.setFormat(0, self.currentBlock().length() - 1, emphasis)
-        for pattern in (self._bold, self._marker):
-            for match in pattern.finditer(text):
-                # Qt text offsets count UTF-16 code units.
-                start = len(text[:match.start()].encode("utf-16-le")) // 2
-                length = len(match.group().encode("utf-16-le")) // 2
-                self.setFormat(start, length, emphasis)
-
-
-class _NoteEditor(QPlainTextEdit):
+class _NoteEditor(MarkdownEditor):
     def __init__(self, notepad):
         super().__init__(notepad)
         self.notepad = notepad
         self.setAccessibleName("Session notes")
         self.setPlaceholderText("Type Markdown notes…  # Heading, **bold**, - bullet, - [ ] task")
-        self._highlight = _MarkdownHighlight(self.document())
+
+    def keyPressEvent(self, event):
+        # Ctrl + / Ctrl - change the text size (Ctrl = too, so no Shift is needed).
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            step = {Qt.Key.Key_Plus: 1, Qt.Key.Key_Equal: 1, Qt.Key.Key_Minus: -1}.get(event.key())
+            if step is not None:
+                self.notepad.step_font_size(step)
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
     def viewportEvent(self, event):
         if event.type() == QEvent.Type.ToolTip and self.notepad.timestamps:
@@ -135,6 +127,12 @@ class SessionNotepad(QWidget):
     """A single editor shared by the tab, side panel and detached window."""
 
     AUTOSAVE_MS = 750
+    # A screenshot was saved to a session's screenshots (session id).
+    screenshot_saved = Signal(int)
+    # Ctrl + / Ctrl - asked for a new text size (points); the host saves it.
+    font_size_requested = Signal(int)
+    MIN_FONT_SIZE = 8
+    MAX_FONT_SIZE = 32
 
     def __init__(self, db, parent=None):
         super().__init__(parent)
@@ -162,10 +160,21 @@ class SessionNotepad(QWidget):
         self.status = QLabel("Choose a session to take notes.")
         self.status.setWordWrap(True)
         self._build_enhance_controls()
+        self.editor.image_saver = self._save_pasted_image
+        self.editor.structure_changed.connect(self._on_structure_changed)
+        self.screenshot_button = QPushButton("Screenshot")
+        self.screenshot_button.setToolTip(
+            "Select part of the screen and put the picture in your notes. "
+            "It is also saved with the session's screenshots.")
+        self.screenshot_button.setAccessibleName("Add screenshot to notes")
+        self.screenshot_button.setEnabled(False)
+        self.screenshot_button.clicked.connect(self.capture_screenshot)
+        self._grabber = None
         layout = QVBoxLayout(self)
         self._actions = QHBoxLayout()
         self._actions.addWidget(self.status, 1)
         self._actions.addStretch()
+        self._actions.addWidget(self.screenshot_button)
         self._actions.addWidget(self.undo_enhance_button)
         self._actions.addWidget(self.enhance_button)
         layout.addLayout(self._actions)
@@ -179,7 +188,21 @@ class SessionNotepad(QWidget):
         self.editor.document().contentsChange.connect(self._on_contents_change)
 
     def set_font_size(self, size):
-        self.editor.setStyleSheet(f"QPlainTextEdit {{ font-size: {size}pt; }}")
+        size = max(self.MIN_FONT_SIZE, min(self.MAX_FONT_SIZE, int(size)))
+        self._font_size = size
+        self.editor.setStyleSheet(f"QTextEdit {{ font-size: {size}pt; }}")
+
+    def font_size(self):
+        return getattr(self, "_font_size", 12)
+
+    def step_font_size(self, step):
+        """Grow or shrink the notes text by ``step`` points, within the limits."""
+        size = max(self.MIN_FONT_SIZE, min(self.MAX_FONT_SIZE, self.font_size() + step))
+        if size == self.font_size():
+            return False
+        self.set_font_size(size)
+        self.font_size_requested.emit(size)
+        return True
 
     def set_compact(self, compact):
         """Rearrange the shared editor for its companion or main-window host."""
@@ -196,7 +219,7 @@ class SessionNotepad(QWidget):
         layout.setContentsMargins(*((0, 0, 0, 0) if compact else (-1, -1, -1, -1)))
         self.editor.setObjectName("CompanionNotesEditor" if compact else "")
         self.status.setObjectName("CompanionNotesStatus" if compact else "")
-        for button in (self.enhance_button, self.undo_enhance_button):
+        for button in (self.enhance_button, self.undo_enhance_button, self.screenshot_button):
             button.setObjectName("CompanionNotesAction" if compact else "")
         self.editor.setPlaceholderText("Take notes…" if compact else "")
         self._actions.setStretch(1, int(compact and not self._note_status_is_error))
@@ -208,6 +231,8 @@ class SessionNotepad(QWidget):
         self._refresh_enhance_button()
 
     def _set_note_status(self, message, *, error=False):
+        # ``error`` also means "show it in the compact companion", where the
+        # status line is otherwise hidden.
         self._note_status_is_error = error
         self.status.setText(message)
         self._actions.setStretch(1, int(self._compact and not error))
@@ -223,6 +248,11 @@ class SessionNotepad(QWidget):
                     "Retry" if self._enhance_failed else "Enhance")
         self.enhance_button.setText(text)
         self.enhance_button.setEnabled(enabled)
+        grabbing = self._grabber is not None
+        self.screenshot_button.setText(
+            "Cancel" if grabbing else "Snap" if self._compact else "Screenshot")
+        self.screenshot_button.setEnabled(grabbing or (
+            self.session_id is not None and not self._loading and self._inline_review is None))
 
     def _dismiss_inline_review(self):
         if self._inline_review is not None:
@@ -312,7 +342,7 @@ class SessionNotepad(QWidget):
 
     def _load(self, rows):
         self._loading = True
-        self.editor.setPlainText("\n".join(row["text"] for row in rows))
+        self.editor.set_markdown([row["text"] for row in rows])
         block = self.editor.document().firstBlock()
         for row in rows:
             block.setUserData(_NoteAnchor(row["timestamp"], row["block_id"]))
@@ -329,8 +359,16 @@ class SessionNotepad(QWidget):
         if not self._loading:
             self.editor.setFocus(Qt.ShortcutFocusReason)
 
+    def _on_structure_changed(self):
+        if self._loading or self.session_id is None:
+            return
+        self._dirty = True
+        if not self._autosave.isActive():
+            self._autosave.start()
+
     def _on_contents_change(self, position, removed, added):
-        if self._loading or self.session_id is None or not (removed or added):
+        if (self._loading or self.editor.quiet or self.session_id is None
+                or not (removed or added)):
             return
         document = self.editor.document()
         block = document.findBlock(position)
@@ -360,7 +398,7 @@ class SessionNotepad(QWidget):
             if anchor is None:
                 anchor = _NoteAnchor(0)
                 block.setUserData(anchor)
-            blocks.append(dict(block_id=anchor.block_id, text=block.text(),
+            blocks.append(dict(block_id=anchor.block_id, text=block_markdown(block),
                                timestamp=anchor.timestamp))
             block = block.next()
         return blocks
@@ -423,6 +461,76 @@ class SessionNotepad(QWidget):
                                       self.editor)
 
         self._submit(self.db.get_transcript_near_note, key, loaded)
+
+    # -- Screenshots in notes ---------------------------------------------------
+
+    def _save_image(self, image, label):
+        """Save ``image`` as a screenshot of the open session; return its path."""
+        from .. import paths
+        from ..screenshots.capture import ScreenshotCapture
+
+        session_id = self.session_id
+        folder = paths.sessions_dir() / f"session_{session_id:03d}"
+        try:
+            path = ScreenshotCapture(str(folder), self.db).import_image(
+                image, session_name=label, session_id=session_id)
+        except Exception as error:
+            logger.warning("Could not save note screenshot: %s", error)
+            self._set_note_status("Could not save the screenshot. Check free disk space.", error=True)
+            return None
+        self.screenshot_saved.emit(session_id)
+        return path
+
+    def _save_pasted_image(self, image):
+        if self.session_id is None or self._loading:
+            return None
+        return self._save_image(image, "note")
+
+    def capture_screenshot(self):
+        """Let the user pick a screen region, then put it in the notes."""
+        from ..screenshots.system_capture import RegionGrabber, is_wayland
+
+        if self._grabber is not None:
+            self._grabber.cancel()  # the button reads "Cancel" while picking
+            return False
+        if self.session_id is None or self._loading:
+            return False
+        window = self.window()
+        grabber = self._grabber = RegionGrabber(self)
+        session_id = self.session_id
+        self._refresh_enhance_button()
+        wayland = is_wayland()
+        hidden = not wayland and window.isVisible()
+        if wayland:
+            self._set_note_status("Drag over the screen to pick an area. Esc cancels.", error=True)
+        if hidden:
+            # Fade the window out instead of hiding it: hiding the companion
+            # would hand the shared editor back to the main window.
+            window.setWindowOpacity(0.0)
+
+        def done(image=None, error=""):
+            if hidden:
+                window.setWindowOpacity(1.0)
+            window.raise_()
+            window.activateWindow()
+            self._grabber = None
+            grabber.deleteLater()
+            self._refresh_enhance_button()
+            if wayland and not error:
+                self._set_note_status("Notes save automatically.")
+            if error:
+                self._set_note_status(error, error=True)
+            elif image is not None and session_id == self.session_id and not self._loading:
+                path = self._save_image(image, "note")
+                if path:
+                    self.editor.insert_image_block(path)
+                    self.focus_editor()
+
+        grabber.captured.connect(lambda image: done(image))
+        grabber.cancelled.connect(lambda: done())
+        grabber.failed.connect(lambda message: done(error=message))
+        QTimer.singleShot(200 if hidden else 0, grabber.start)
+        return True
 
     # -- Enhance notes (BU192) -------------------------------------------------
 
@@ -487,13 +595,14 @@ class SessionNotepad(QWidget):
             return
         error = future.exception()
         if error is not None:
-            if not isinstance(error, enhance.EnhanceError):
+            if isinstance(error, enhance.EnhanceError):
+                logger.info("Enhance notes stopped: %s", error)
+            else:
                 logger.warning("Enhance notes failed: %s", error)
                 error = "Could not enhance notes. Check Settings → AI and try again."
             self._enhance_failed = inline
             if inline or not self._compact:
-                self._set_note_status("Could not enhance notes." if inline else str(error),
-                                      error=True)
+                self._set_note_status(str(error), error=True)
                 self._refresh_enhance_button()
             if parent is not None and not inline:
                 from PySide6.QtWidgets import QMessageBox

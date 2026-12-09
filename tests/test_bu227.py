@@ -9,7 +9,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from src.app.companion import CompanionBridge
-from src.app.companion.chat_view import (EXPLAIN_PROMPT, MODE_PREF, ChatView, answer_modes)
+from src.app.companion.chat_view import (EXPLAIN_PROMPT, ChatView, answer_modes)
 from src.assistant.service import AnswerResponse
 from src.storage.database import Database
 
@@ -115,25 +115,24 @@ def test_ask_streams_and_is_stored_in_the_session_conversation(app, db, setup):
     assert service.calls[1]["conversation_id"] == conv["id"]
 
 
-def test_answer_type_picker_lists_agents_then_modes_and_is_remembered(app, setup):
+def test_answer_type_picker_lists_only_the_assistants_and_is_remembered(app, setup):
     chat, bridge, service, shell, _ = setup
     from src.config import ASSISTANT_AGENTS
-    types = [c[0] for c in chat.choices()]
     agents = [f"agent:{k}" for k in ASSISTANT_AGENTS["agents"]]
-    assert types[:len(agents)] == agents
-    assert types[len(agents):] == ["mode:transcripts", "mode:general"]
+    assert [c[0] for c in chat.choices()] == agents
+    assert [a.text() for a in chat.type_menu.actions()] == [
+        info["label"] for info in ASSISTANT_AGENTS["agents"].values()]
     # Default: the main window's default agent.
     assert chat.answer_type == f"agent:{ASSISTANT_AGENTS['default']}"
-    assert "Research Helper" in chat.type_button.text()
+    assert "Research Helper" in chat.type_button.toolTip()
 
-    chat.set_mode("general")
-    assert bridge.get_pref(MODE_PREF) == "general"
-    entry = chat.ask("What is a heap?")
-    _wait(app, chat, entry)
-    assert service.calls[-1]["use_context"] is False
+    other = next(a for a in agents if a != chat.answer_type)
+    chat.set_answer_type(other)
+    chat.set_answer_type("mode:general")  # answer modes are not offered here
+    assert chat.answer_type == other
     fresh = ChatView()
     fresh.attach(bridge, shell)
-    assert fresh.mode == "general" and "General" in fresh.type_button.text()
+    assert fresh.answer_type == other and fresh.answer_label() in fresh.type_button.toolTip()
 
 
 def test_agent_answers_like_the_main_window_with_documents(app, setup):
@@ -186,3 +185,22 @@ def test_time_link_switches_to_transcript(app, setup):
     chat, bridge, service, shell, _ = setup
     chat._on_link("t:10:01")
     assert shell.shown == ["transcript"]
+
+
+def test_a_saved_answer_tells_the_main_window_to_list_the_conversation(app, setup):
+    chat, bridge, service, shell, session_id = setup
+    saved = []
+    bridge.conversation_saved.connect(saved.append)
+    entry = chat.ask("Who owns the release?")
+    _wait(app, chat, entry)
+    conv = chat.conversation_id
+    assert conv and saved == [conv]
+    assert any(c["id"] == conv for c in bridge.db.list_conversations())
+
+
+def test_answer_type_list_opens_above_the_arrow(app, setup):
+    chat = setup[0]
+    chat.type_button.show()
+    pos = chat.type_menu_position()
+    top = chat.type_button.mapToGlobal(chat.type_button.rect().topLeft())
+    assert pos.y() + chat.type_menu.sizeHint().height() <= top.y()

@@ -86,6 +86,9 @@ class CompanionBridge(QObject):
     session_renamed = Signal(int, str)
     transcript_record = Signal(object, int)
     recording_state = Signal(bool, float)
+    # A companion chat answer was saved (conversation id): the main window
+    # refreshes its chat log so the conversation shows there too.
+    conversation_saved = Signal(int)
 
     _live_result = Signal(object)  # thread hop for feed_live_result
 

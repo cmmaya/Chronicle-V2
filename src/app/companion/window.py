@@ -1,8 +1,9 @@
 """The companion window shell (BU223).
 
 A narrow window that sits beside a call: Start/Stop and Home on top, the
-session name large, small chips, one view at a time in the body, and a
-bottom bar with the view switcher and an "Ask anything" box. Layout comes
+view switcher at the top left of the panel, the session name large, small
+chips, one view at a time in the body, and an "Ask anything" box at the
+bottom (1-5 lines, with the answer-type arrow). Layout comes
 from the owner's reference; colours, type and icons are Chronicle's pixel
 style, through the theme's classic palette (see theme.py).
 
@@ -18,7 +19,7 @@ from typing import Dict, Optional
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QMessageBox, QPushButton, QSizePolicy, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -162,16 +163,28 @@ QFrame#CompanionAskBar[idle="true"] {
     background: #18336F;
     border-color: #284B94;
 }
-QLineEdit#CompanionAsk {
+QPlainTextEdit#CompanionAsk {
     color: #071846;
     background: transparent;
     border: none;
-    padding: 0px 8px;
+    padding: 0px 2px;
     font-family: "Courier New";
     font-size: 15px;
     font-weight: 700;
 }
-QLineEdit#CompanionAsk:disabled { color: #8090B8; }
+QPlainTextEdit#CompanionAsk:disabled { color: #8090B8; }
+QToolButton#CompanionAnswerType {
+    color: #274F9B;
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    font-size: 18px;
+    font-weight: 700;
+    padding: 0px;
+}
+QToolButton#CompanionAnswerType:hover { background: #FFE9A8; }
+QToolButton#CompanionAnswerType:disabled { color: #5B6A94; }
+QToolButton#CompanionAnswerType::menu-indicator { width: 0px; image: none; }
 """
 
 
@@ -282,6 +295,64 @@ class _Title(QStackedWidget):
 
     def minimumSizeHint(self):  # noqa: N802
         return self.currentWidget().minimumSizeHint()
+
+
+class _AskBox(QPlainTextEdit):
+    """The "Ask anything" box: one line, growing with its text up to
+    ``MAX_LINES`` and scrolling after that. Enter asks, Shift+Enter adds a line.
+    Keeps QLineEdit's ``text``/``setText``/``returnPressed`` for the shell."""
+
+    returnPressed = Signal()
+    MAX_LINES = 5
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("CompanionAsk")
+        self.setTabChangesFocus(True)
+        self.setLineWrapMode(QPlainTextEdit.WidgetWidth)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.document().setDocumentMargin(2)
+        self.document().documentLayout().documentSizeChanged.connect(lambda _s: self._fit())
+        self._fit()
+
+    def text(self) -> str:
+        return self.toPlainText()
+
+    def setText(self, text: str) -> None:  # noqa: N802 - QLineEdit's name
+        self.setPlainText(text)
+
+    def keyPressEvent(self, event):  # noqa: N802
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not (event.modifiers() & Qt.ShiftModifier):
+            self.returnPressed.emit()
+            return
+        super().keyPressEvent(event)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit()
+
+    def _line_height(self) -> int:
+        return self.fontMetrics().lineSpacing()
+
+    def visible_lines(self) -> int:
+        """Lines the text takes when wrapped (the box shows at most MAX_LINES)."""
+        lines, block = 0, self.document().begin()
+        while block.isValid():
+            layout = block.layout()
+            lines += max(1, layout.lineCount() if layout is not None else 1)
+            block = block.next()
+        return max(1, lines)
+
+    def _fit(self) -> None:
+        lines = self.visible_lines()
+        shown = min(lines, self.MAX_LINES)
+        margins = self.contentsMargins()
+        height = (shown * self._line_height() + 2 * int(self.document().documentMargin())
+                  + margins.top() + margins.bottom() + 2)
+        self.setFixedHeight(height)
+        self.setVerticalScrollBarPolicy(
+            Qt.ScrollBarAsNeeded if lines > self.MAX_LINES else Qt.ScrollBarAlwaysOff)
 
 
 class CompanionWindow(QWidget):
@@ -396,6 +467,11 @@ class CompanionWindow(QWidget):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(24, 20, 22, 18)
         layout.setSpacing(0)
+        self.body = QStackedWidget()
+        self.body.addWidget(self._build_idle_page())
+        self._build_views()
+        layout.addLayout(self._build_switcher())
+        layout.addSpacing(14)
         self.title = _Title()
         self.title.rename_requested.connect(self.bridge.rename_session)
         layout.addWidget(self.title)
@@ -407,9 +483,6 @@ class CompanionWindow(QWidget):
         layout.addSpacing(10)
         layout.addLayout(self._build_chips())
         layout.addSpacing(22)
-        self.body = QStackedWidget()
-        self.body.addWidget(self._build_idle_page())
-        self._build_views()
         layout.addWidget(self.body, 1)
         layout.addSpacing(14)
         layout.addLayout(self._build_bottom_bar())
@@ -497,10 +570,10 @@ class CompanionWindow(QWidget):
             view.attach(self.bridge, self)
             view.unread_changed.connect(lambda count, n=name: self._set_badge(n, count))
 
-    def _build_bottom_bar(self):
+    def _build_switcher(self):
+        """The view switcher (Transcript, Notes, Chat), top left of the panel."""
         row = QHBoxLayout()
-        row.setSpacing(8)
-
+        row.setSpacing(0)
         switcher = QFrame()
         switcher.setObjectName("CompanionSwitcher")
         switcher.setFixedHeight(46)
@@ -527,21 +600,32 @@ class CompanionWindow(QWidget):
             buttons.addWidget(button)
         self.switcher = switcher
         row.addWidget(switcher, 0)
+        row.addStretch(1)
+        return row
+
+    def _build_bottom_bar(self):
+        row = QHBoxLayout()
+        row.setSpacing(8)
 
         ask_bar = QFrame()
         ask_bar.setObjectName("CompanionAskBar")
-        ask_bar.setFixedHeight(46)
+        ask_bar.setMinimumHeight(40)
         ask_layout = QHBoxLayout(ask_bar)
-        ask_layout.setContentsMargins(6, 0, 6, 0)
-        self.ask_input = QLineEdit()
-        self.ask_input.setObjectName("CompanionAsk")
+        ask_layout.setContentsMargins(4, 6, 8, 6)
+        ask_layout.setSpacing(2)
+        chat = self.views.get("chat")
+        self.answer_type_button = getattr(chat, "type_button", None)
+        if self.answer_type_button is not None:
+            self.answer_type_button.setFixedSize(24, 26)
+            ask_layout.addWidget(self.answer_type_button, 0, Qt.AlignBottom)
+        self.ask_input = _AskBox()
         self.ask_input.setAccessibleName("Ask anything")
         self.ask_input.setToolTip("Ask about this session; the answer appears in Chat")
         palette = self.ask_input.palette()
         palette.setColor(QPalette.PlaceholderText, theme.qcolor("#5B6A94"))
         self.ask_input.setPalette(palette)
         self.ask_input.returnPressed.connect(self._submit_question)
-        ask_layout.addWidget(self.ask_input)
+        ask_layout.addWidget(self.ask_input, 1, Qt.AlignVCenter)
         self.ask_bar = ask_bar
         row.addWidget(ask_bar, 1)
         return row
@@ -616,6 +700,8 @@ class CompanionWindow(QWidget):
             view_button.setEnabled(live or has_session or not self.views[name].needs_session)
         can_ask = live or has_session
         self.ask_input.setEnabled(can_ask)
+        if self.answer_type_button is not None:
+            self.answer_type_button.setEnabled(can_ask)
         self.ask_input.setPlaceholderText("Ask anything" if can_ask else "Start a session to ask")
         _restyle(self.ask_bar, "idle", not can_ask)
 

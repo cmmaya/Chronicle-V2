@@ -181,45 +181,22 @@ class TranscriptFilterTest(HarnessCase):
         self.assertEqual(h.prefs()['transcription_filter'], 'system')
 
 
-class MutePersistenceTest(HarnessCase):
-    def test_a_toggle_is_written_to_disk(self):
+class MuteDefaultsTest(HarnessCase):
+    def test_a_toggle_is_not_written_to_disk(self):
         h = self.harness()
         h._mute_buttons['mic'].click()
-        self.assertEqual(h.prefs()['muted_sources'], {'mic': True, 'system': False})
+        self.assertNotIn('muted_sources', h.prefs())
 
-    def test_a_stored_mute_is_applied_and_announced(self):
-        h = self.harness({'muted_sources': {'mic': True, 'system': False}})
-        h._restore_muted_sources()
-
-        self.assertTrue(h.session_manager.is_source_muted('mic'))
-        self.assertFalse(h.session_manager.is_source_muted('system'))
-        self.assertTrue(h._muted_sources['mic'])
-        self.assertEqual(h.faces()[0], 'icon_mic_off.svg')
-        self.assertIn('Microphone', h.status_messages[-1][0])
-
-    def test_both_muted_are_named_in_one_line(self):
+    def test_startup_unmutes_both_sources_whatever_was_stored(self):
         h = self.harness({'muted_sources': {'mic': True, 'system': True}})
+        h.session_manager.set_source_muted('mic', True)
+        h.session_manager.set_source_muted('system', True)
         h._restore_muted_sources()
-        message = h.status_messages[-1][0]
-        self.assertIn('Microphone', message)
-        self.assertIn('System audio', message)
 
-    def test_nothing_muted_says_nothing(self):
-        h = self.harness({'muted_sources': {'mic': False, 'system': False}})
-        h._restore_muted_sources()
+        self.assertFalse(h.session_manager.is_source_muted('mic'))
+        self.assertFalse(h.session_manager.is_source_muted('system'))
+        self.assertEqual(h.faces()[0], 'icon_mic_on.svg')
         self.assertEqual(h.status_messages, [])
-
-    def test_a_malformed_value_reads_as_unmuted(self):
-        for bad in ('yes', ['mic'], 7, None):
-            h = self.harness({'muted_sources': bad})
-            self.assertEqual(
-                h.stored_muted_sources(),
-                {source: False for source, *_rest in _MUTE_TOGGLES},
-            )
-
-    def test_unknown_sources_and_values_are_coerced(self):
-        h = self.harness({'muted_sources': {'mic': 'true', 'speaker': True}})
-        self.assertEqual(h.stored_muted_sources(), {'mic': True, 'system': False})
 
 
 class SessionScopeTest(HarnessCase):

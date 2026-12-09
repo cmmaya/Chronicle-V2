@@ -16,13 +16,12 @@ Public API (BU225 and the shell code against it; signatures are fixed):
   ``entry.fail(message)``.
 - ``unread_changed(int)``: entries added while Chat is not on screen.
 
-One **answer type** picker above the box, like the main window's chat: the
-assistant agents first (Chronicle Assistant, Concise Helper, Research Helper -
-``config.ASSISTANT_AGENTS``; an agent answers exactly as the main window does,
-with the session's transcript, documents and screenshots), then the answer
-modes from Settings > AI > Answer modes (BU228). The choice is remembered in
-``companion_chat_answer_type`` ("agent:<id>" or "mode:<id>"); the default is
-the main window's default agent. Scope is always this session; the service
+One **answer type** picker, a small arrow inside the shell's ask box: the
+main window's assistant agents (Chronicle Assistant, Concise Helper, Research
+Helper - ``config.ASSISTANT_AGENTS``); an agent answers exactly as the main
+window does, with the session's transcript, documents and screenshots. The
+choice is remembered in ``companion_chat_answer_type`` ("agent:<id>"); the
+default is the main window's default agent. Scope is always this session; the service
 persists the conversation in ``assistant_messages`` so reopening the session
 shows it again.
 """
@@ -32,15 +31,14 @@ import logging
 import re
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea,
-                               QVBoxLayout, QWidget)
+                               QToolButton, QVBoxLayout, QWidget)
 
 from .views import CompanionView, placeholder_label
 
 logger = logging.getLogger(__name__)
 
-MODE_PREF = "companion_chat_mode"
 EXPLAIN_PROMPT = "Explain this part of the meeting in plain words"
 _QUOTE_RE = re.compile(r'^Quote: "(.*)"$', re.M)
 _TIME_RE = re.compile(r"\[?\b(\d{1,2}:\d{2}(?::\d{2})?)\b\]?")
@@ -114,16 +112,23 @@ QPushButton#CompanionChatChip, QPushButton#CompanionChatSmall {
     color: #BFD2FF; background: transparent; border: 1px solid #254D9C;
     font-family: 'Courier New'; font-size: 12px; padding: 2px 8px; }
 QPushButton#CompanionChatChip:checked { color: #FFE9A8; background: #274F9B; border-color: #FFE9A8; }
-QPushButton#CompanionAnswerType { color: #FFE9A8; background: #274F9B; border: 1px solid #FFE9A8;
-    font-family: 'Courier New'; font-size: 12px; font-weight: 700; padding: 5px 12px; text-align: left; }
-QPushButton#CompanionAnswerType:hover { border-color: #FFF0BF; }
-QPushButton#CompanionAnswerType::menu-indicator { width: 0px; }
 QPushButton#CompanionChatChip:hover, QPushButton#CompanionChatSmall:hover { border-color: #4A78D8; }
 QPushButton#CompanionChatHint { color: #8EA7D8; background: transparent; border: none;
     font-family: 'Courier New'; font-size: 12px; text-align: left; padding: 2px 0; }
 QPushButton#CompanionChatHint:hover { color: #FFE9A8; }
 QFrame#CompanionChatEntry[flash="true"] { border: 1px solid #FFE9A8; }
 QScrollArea#CompanionChatScroll, QWidget#CompanionChatThread { background: transparent; border: none; }
+"""
+
+
+_MENU_STYLE = """
+QMenu#CompanionAnswerMenu { background: #071D52; border: 2px solid #254D9C; border-radius: 6px;
+    padding: 4px; font-family: 'Courier New'; font-size: 14px; font-weight: 700; }
+QMenu#CompanionAnswerMenu::item { color: #BFD2FF; background: transparent; padding: 6px 14px 6px 26px;
+    border-radius: 4px; }
+QMenu#CompanionAnswerMenu::item:selected { color: #FFE9A8; background: #274F9B; }
+QMenu#CompanionAnswerMenu::item:checked { color: #FFE9A8; }
+QMenu#CompanionAnswerMenu::indicator { width: 12px; height: 12px; left: 8px; }
 """
 
 
@@ -264,7 +269,6 @@ class ChatView(CompanionView):
         self.entries: list = []
         self.conversation_id: Optional[int] = None
         self.answer_type = default_answer_type()
-        self._all_modes: list = []
         self._unread = 0
         self._threads: dict = {}
         self.setStyleSheet(_STYLE)
@@ -297,19 +301,18 @@ class ChatView(CompanionView):
         layout.addWidget(self.ai_hint)
         layout.addWidget(self.scroll, 1)
 
-        row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 0, 0)
-        self.type_button = QPushButton()
+        # A small arrow the shell puts inside its ask box; it opens the
+        # assistant list upwards.
+        self.type_button = QToolButton()
         self.type_button.setObjectName("CompanionAnswerType")
         self.type_button.setCursor(Qt.PointingHandCursor)
-        self.type_button.setToolTip("How answers are written: an assistant like the main "
-                                    "window's, or one of your answer modes (Settings → AI)")
+        self.type_button.setArrowType(Qt.UpArrow)
+        self.type_button.setIconSize(QSize(14, 14))
         self.type_menu = QMenu(self.type_button)
-        self.type_button.setMenu(self.type_menu)
-        row.addWidget(self.type_button)
-        row.addStretch(1)
-        layout.addLayout(row)
-        self._build_menu(answer_modes())
+        self.type_menu.setObjectName("CompanionAnswerMenu")
+        self.type_menu.setStyleSheet(_MENU_STYLE)
+        self.type_button.clicked.connect(self.open_type_menu)
+        self._build_menu()
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -331,56 +334,34 @@ class ChatView(CompanionView):
     def activated(self):
         self._set_unread(0)
 
-    # -- modes --------------------------------------------------------------
-
-    def _prefs(self) -> dict:
-        from ...assistant.answer_modes import modes_from_getter
-        return modes_from_getter(self.bridge.get_pref) if self.bridge is not None else {}
+    # -- answer type ----------------------------------------------------------
 
     def reload_modes(self) -> None:
-        """Rebuild the picker (Settings > AI > Answer modes changed, BU228)."""
-        self._build_menu(answer_modes(self.bridge.get_pref if self.bridge is not None else None))
+        """Re-read the stored answer type (the main window calls this when
+        Settings > AI changes)."""
+        self._build_menu()
         stored = self.bridge.get_pref(TYPE_PREF, None) if self.bridge is not None else None
         self.answer_type = stored if self._valid(stored) else default_answer_type()
         self._sync_type()
-
-    @property
-    def mode(self) -> Optional[str]:
-        """The answer mode id, or None when an agent answers."""
-        kind, _, key = self.answer_type.partition(":")
-        return key if kind == "mode" else None
 
     @property
     def agent_id(self) -> Optional[str]:
         kind, _, key = self.answer_type.partition(":")
         return key if kind == "agent" else None
 
-    @property
-    def current_mode(self) -> Optional[str]:
-        return self.mode
-
     def choices(self) -> list:
         """``[(answer_type, label)]`` the picker offers, in order."""
-        return ([(f"agent:{key}", label) for key, label in agent_choices()]
-                + [(f"mode:{key}", label) for key, label, _tip in self._all_modes])
+        return [(f"agent:{key}", label) for key, label in agent_choices()]
 
     def _valid(self, answer_type) -> bool:
         return bool(answer_type) and answer_type in [c[0] for c in self.choices()]
 
-    def _build_menu(self, modes) -> None:
-        self._all_modes = list(modes)
+    def _build_menu(self) -> None:
         self.type_menu.clear()
         self._type_actions = {}
-        agents = agent_choices()
-        if agents:
-            self.type_menu.addSection("Assistants")
-        for key, label in agents:
+        for key, label in agent_choices():
             self._add_type_action(f"agent:{key}", label, "Answers like the main window's chat, "
                                   "using this session's transcript, documents and screenshots")
-        if modes:
-            self.type_menu.addSection("Answer modes")
-        for key, label, tip in modes:
-            self._add_type_action(f"mode:{key}", label, tip)
         if not self._valid(self.answer_type):
             self.answer_type = default_answer_type()
         self._sync_type()
@@ -399,14 +380,6 @@ class ChatView(CompanionView):
         self._sync_type()
         if self.bridge is not None:
             self.bridge.set_pref(TYPE_PREF, answer_type)
-            if self.mode is not None:
-                from ...assistant.answer_modes import DEFAULT_PREF
-                self.bridge.set_pref(DEFAULT_PREF, self.mode)
-                self.bridge.set_pref(MODE_PREF, self.mode)
-
-    def set_mode(self, key: str) -> None:
-        """Pick answer mode ``key`` (BU228)."""
-        self.set_answer_type(f"mode:{key}")
 
     def set_agent(self, agent_id: str) -> None:
         self.set_answer_type(f"agent:{agent_id}")
@@ -415,7 +388,23 @@ class ChatView(CompanionView):
         for answer_type, action in getattr(self, "_type_actions", {}).items():
             action.setChecked(answer_type == self.answer_type)
         label = dict(self.choices()).get(self.answer_type, "")
-        self.type_button.setText(f"{label} ▾")
+        tip = f"Answered by {label} · click to change"
+        self.type_button.setToolTip(tip)
+        self.type_button.setAccessibleName(tip)
+
+    def answer_label(self) -> str:
+        """The chosen assistant's name, e.g. "Research Helper"."""
+        return dict(self.choices()).get(self.answer_type, "")
+
+    def type_menu_position(self) -> QPoint:
+        """Where the list opens: right above the ask box (the arrow's parent),
+        left edges aligned, since the box sits at the bottom of the window."""
+        anchor = self.type_button.parentWidget() or self.type_button
+        height = self.type_menu.sizeHint().height()
+        return anchor.mapToGlobal(QPoint(0, 0)) - QPoint(0, height + 4)
+
+    def open_type_menu(self) -> None:
+        self.type_menu.popup(self.type_menu_position())
 
     # -- hints and scrolling (used by BU225) --------------------------------
 
@@ -468,18 +457,12 @@ class ChatView(CompanionView):
         if service is None:
             entry.fail("The assistant isn't ready yet. Open Chronicle's main window and try again.")
             return
-        from ...assistant.answer_modes import build_instructions, get_mode
-        from ...config import ASSISTANT_AGENTS
         from ..window import AssistantQueryThread
 
-        if self.agent_id is not None:
-            # Exactly the main window's chat: the agent's own instructions and
-            # model, every source of the session (transcript, documents, screenshots).
-            kwargs = {"agent_id": self.agent_id, "system_instruction": None, "use_context": True,
-                      "sources": None, "model": None, "max_tokens": None}
-        else:
-            kwargs = build_instructions(get_mode(self._prefs(), self.mode))
-            kwargs["agent_id"] = ASSISTANT_AGENTS.get("default")
+        # Exactly the main window's chat: the agent's own instructions and
+        # model, every source of the session (transcript, documents, screenshots).
+        kwargs = {"agent_id": self.agent_id, "system_instruction": None, "use_context": True,
+                  "sources": None, "model": None, "max_tokens": None}
         thread = AssistantQueryThread(
             assistant_service=service,
             question=question,
@@ -510,6 +493,9 @@ class ChatView(CompanionView):
             if conv:
                 self.conversation_id = conv
             entry.finish(response)
+            signal = getattr(self.bridge, "conversation_saved", None)
+            if conv and signal is not None:
+                signal.emit(int(conv))
 
         def on_error(message):
             if not entry.cancelled:

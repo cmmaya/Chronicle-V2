@@ -120,7 +120,7 @@ def test_enhance_error_leaves_editor_editable_with_retry(companion, bridge, db, 
     wait_until(lambda: notes.enhance_button.text() == "Retry")
     assert notes.enhance_button.isEnabled() and notes.editor.isEnabled()
     assert notes.status.isVisible()
-    assert notes.status.text() == "Could not enhance notes."
+    assert notes.status.text() == "Provider unavailable"
 
 
 def test_main_and_companion_share_drafts_through_immediate_handover(bridge, db):

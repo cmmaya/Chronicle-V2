@@ -109,7 +109,7 @@ from ..calendar_sync.due_dates import parse_due_date_entries
 from .notepad import DEFAULT_HOTKEY, NotesAssistantService, SessionGlobalHotkey, SessionNotepad
 from .notepad import add_enhance_settings
 from .study_dialog import StudyDialog, add_study_settings  # BU199
-from .companion import CompanionBridge, CompanionWindow, companion_icon  # BU223
+from .companion import CompanionBridge, CompanionWindow  # BU223
 from .companion.window import ON_TOP_PREF as COMPANION_ON_TOP_PREF  # BU223
 from .companion.window import SESSION_START_WINDOW_PREF, STARTUP_WINDOW_PREF
 from ..screenshots.hotkeys import ClipboardDeduper, is_reserved_by_windows, parse_hotkey
@@ -1657,6 +1657,9 @@ class MainWindow(QMainWindow):
             )
 
             self._notepad = SessionNotepad(self.session_manager.db, self)
+            self._notepad.screenshot_saved.connect(self._on_note_screenshot_saved)
+            self._notepad.font_size_requested.connect(
+                lambda size: self._set_notepad_preference("notepad_font_size", size))
             self._apply_notepad_preferences()
 
             # Track active/selected session for assistant
@@ -1673,10 +1676,8 @@ class MainWindow(QMainWindow):
             self._restore_session_scope()
             self._on_status_update('App Started')
 
-            # Last, so its warning is the line left on the status bar rather
-            # than being overwritten by 'App Started'. Nothing can record
-            # before this point, so the mute is still in force for the first
-            # session of the run.
+            # Mic and system audio always start on; the last run's mute
+            # choice is not remembered.
             self._restore_muted_sources()
 
             # Finish any session the last run left mid-way (closed or
@@ -2896,38 +2897,19 @@ class MainWindow(QMainWindow):
             self._load_transcripts_for_session(session_id)
         self._update_scope_label()
 
-    def stored_muted_sources(self) -> dict:
-        """The mute state on disk, normalised (BU118/BU119).
-
-        Anything unexpected in the file - a list, a string, an unknown source,
-        a non-boolean - reads as unmuted rather than raising on the way up.
-        """
-        stored = self._read_preferences().get('muted_sources')
-        if not isinstance(stored, dict):
-            return {source: False for source, *_rest in _MUTE_TOGGLES}
-        return {source: bool(stored.get(source, False)) for source, *_rest in _MUTE_TOGGLES}
-
-    def _save_muted_sources(self):
-        self._update_preferences({'muted_sources': dict(self._muted_sources)})
-
     def _restore_muted_sources(self):
-        """Apply the stored mute state to the manager, before any session.
+        """Start every run with the mic and system audio both on.
 
-        Announced rather than left to the icon: coming back from a restart with
-        a muted mic and recording an hour of silence is exactly the failure
-        this has to not cause.
+        The mute state is deliberately not remembered between runs: coming
+        back from a restart with a source still muted and recording an hour
+        of silence is the failure this avoids.
         """
         if self.session_manager is None:
             return
 
-        stored = self.stored_muted_sources()
-        for source, muted in stored.items():
-            self.session_manager.set_source_muted(source, muted)
+        for source, *_rest in _MUTE_TOGGLES:
+            self.session_manager.set_source_muted(source, False)
         self._update_mute_controls()
-
-        muted_labels = [label for source, label, *_rest in _MUTE_TOGGLES if stored.get(source)]
-        if muted_labels:
-            self._on_status_update(f"{' and '.join(muted_labels)} still muted from last session")
 
     def _save_preferences(self):
         """Save preferences to file.
@@ -3062,7 +3044,6 @@ class MainWindow(QMainWindow):
 
         self._muted_sources[source] = target
         self._refresh_mute_button_faces()
-        self._save_muted_sources()  # BU119
 
         state = 'muted' if target else 'unmuted'
         session = self.session_manager.get_active_session()
@@ -7362,6 +7343,12 @@ class MainWindow(QMainWindow):
         self._viewers_hidden_for_capture = []
         self._capture_in_progress = False
 
+    def _on_note_screenshot_saved(self, session_id: int):
+        """A screenshot taken from Notes joins that session's open viewer."""
+        viewer = self._screenshot_viewers.get(session_id)
+        if viewer is not None:
+            viewer.refresh_after_capture()
+
     def _notify_screenshot_added(self):
         """Refresh the live session's open viewer after a new screenshot."""
         live = self._live_session_state()
@@ -7493,6 +7480,9 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         self._companion_bridge.session_renamed.connect(self._on_companion_session_renamed)
+        # Companion chats are stored conversations: list them in the chat log.
+        self._companion_bridge.conversation_saved.connect(
+            lambda _conv_id: self._load_past_conversations())
         self._companion_bridge.sync()
         # Present the companion after the start path files the session and dismisses its popover.
         self._companion_bridge.session_started.connect(
@@ -7500,35 +7490,12 @@ class MainWindow(QMainWindow):
         self._add_companion_entry()
 
     def _add_companion_entry(self):
-        """"Open companion window": a title bar button and Ctrl+Shift+K."""
+        """"Open companion window" with Ctrl+Shift+K. The detach buttons on the
+        Transcription and Assistant views open it too, so the title bar has no button."""
         self.open_companion_action = QAction('Open companion window', self)
         self.open_companion_action.setShortcut(QKeySequence('Ctrl+Shift+K'))
         self.open_companion_action.triggered.connect(lambda: self._open_companion())
         self.addAction(self.open_companion_action)
-        bar = getattr(self, 'title_bar', None)
-        if bar is None:
-            return
-        button = QToolButton()
-        button.setObjectName('OpenCompanionButton')
-        button.setText('Companion')
-        button.setIcon(companion_icon('chat'))
-        button.setIconSize(QSize(16, 16))
-        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        button.setCursor(Qt.PointingHandCursor)
-        button.setFixedHeight(PixelTitleBar.HEIGHT - 4)
-        button.setToolTip('Open the companion window: notes, transcript and chat beside your '
-                          'call (Ctrl+Shift+K)')
-        button.setStyleSheet(
-            "QToolButton#OpenCompanionButton { color: %s; background: transparent;"
-            " border: 1px solid transparent; border-radius: 5px; padding: 0px 8px;"
-            " font-family: 'Courier New'; font-size: 12px; font-weight: 700; }"
-            " QToolButton#OpenCompanionButton:hover { background: #274F9B; border-color: #3A67C7; }"
-            % theme.role('title_bar_text'))
-        button.clicked.connect(lambda: self._open_companion())
-        layout = bar.layout()
-        layout.insertWidget(layout.indexOf(bar.min_button), button, 0, Qt.AlignVCenter)
-        layout.insertSpacing(layout.indexOf(bar.min_button), 8)
-        self._open_companion_button = button
 
     def _show_startup_window(self):
         if self._get_preference(STARTUP_WINDOW_PREF) == 'main':

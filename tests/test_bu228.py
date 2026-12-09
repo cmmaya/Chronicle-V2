@@ -107,20 +107,14 @@ def setup(app, db):  # noqa: F811
     return chat, bridge, service
 
 
-def test_companion_chips_reflect_the_list_and_reach_the_service(app, setup):
+def test_companion_picker_offers_only_the_assistants(app, setup):
     chat, bridge, service = setup
-    modes = [c[0] for c in chat.choices() if c[0].startswith("mode:")]
-    assert modes == ["mode:transcripts", "mode:general", "mode:coach", "mode:m0", "mode:m1", "mode:m2"]
-    chat.set_mode("coach")
-    assert chat.mode == "coach"
+    # Answer modes (built-in or custom) stay in the main window; the
+    # companion's picker lists just the assistants.
+    assert chat.choices() and all(c[0].startswith("agent:") for c in chat.choices())
     entry = chat.ask("How did I do?")
     _wait(app, chat, entry)
-    call = service.calls[-1]
-    assert call["sources"] == ("transcript",) and call["max_tokens"] == 250
-    assert call["model"] == "openai/gpt-oss-20b"
-    chat.set_mode("m2")
-    assert "Mode 2" in chat.type_button.text()
-    assert bridge.get_pref(am.DEFAULT_PREF) == "m2"
+    assert service.calls[-1]["agent_id"] == chat.agent_id
 
 
 def test_ai_hint_and_scroll_to_entry(app, setup):

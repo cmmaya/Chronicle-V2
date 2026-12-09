@@ -98,6 +98,24 @@ def convert_existing_screenshots(db, preference: str, quality: int) -> dict:
     return result
 
 
+def _grab_full_screen(screen) -> QImage:
+    """Whole screen as a QImage; on Wayland through grim (Qt gets nothing there)."""
+    from .system_capture import is_wayland, wayland_tools, MISSING_TOOLS
+    if is_wayland():
+        import subprocess
+        tools = wayland_tools()
+        if tools is None:
+            raise RuntimeError(MISSING_TOOLS)
+        output = subprocess.run([tools[1], "-t", "png", "-"], capture_output=True, timeout=10)
+        image = QImage.fromData(output.stdout, "PNG")
+    else:
+        image = screen.grabWindow(0).toImage()
+    if image.isNull():
+        raise RuntimeError("Could not read the screen.")
+    image.setDevicePixelRatio(1)
+    return image
+
+
 class ScreenshotCapture:
     """
     Capturador de pantallas con soporte correcto para HiDPI.
@@ -128,13 +146,7 @@ class ScreenshotCapture:
             if screen is None:
                 raise RuntimeError("No se pudo acceder a la pantalla.")
 
-            # Capturar pantalla usando Qt
-            pixmap = screen.grabWindow(0)
-
-            # Convertir a QImage y neutralizar DPR
-            image = pixmap.toImage()
-            image.setDevicePixelRatio(1)
-
+            image = _grab_full_screen(screen)
             output_path = self._save_image(image, session_name)
 
             logger.info(f'Full screen screenshot saved to {output_path}')
@@ -161,12 +173,7 @@ class ScreenshotCapture:
             if screen is None:
                 raise RuntimeError("No se pudo acceder a la pantalla.")
 
-            # Capturar pantalla completa
-            pixmap = screen.grabWindow(0)
-
-            # Convertir a QImage y neutralizar DPR
-            image = pixmap.toImage()
-            image.setDevicePixelRatio(1)
+            image = _grab_full_screen(screen)
 
             # Recortar la región especificada
             crop_rect = QRect(left, top, width, height)
@@ -190,6 +197,18 @@ class ScreenshotCapture:
         """
         result = {}
 
+        from .system_capture import grab_region_blocking, is_wayland
+        if is_wayland():
+            # Qt cannot read the screen on Wayland: grim + slurp do the work.
+            image = grab_region_blocking()
+            if image is None:
+                return None
+            output_path = self._save_image(image, session_name)
+            logger.info(f'Interactive region screenshot saved to {output_path}')
+            self._store_metadata(output_path, session_id)
+            result['path'] = str(output_path)
+            result['filename'] = output_path.name
+
         def on_region_selected(image_rect: QRect, full_image: 'QImage', output_dir: Path):
             """Callback que se ejecuta cuando el usuario selecciona una región."""
             try:
@@ -209,12 +228,15 @@ class ScreenshotCapture:
                 logger.error(f'Failed to save interactive region capture: {str(e)}')
                 result['error'] = str(e)
 
-        # Crear y mostrar el widget de selección de forma modal
-        dialog = SnippingOverlay(
-            on_region_selected=on_region_selected,
-            output_dir=self.screenshots_path
-        )
-        dialog.exec()
+        if not result:
+            # Crear y mostrar el widget de selección de forma modal
+            dialog = SnippingOverlay(
+                on_region_selected=on_region_selected,
+                output_dir=self.screenshots_path
+            )
+            if dialog.full_image.isNull():
+                raise RuntimeError("Could not read the screen.")
+            dialog.exec()
 
         # Después de que el diálogo de selección se cierre, pedir la descripción
         if 'filename' in result:

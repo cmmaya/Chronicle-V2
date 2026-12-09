@@ -7,7 +7,7 @@ Pieces:
   to (session start/stop/rename, live transcript records, prefs, db,
   assistant service). The main window creates one and keeps it in sync.
 - :class:`~.window.CompanionWindow` - the shell: top bar, title, chips, the
-  view stack and the bottom bar with the view switcher and "Ask anything".
+  view switcher (top left), the view stack and the "Ask anything" box.
 - :mod:`.views` - :class:`~.views.CompanionView`, the view registry
   (``notes``, ``transcript``, ``chat``; one module each) and the icon set.
   Its docstring is the guide for writing a view.
