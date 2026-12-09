@@ -58,6 +58,7 @@ BU232; BU235 last.
 | 3 | BU234 | Switch Template And Regenerate In The Summary | A | 🟡 | Regenerate with another template, then Previous version |
 | 4 | BU233 | Settings → Summary Page | B | 🟡 | Change the default template and a folder default |
 | 5 | BU235 | Describe Screenshots Before The Summary | B | 🟡 | A slide never read aloud appears in the summary |
+| 6 | BU238 | Each Section Chooses Its Context | B | 🟡 | A section with Notes/Screenshots ticked uses them; switch visible at the top of Settings → Summary |
 
 ## Phase 1 — Foundations (autonomous)
 
