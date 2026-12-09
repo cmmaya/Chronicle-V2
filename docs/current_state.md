@@ -8,7 +8,13 @@
 - **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
-  (BU234), screenshot context before auto summaries (BU235). BU231, BU232, BU234 done; next BU233, then BU235.
+  (BU234), screenshot context before auto summaries (BU235). BU231–BU234 done; next BU235.
+- BU233 done (owner check pending). Settings page "Templates" is now **Summary** (`SettingsDialog.PAGES`,
+  `_build_summary`). `TemplatesPage` (templates_dialog.py) = cards: Default template (`global_default`), Folder
+  defaults (`folder` + `folder_default`, "Use default template"), Templates (`library` QListWidget, `buttons`
+  Create template/Edit/Duplicate/Delete/Import…/Export…, `notice` line after deleting a default), Summarize after a
+  session ends (`auto_summary`, bound to `auto_summary_action`; General's `summary_toggle` follows it). BU235 adds
+  its switch below `auto_summary`.
 - BU234 done (owner check pending). Schema **v16**: `summaries.template_name`, `template_sections` (JSON of a
   non-built-in template's sections, so a deleted template still renders by kind) and `is_previous`.
   `get_summaries` hides the previous row; `current_summary(session_id)` is the shown summary;

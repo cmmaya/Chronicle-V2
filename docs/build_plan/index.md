@@ -247,7 +247,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |
 | BU231 | Templates Made Of Sections | Done | BU193 | BU232 |
 | BU232 | Template Editor With Section Rows | Done (owner check pending) | BU231 | BU233 |
-| BU233 | Settings → Summary Page | In Progress (Lane B) | BU232 | BU235 |
+| BU233 | Settings → Summary Page | Done (owner check pending) | BU232 | BU235 |
 | BU234 | Switch Template And Regenerate In The Summary | Done (owner check pending) | BU231 | None |
 | BU235 | Describe Screenshots Before The Summary | Pending | BU231, BU233 | None |
 | BU236 | One-Click Enhance: Polish Notes Without Changing Them | Done (owner check pending) | BU192, BU226 | None |

@@ -2189,3 +2189,15 @@ Checked with two real calls on the owner's answer model.
 - Owner check: open a session's summary, switch template, Regenerate, then Previous version and back; check Due
   Dates cards in a custom template with a renamed Due Dates section.
 
+## 2026-12-08 — BU233 Settings → Summary Page (Lane B)
+- `settings_dialog.py`: "Templates" → "Summary" in `PAGES` (same position), `_build_templates` → `_build_summary`;
+  the page method also connects `auto_summary_action.toggled` to General's switch so both stay in step.
+- `templates_dialog.py`: `TemplatesPage` rebuilt with `_SettingCard`s (imported lazily from settings_dialog). The
+  default dropdown has no "none" entry: with no stored default it shows Chronicle default. Deleting a template that
+  was a default says which defaults it was ("…those now use Chronicle default.") in a line under the list instead
+  of a pop-up. Import errors now show the validation sentence (e.g. which section to shorten).
+- No settings search exists in the dialog, so nothing to register for "summary"/"template".
+- Tests: tests/test_bu233.py (4). Full suite: 1815 passed (test_summary.py ignored).
+- Owner check: Settings → Summary: change the default template, create one with Create template, set a folder
+  default, and check a new session's summary in that folder uses it.
+
