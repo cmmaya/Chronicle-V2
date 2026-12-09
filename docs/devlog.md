@@ -2135,3 +2135,16 @@ Checked with two real calls on the owner's answer model.
   test_bu213 checks `SCHEMA_VERSION` instead of 14 and gives its templates a section. Full suite: 1798 passed
   (test_summary.py ignored).
 
+## 2026-12-08 — BU232 Template Editor With Section Rows (Lane B)
+- `src/app/templates_dialog.py`: `TemplateEditor` rewritten as rows of `SectionRow` (own class). Character limits are
+  hard (`maxLength`), but a field that already holds longer text (pre-BU231 templates) keeps it whole and only
+  accepts deletions until it fits; word limits show as red counters and in the problem line. Validation is
+  `template_problems` from BU231, so the dialog cannot save anything BU231 rejects.
+- Tab goes name → title → instruction → next row → guidance (↑ ↓ ✕ take no focus); Enter in the last instruction
+  adds a row. Empty rows are ignored on save.
+- Built-in templates show no guidance (their `instructions` column holds the whole prompt); Duplicate to edit
+  (in the dialog and on the page) starts the copy with empty guidance.
+- Try on a session unchanged apart from its note ("Settings → AI").
+- Tests: tests/test_bu232.py (7). Owner check: create a template with three sections (one reused Due Dates, two of
+  your own), reorder, try the limits, save, run it on a transcribed session.
+

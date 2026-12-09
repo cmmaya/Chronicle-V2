@@ -7,7 +7,12 @@
 - **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
-  (BU234), screenshot context before auto summaries (BU235). BU231 done; next BU232 (then BU234, BU233, BU235).
+  (BU234), screenshot context before auto summaries (BU235). BU231, BU232 done; next BU234 (then BU233, BU235).
+- BU232 done (owner check pending). `TemplateEditor` (templates_dialog.py) is the section-row dialog: `SectionRow`
+  (title | instruction or "Chronicle's rules" for built-in kinds | ↑ ↓ ✕, Alt+↑/↓), `+` with a "Reuse a section"
+  menu (`BUILTIN_SECTION_HELP` + other templates' sections), live limits via `template_problems` (Save disabled,
+  one problem line, word counters, `+` off at 10), extra guidance box ("Shorten this to save"), built-ins
+  read-only with Duplicate to edit. `example_output` of old templates is carried through untouched.
 - BU231 done. `src/summarization/templates.py`: `Section(title, instruction, kind)` (kind `text` or a built-in kind:
   overview/key_points/due_dates/decisions/open_questions), `builtin_sections()` / `default_sections()`,
   `build_prompt(sections, guidance, example_output)` / `build_template(...)` (default list = FULL prompt byte for
