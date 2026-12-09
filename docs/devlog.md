@@ -2224,3 +2224,26 @@ Checked with two real calls on the owner's answer model.
   auto-summary on (and the switch on), check the summary mentions the slide and each screenshot has context in the
   viewer.
 
+## 2026-12-08 — BU238 Each Section Chooses Its Context (Lane B, owner follow-up to Phase S)
+- `templates.py`: `SOURCES`, `normalize_sources` (missing -> transcripts; unknown ids dropped; non-list rejected on
+  import), `Section.sources`, validation "Tick at least one source for section N.". Prompt: a transcripts-only
+  section keeps its wording; others get "Use only <sources>." (user sections, replacing the transcript-only rule) or
+  "For this section, use only <sources>." (Chronicle's sections). One shared block per source after the transcript:
+  documents (8000 chars), notes (4000), screenshots (BU235 block, 4000), each headed "only for the sections that ask
+  for …". Default template prompt still byte-identical.
+- Behaviour change from BU235: screenshot descriptions reach the prompt only through sections with Screenshots
+  ticked; the Describe switch now only controls describing at session end, and Regenerate never describes.
+  Chronicle default is read-only and transcripts-only, so to use screenshots a user duplicates it (or makes a
+  template) and ticks Screenshots.
+- `generator.py` / `session_manager.py`: the BU235 `screenshots=` plumbing removed; `_describe_screenshots` stays
+  in the stop pipeline.
+- Settings → Summary: the two switches moved to the top; the describe switch no longer depends on
+  `hasattr(window, "_get_preference")` (the real window has it; a window without a setter shows it disabled).
+  Import…/Export… moved to a second button row: at the dialog's default 780 px width the six buttons made the page
+  wider than the view and cut the toggles off on the right.
+- Tests: tests/test_bu238.py (5); test_bu231 expects `sources` in stored sections; test_bu235's two prompt tests
+  rewritten for the new rule. Full suite: 1828 passed (test_summary.py ignored).
+- Owner check: tick Notes and Screenshots on one section and only Transcripts on another, regenerate a session with
+  notes and described screenshots; the first section uses them, the second does not. Settings → Summary shows the
+  describe switch without scrolling.
+

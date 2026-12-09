@@ -9,6 +9,15 @@
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
   (BU234), screenshot context before auto summaries (BU235). All of Phase S done (BU232–BU235 owner checks pending, collected in roadmap Phase 4).
+- BU238 done (owner check pending). `Section.sources` (tuple of `SOURCE_IDS`: transcripts, documents, notes,
+  screenshots; default transcripts; stored as `"sources"` in the section JSON, no schema bump). `build_prompt` adds
+  a "Use only …" line only to sections that are not transcripts-only (BU231 baseline intact);
+  `SummaryTemplate.sources` = non-transcript sources wanted; `session_source_blocks(db, session_id, sources)` +
+  `with_sources(template, blocks)` put one block per source after the transcript (empty source -> no block).
+  `generate_template_summary` always does this; screenshots are only described at session end (switch on);
+  Regenerate never describes. Replaces BU235's `with_screenshots` / `generate_and_store(screenshots=)`.
+  Editor rows have "Uses:" checkboxes (`SectionRow.sources`); reuse menu shows names (help as tooltip). Summary page
+  order: Summarize after a session ends, Describe screenshots, Default template, Folder defaults, Templates.
 - BU235 done (owner check pending). `context_generator.py`: pref `describe_screenshots_before_summary` (unset =
   on only for a local AI service: `ai_service_is_local()`, `describe_before_summary(value)`),
   `describe_missing_screenshots(db, session_id, progress, generator, workers=3, time_limit=90)` (screenshots with
