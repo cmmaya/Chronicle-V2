@@ -34,16 +34,22 @@ class TemplateSessionManager(SessionManager):
             for summary in self.db.get_summaries(session_id)
         ):
             return super()._summarize(session_id)
-        return self._store_summary_with_template(session_id, record)
+        return self._store_summary_with_template(session_id, record, self._screenshot_context_enabled())
 
     def summarize_with_template(self, session_id, template_id):
+        """Regenerate (BU234). Stored screenshot descriptions are always used;
+        missing ones are described first only when the switch is on (BU235)."""
         record = self.db.get_template(template_id)
         if record is None:
             raise ValueError("This template was deleted. Reopen the summary and choose another template.")
-        return self._store_summary_with_template(session_id, record)
+        if self._screenshot_context_enabled():
+            note = self._describe_screenshots(session_id)
+            if note:
+                self._update_status(note, is_error=True)
+        return self._store_summary_with_template(session_id, record, screenshots=True)
 
-    def _store_summary_with_template(self, session_id, record):
-        result = generate_template_summary(self.db, session_id, record)
+    def _store_summary_with_template(self, session_id, record, screenshots=False):
+        result = generate_template_summary(self.db, session_id, record, screenshots=screenshots)
         result["summary_id"] = self.db.store_template_summary(
             session_id, record["id"], result["content"], result["model_used"],
         )
@@ -531,6 +537,26 @@ class TemplatesPage(QWidget):
             layout.addWidget(_SettingCard("Summarize after a session ends",
                                           "Make a summary as soon as transcription finishes.",
                                           self.auto_summary))
+
+        self.describe_screenshots = None
+        if hasattr(window, "_get_preference") and hasattr(window, "_set_preference"):
+            from .. import config
+            from ..screenshots.context_generator import (
+                DESCRIBE_BEFORE_SUMMARY, ai_service_is_local, describe_before_summary,
+            )
+
+            self.describe_screenshots = PixelToggle(
+                describe_before_summary(window._get_preference(DESCRIBE_BEFORE_SUMMARY)))
+            self.describe_screenshots.toggled.connect(
+                lambda value: window._set_preference(DESCRIBE_BEFORE_SUMMARY, bool(value)))
+            service = config.AI_PROVIDERS[config.get_ai_provider()]["label"]
+            where = ("Your AI service runs on this computer, so nothing leaves it." if ai_service_is_local()
+                     else f"Screenshots go to {service} over the internet.")
+            layout.addWidget(_SettingCard(
+                "Describe screenshots before the summary",
+                "Sends each screenshot to your AI service so the summary can include what was on "
+                f"screen. {where}",
+                self.describe_screenshots))
 
         self.refresh()
         self.library.currentRowChanged.connect(lambda _row: self.update_actions())

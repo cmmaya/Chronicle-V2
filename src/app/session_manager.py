@@ -1015,10 +1015,16 @@ class SessionManager:
 
             if (SESSION.get('auto_summary_after_stop', False) and has_transcripts
                     and not self.db.get_summaries(session_id)):
+                note = None
+                if self._screenshot_context_enabled():  # BU235
+                    note = self._describe_screenshots(session_id)
                 self._update_status(f"Summarizing '{name}'…")
                 try:
                     self._summarize(session_id)
                     outcome['summarized'] = True
+                    if note:
+                        outcome['screenshots_note'] = note
+                        self._update_status(note, is_error=True)
                 except Exception as e:  # noqa: BLE001 - summary is optional
                     outcome['error'] = f'Auto summary failed: {e}'
                     self._update_status(f'Auto summary failed: {e}', is_error=True)
@@ -1421,15 +1427,38 @@ class SessionManager:
         self._update_status(f"Summarizing '{db_session['name']}'…")
         return self._summarize(session_id)
 
+    # -- screenshot context before the summary (BU235) ---------------------------
+
+    def _screenshot_context_enabled(self) -> bool:
+        """Settings → Summary → Describe screenshots before the summary."""
+        from ..screenshots.context_generator import DESCRIBE_BEFORE_SUMMARY, describe_before_summary
+        return describe_before_summary(self._audio_preference(DESCRIBE_BEFORE_SUMMARY, None))
+
+    def _describe_screenshots(self, session_id: int) -> Optional[str]:
+        """Describe the session's screenshots that have no AI context yet.
+        Returns a one-line note when some could not be described."""
+        from ..screenshots.context_generator import describe_missing_screenshots
+        try:
+            return describe_missing_screenshots(
+                self.db, session_id,
+                progress=lambda done, total: self._update_status(f"Describing screenshots {done}/{total}…"))
+        except Exception as e:  # noqa: BLE001 - the summary is made without them
+            logger.warning(f'Describing screenshots of session {session_id} failed: {e}')
+            return "Screenshots could not be described; the summary uses the transcript only."
+
     def _summarize(self, session_id: int) -> Dict[str, Any]:
+        from ..summarization.templates import session_screenshots_block
         transcripts = self.db.get_transcripts(session_id)
         full_transcript = ' '.join(t.get('text', '') for t in transcripts if t.get('text'))
         if not full_transcript.strip():
             raise ValueError('No transcript text to summarize')
+        screenshots = (session_screenshots_block(self.db, session_id)
+                       if self._screenshot_context_enabled() else '')
         summary = SummaryGenerator(db=self.db).generate_and_store(
             transcript=full_transcript,
             session_id=session_id,
-            summary_type='full'
+            summary_type='full',
+            screenshots=screenshots,
         )
         self.db.update_session(session_id, summary_status='summarized')
         try:

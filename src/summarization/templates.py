@@ -583,6 +583,68 @@ def import_template(path):
     return validate_template(data)
 
 
+# -- Screenshots block (BU235) -------------------------------------------------
+
+SCREENSHOT_LINE_CHARS = 300
+SCREENSHOTS_BLOCK_CHARS = 4000
+SCREENSHOTS_HEADING = (
+    "Screenshots taken during the session, with the time into the recording and what was on screen. "
+    "Use them only as supporting context for the transcript, for example to name a slide or a formula "
+    "that was shown but not read aloud:"
+)
+
+
+def _screenshot_text(row) -> str:
+    import json
+
+    text = (row.get("ai_summary") or "").strip()
+    if not text:
+        try:
+            visible = json.loads(row.get("visible_text") or "[]")
+        except ValueError:
+            visible = [row.get("visible_text")]
+        if isinstance(visible, str):
+            visible = [visible]
+        text = "; ".join(str(item).strip() for item in visible if item and str(item).strip()) \
+            if isinstance(visible, list) else ""
+    text = " ".join(text.split())
+    return text if len(text) <= SCREENSHOT_LINE_CHARS else text[:SCREENSHOT_LINE_CHARS - 1].rstrip() + "…"
+
+
+def screenshots_block(screenshots, session_start=None) -> str:
+    """One line per described screenshot, "[mm:ss] <what was on screen>", in
+    time order and capped in total length; "" when none has a description."""
+    lines, used = [], len(SCREENSHOTS_HEADING)
+    for row in sorted(screenshots, key=lambda row: row.get("timestamp") or 0):
+        text = _screenshot_text(row)
+        if not text:
+            continue
+        offset = max(0, int((row.get("timestamp") or 0) - (session_start or row.get("timestamp") or 0)))
+        line = f"[{offset // 60:02d}:{offset % 60:02d}] {text}"
+        if used + len(line) + 1 > SCREENSHOTS_BLOCK_CHARS:
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return SCREENSHOTS_HEADING + "\n" + "\n".join(lines) if lines else ""
+
+
+def session_screenshots_block(db, session_id) -> str:
+    session = db.get_session(session_id) or {}
+    return screenshots_block(db.get_screenshots(session_id), session.get("start_time"))
+
+
+def with_screenshots(template, block):
+    """``template`` with the screenshots block right after the transcript;
+    unchanged when there is no block."""
+    import dataclasses
+
+    marker = "{transcript}{context}"
+    if not block or marker not in template.user_template:
+        return template
+    return dataclasses.replace(
+        template, user_template=template.user_template.replace(marker, marker + "\n\n" + _escape(block), 1))
+
+
 def make_summary_template(record):
     if record["builtin"]:
         return TemplateRegistry.get_template(TemplateType(record["builtin"]))
@@ -590,8 +652,9 @@ def make_summary_template(record):
                           record.get("instructions") or "", record.get("example_output") or "")
 
 
-def generate_template_summary(db, session_id, record):
-    """Run a template on a transcript without saving any output."""
+def generate_template_summary(db, session_id, record, screenshots=False):
+    """Run a template on a transcript without saving any output. With
+    ``screenshots``, the stored screenshot descriptions go in too (BU235)."""
     from .generator import SummaryGenerator
 
     transcript = " ".join(row["text"] for row in db.get_transcripts(session_id) if row.get("text"))
@@ -600,7 +663,10 @@ def generate_template_summary(db, session_id, record):
     generator = SummaryGenerator(db=db)
     recording_date = generator._recording_date(session_id)
     context = {"Recording date": recording_date} if recording_date else None
-    return generator.generate(transcript, make_summary_template(record), context)
+    template = make_summary_template(record)
+    if screenshots:
+        template = with_screenshots(template, session_screenshots_block(db, session_id))
+    return generator.generate(transcript, template, context)
 
 
 def _heading_key(line: str) -> str:

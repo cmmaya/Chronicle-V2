@@ -426,3 +426,98 @@ The meaningful text in the image, in reading order, one entry per line or block.
                 logger.warning(f"Screenshot not found in database: {screenshot_path}")
         except Exception as e:
             logger.error(f"Failed to store screenshot context: {e}")
+
+
+# -- Describe screenshots before the summary (BU235) ---------------------------
+
+DESCRIBE_BEFORE_SUMMARY = "describe_screenshots_before_summary"  # preference; unset = by AI service
+DESCRIBE_WORKERS = 3
+DESCRIBE_TIME_LIMIT = 90  # seconds per screenshot
+IMAGE_BLIND_MESSAGE = ("Your AI model cannot read images; the summary uses the transcript only. "
+                       "Choose a model that supports images in Settings → AI.")
+
+
+def ai_service_is_local() -> bool:
+    """True when the AI service runs on this computer (Ollama, LM Studio, or a
+    custom server at a local address)."""
+    from urllib.parse import urlparse
+
+    from .. import config
+
+    name = config.get_ai_provider()
+    if name in ("ollama", "lmstudio"):
+        return True
+    if name != "custom":
+        return False
+    try:
+        host = (urlparse(config.get_ai_base_url(name)).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or host.endswith(".localhost")
+
+
+def describe_before_summary(value=None) -> bool:
+    """The Settings → Summary switch: the stored choice, or on by default only
+    for a local AI service (sending screenshots to a cloud service is opt-in)."""
+    return ai_service_is_local() if value is None else bool(value)
+
+
+def describe_missing_screenshots(db, session_id, progress=None, generator=None,
+                                 workers=DESCRIBE_WORKERS, time_limit=DESCRIBE_TIME_LIMIT):
+    """Give AI context to every screenshot of a session that has none yet.
+
+    Each screenshot is sent with the speech around it (there is no summary
+    yet), at most ``workers`` at a time, each given ``time_limit`` seconds;
+    ``progress(done, total)`` reports along the way. Never raises for a
+    screenshot that fails: returns a one-line note when some or all could not
+    be described, else None.
+    """
+    import time
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    from .metadata import transcript_window
+
+    rows = [row for row in db.get_screenshots(session_id) if not (row.get("ai_summary") or "").strip()]
+    if not rows:
+        return None
+    transcripts = db.get_transcripts(session_id)
+    generator = generator or ScreenshotContextGenerator(db)
+    report = progress or (lambda done, total: None)
+    total, done, failed = len(rows), 0, 0
+    report(0, total)
+    started = {}
+
+    def describe(row):
+        started[row["id"]] = time.monotonic()
+        excerpt = transcript_window(transcripts, row.get("timestamp") or 0) or None
+        return generator.generate_context(row["filepath"], None, excerpt, store=False)
+
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="describe-screenshots")
+    futures = {pool.submit(describe, row): row for row in rows}
+    pending = set(futures)
+    try:
+        while pending:
+            finished, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
+            now = time.monotonic()
+            late = {future for future in pending
+                    if now - started.get(futures[future]["id"], now) > time_limit}
+            pending -= late  # left to finish on their own; their result is not used
+            for future in finished | late:
+                row = futures[future]
+                try:
+                    if future in late:
+                        raise TimeoutError(f"no answer after {time_limit} s")
+                    generator._store_context(row["filepath"], future.result())
+                except Exception as error:  # noqa: BLE001 - the summary goes on without it
+                    failed += 1
+                    logger.warning("Could not describe screenshot %s: %s", row["filepath"], error)
+                done += 1
+                report(done, total)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    if failed == total:
+        return IMAGE_BLIND_MESSAGE
+    if failed:
+        return (f"{failed} of {total} screenshots could not be described; "
+                "the summary uses the others and the transcript.")
+    return None
