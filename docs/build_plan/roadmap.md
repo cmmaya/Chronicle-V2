@@ -1,4 +1,4 @@
-# Roadmap Execution Order (BU171–BU230)
+# Roadmap Execution Order (BU171–BU235)
 
 This file decides **what to build next and who builds it**. BU numbers are identifiers, not the order.
 Two AIs can work at once: one on **Lane A**, one on **Lane B**. Inside a lane, go top to bottom.
@@ -36,6 +36,26 @@ the owner asks for them and gives reference images.
 | 6 | BU228 | Custom Answer Modes | B | 🟡 | Create a mode and use it in the companion |
 | 7 | BU229 | Corporate Design System And Companion Restyle | Solo | 🔴 | **Reference images** + approve the design skill/system |
 | 8 | BU230 | Corporate Restyle Of Main Window, Settings And Dialogs | Solo | 🔴 | Review screenshots of each restyled screen |
+
+## Phase S — Summary templates (owner decision, 2026-12-08)
+
+**Next after Phase P's startable BUs** (Phase P's remaining BU229/BU230 are 🔴 and wait for the owner).
+Templates become lists of sections (title + one short instruction, with word limits); Chronicle's own
+sections (Overview, Key Points, Due Dates with calendar cards, Decisions, Open Questions) are reusable in
+any template. Settings gets a Summary page; the summary window switches template and regenerates; auto
+summaries can use screenshot context.
+
+Order: **BU231 alone first** (data model + one schema bump). Then BU232 and BU234 can run in parallel
+(BU232 owns `templates_dialog.py`, BU234 owns the summary-window methods in `window.py`). BU233 after
+BU232; BU235 last.
+
+| Order | BU | Name | Lane | Owner | What you provide / check |
+|---|---|---|---|---|---|
+| 1 | BU231 | Templates Made Of Sections | B | 🟢 | — |
+| 2 | BU232 | Template Editor With Section Rows | B | 🟡 | Create a template with + and a reused Due Dates section; try the limits |
+| 3 | BU234 | Switch Template And Regenerate In The Summary | A | 🟡 | Regenerate with another template, then Previous version |
+| 4 | BU233 | Settings → Summary Page | B | 🟡 | Change the default template and a folder default |
+| 5 | BU235 | Describe Screenshots Before The Summary | B | 🟡 | A slide never read aloud appears in the summary |
 
 ## Phase 1 — Foundations (autonomous)
 
@@ -167,6 +187,7 @@ BU219 solo, then Lane A: recording; Lane B: assistant/study, reminders.
 Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right before editing, small edit, commit and push right after):
 
 - `src/app/companion/*` (Phase P) — one view module per BU; the shell (`window.py`, `bridge.py`) changes only in BU223/BU224/BU229.
+- `src/summarization/templates.py`, `src/app/templates_dialog.py` (Phase S) — BU231 first; then one BU at a time per file.
 - `src/app/settings_dialog.py` — each BU adds its own card/page in its own method; never reformat other pages.
 - `src/app/window.py`, `src/app/start_session_popover.py` — add new methods; keep edits to existing ones minimal.
 - `src/storage/database.py` — schema migrations: bump `SCHEMA_VERSION` in a commit of its own, pushed immediately.

@@ -1,6 +1,10 @@
 # Current State
 
 ## Execution Status
+- **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
+  Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
+  (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
+  (BU234), screenshot context before auto summaries (BU235). Start with BU231.
 - **PRIORITY (owner, 2026-12-07): Phase P — companion window and new UI, BU223–BU230** (roadmap Phase P).
   Start with BU223 (shell), then BU224/BU225/BU226/BU227 in parallel, BU228 after BU227. BU229/BU230 are 🔴:
   ask the owner for reference images first. Already available to reuse: detached transcript window with

@@ -6,6 +6,7 @@ One row per Builder Unit. Status is read from each BU file; for older BUs whose 
 - **Track C — Chronicle Cloud** (BU206–BU218): **archived for the next phase** (owner decision, 2026-12-07). Files in `docs/build_plan/next_phase/`. BU213 (sync data model) was already Done and stays here.
 - **Track D — Mobile** (BU219–BU222): **archived for the next phase**. Files in `docs/build_plan/next_phase/`.
 - **Companion window and new UI** (BU223–BU230): **current priority** (owner, 2026-12-07) — roadmap Phase P.
+- **Summary templates** (BU231–BU235): section-based templates, Settings → Summary, regenerate in the summary, screenshot context before the summary (owner, 2026-12-08) — roadmap Phase S.
 
 **Execution order, parallel lanes and what needs the owner:** `docs/build_plan/roadmap.md`.
 User-facing descriptions of every feature live in `docs/features.md`.
@@ -243,3 +244,8 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU228 | Custom Answer Modes | Done (owner check pending) | BU227 | BU229 |
 | BU229 | Corporate Design System And Companion Restyle | Pending (🔴 needs reference images) | BU223–BU227 | BU230 |
 | BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |
+| BU231 | Templates Made Of Sections | Pending | BU193 | BU232 |
+| BU232 | Template Editor With Section Rows | Pending | BU231 | BU233 |
+| BU233 | Settings → Summary Page | Pending | BU232 | BU235 |
+| BU234 | Switch Template And Regenerate In The Summary | Pending | BU231 | None |
+| BU235 | Describe Screenshots Before The Summary | Pending | BU231, BU233 | None |
