@@ -8,7 +8,17 @@
 - **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
-  (BU234), screenshot context before auto summaries (BU235). BU231–BU234 done; next BU235.
+  (BU234), screenshot context before auto summaries (BU235). All of Phase S done (BU232–BU235 owner checks pending, collected in roadmap Phase 4).
+- BU235 done (owner check pending). `context_generator.py`: pref `describe_screenshots_before_summary` (unset =
+  on only for a local AI service: `ai_service_is_local()`, `describe_before_summary(value)`),
+  `describe_missing_screenshots(db, session_id, progress, generator, workers=3, time_limit=90)` (screenshots with
+  no `ai_summary`, nearby speech, no summary; returns a one-line note on failures, `IMAGE_BLIND_MESSAGE` when none
+  worked). `templates.py`: `screenshots_block` / `session_screenshots_block` / `with_screenshots(template, block)`
+  (inserted right after `{transcript}{context}`; "" -> template unchanged). Stop pipeline (`session_manager.py`):
+  `_screenshot_context_enabled()`, `_describe_screenshots()` before `_summarize`; `_summarize` passes the block to
+  `generate_and_store(screenshots=)`. `TemplateSessionManager`: auto summaries use the block when the switch is on;
+  Regenerate always uses stored descriptions and describes missing ones first only when on. Switch card on the
+  Summary page (`TemplatesPage.describe_screenshots`).
 - BU233 done (owner check pending). Settings page "Templates" is now **Summary** (`SettingsDialog.PAGES`,
   `_build_summary`). `TemplatesPage` (templates_dialog.py) = cards: Default template (`global_default`), Folder
   defaults (`folder` + `folder_default`, "Use default template"), Templates (`library` QListWidget, `buttons`

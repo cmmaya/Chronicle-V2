@@ -2201,3 +2201,26 @@ Checked with two real calls on the owner's answer model.
 - Owner check: Settings → Summary: change the default template, create one with Create template, set a folder
   default, and check a new session's summary in that folder uses it.
 
+## 2026-12-08 — BU235 Describe Screenshots Before The Summary (Lane B)
+- `src/screenshots/context_generator.py`: `describe_missing_screenshots` runs `generate_context(store=False)` in a
+  3-worker pool, stores each result on the calling thread, and gives each screenshot 90 s from when it starts; a
+  late one is abandoned (its thread ends on the HTTP timeout, its result is ignored). The pool is shut down without
+  waiting, so a hanging model never holds the summary. All failed -> the spec's "Your AI model cannot read
+  images…" line; some failed -> "N of M screenshots could not be described…". Notes pictures are rows of
+  `screenshots`, so they are covered.
+- `src/summarization/templates.py`: screenshots block, one line per described screenshot ("[mm:ss] text", the AI
+  summary or else the visible text, 300 chars each, 4000 in total), placed right after the transcript with the
+  instruction to use it only as supporting context. Without a block the prompt is byte-identical (BU231 baseline).
+- Decision on the two spec lines ("switch off: prompt identical" / "Regenerate also uses the stored
+  descriptions"): automatic summaries add the block only when the switch is on; Regenerate always adds stored
+  descriptions (text only, no images sent) and describes missing ones first only when the switch is on. Try on a
+  session (preview) does not add them.
+- `session_manager.py` (additive): describe step before "Summarizing…", note shown after the summary is stored
+  (`outcome['screenshots_note']`). `generator.py`: `generate_and_store(screenshots=)`.
+- Settings → Summary: "Describe screenshots before the summary" switch; its line says where screenshots go
+  ("Your AI service runs on this computer…" or "Screenshots go to <service> over the internet.").
+- Tests: tests/test_bu235.py (8). Full suite: 1823 passed (test_summary.py ignored).
+- Owner check: record a session with screenshots / notes pictures of a slide never read aloud, stop with
+  auto-summary on (and the switch on), check the summary mentions the slide and each screenshot has context in the
+  viewer.
+
