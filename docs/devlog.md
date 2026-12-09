@@ -2131,7 +2131,7 @@ Checked with two real calls on the owner's answer model.
   Nothing is truncated; over-limit templates still run and only fail validation when saved again.
 - `window.py`: custom summaries parse with `parse_template_summary`; `build_summary_section(kind=)`.
   `templates_dialog.py`: old editor maps title lines to sections (BU232 replaces it).
-- Tests: tests/test_bu231.py (24); test_bu193 updated for the stored format (guidance now in the user message);
+- Tests: tests/test_bu231.py (22); test_bu193 updated for the stored format (guidance now in the user message);
   test_bu213 checks `SCHEMA_VERSION` instead of 14 and gives its templates a section. Full suite: 1798 passed
   (test_summary.py ignored).
 

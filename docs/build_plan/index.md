@@ -246,7 +246,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU229 | Corporate Design System And Companion Restyle | Pending (🔴 needs reference images) | BU223–BU227 | BU230 |
 | BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |
 | BU231 | Templates Made Of Sections | Done | BU193 | BU232 |
-| BU232 | Template Editor With Section Rows | Pending | BU231 | BU233 |
+| BU232 | Template Editor With Section Rows | In Progress (Lane B) | BU231 | BU233 |
 | BU233 | Settings → Summary Page | Pending | BU232 | BU235 |
 | BU234 | Switch Template And Regenerate In The Summary | Pending | BU231 | None |
 | BU235 | Describe Screenshots Before The Summary | Pending | BU231, BU233 | None |
