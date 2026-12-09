@@ -3,17 +3,21 @@
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
-    QVBoxLayout, QWidget,
+    QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+    QScrollArea, QToolButton, QVBoxLayout, QWidget,
 )
 from shiboken6 import isValid
 
 from ..rag.indexer import index_session_content
 from ..summarization.templates import (
-    export_template, generate_template_summary, import_template, validate_template,
+    GUIDANCE_MAX_CHARS, GUIDANCE_MAX_WORDS, INSTRUCTION_MAX_CHARS, INSTRUCTION_MAX_WORDS, MAX_SECTIONS,
+    SECTION_TITLE_MAX_CHARS, SECTION_TITLE_MAX_WORDS, TEMPLATE_NAME_MAX_CHARS, TEMPLATE_NAME_MAX_WORDS,
+    Section, builtin_sections, export_template, generate_template_summary, import_template, load_sections,
+    template_problems, validate_template,
 )
 from .session_manager import SessionManager
 
@@ -62,63 +66,325 @@ def fill_template_combo(combo, templates, selected=None, fallback=None):
     combo.setCurrentIndex(max(0, combo.findData(selected)))
 
 
+# One line on what each of Chronicle's own sections does (BU232 reuse menu).
+BUILTIN_SECTION_HELP = {
+    "overview": "One short paragraph on the main topic.",
+    "key_points": "3–7 distinct points from the session.",
+    "due_dates": "Every stated deadline; becomes calendar cards you can click.",
+    "decisions": "Only decisions that were clearly stated.",
+    "open_questions": "Questions and unclear points the speakers raised.",
+}
+
+
+def _limited(edit, limit):
+    """Stop ``edit`` accepting text past ``limit`` characters without cutting
+    text that is already longer (templates from before the limits)."""
+    edit.setMaxLength(max(limit, len(edit.text())))
+    edit.textChanged.connect(lambda text: edit.setMaxLength(max(limit, len(text))))
+
+
+def _word_counter(text, limit):
+    words = len(text.split())
+    color = "#E06C6C" if words > limit else "#8EA7D8"
+    return f'<span style="color:{color};">{words}/{limit} words</span>'
+
+
+class SectionRow(QWidget):
+    """One section of a template: title | instruction | ↑ ↓ ✕."""
+
+    changed = Signal()
+    move_requested = Signal(object, int)
+    remove_requested = Signal(object)
+    enter_pressed = Signal(object)
+
+    def __init__(self, section, readonly=False, parent=None):
+        super().__init__(parent)
+        self.kind = section.kind
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.title = QLineEdit(section.title)
+        self.title.setPlaceholderText("Section title")
+        self.title.setToolTip(f"Up to {SECTION_TITLE_MAX_WORDS} words.")
+        _limited(self.title, SECTION_TITLE_MAX_CHARS)
+        self.title.setReadOnly(readonly)
+        self.title.textChanged.connect(self.changed)
+        layout.addWidget(self.title, 2)
+        self.instruction = None
+        self.counter = None
+        if section.builtin:
+            badge = QLabel("📅" if section.kind == "due_dates" else "★")
+            badge.setToolTip("One of Chronicle's own sections. You can rename it; its rules stay.")
+            layout.addWidget(badge)
+            rules = QLabel(f"Chronicle's rules: {BUILTIN_SECTION_HELP[section.kind]}")
+            rules.setWordWrap(True)
+            rules.setStyleSheet("QLabel { color: #8EA7D8; }")
+            layout.addWidget(rules, 4)
+        else:
+            self.instruction = QLineEdit(section.instruction)
+            self.instruction.setPlaceholderText("What should this section say?")
+            self.instruction.setToolTip(f"Up to {INSTRUCTION_MAX_WORDS} words.")
+            _limited(self.instruction, INSTRUCTION_MAX_CHARS)
+            self.instruction.setReadOnly(readonly)
+            self.instruction.textChanged.connect(self.changed)
+            self.instruction.textChanged.connect(self._count)
+            self.instruction.returnPressed.connect(lambda: self.enter_pressed.emit(self))
+            self.counter = QLabel()
+            self.counter.setTextFormat(Qt.RichText)
+            layout.addWidget(self.instruction, 4)
+            layout.addWidget(self.counter)
+            self._count()
+        self.up = QToolButton(text="↑", toolTip="Move up (Alt+↑)")
+        self.down = QToolButton(text="↓", toolTip="Move down (Alt+↓)")
+        self.remove = QToolButton(text="✕", toolTip="Remove this section")
+        self.up.clicked.connect(lambda: self.move_requested.emit(self, -1))
+        self.down.clicked.connect(lambda: self.move_requested.emit(self, 1))
+        self.remove.clicked.connect(lambda: self.remove_requested.emit(self))
+        for button in (self.up, self.down, self.remove):
+            button.setFocusPolicy(Qt.NoFocus)  # Tab goes title -> instruction -> next row
+            button.setEnabled(not readonly)
+            layout.addWidget(button)
+        if not readonly:
+            for key, step in (("Alt+Up", -1), ("Alt+Down", 1)):
+                shortcut = QShortcut(QKeySequence(key), self)
+                shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+                shortcut.activated.connect(lambda step=step: self.move_requested.emit(self, step))
+
+    def _count(self):
+        self.counter.setText(_word_counter(self.instruction.text(), INSTRUCTION_MAX_WORDS))
+
+    def section(self):
+        instruction = self.instruction.text().strip() if self.instruction else ""
+        return Section(self.title.text().strip(), instruction, self.kind)
+
+    def is_empty(self):
+        return self.instruction is not None and not self.title.text().strip() and not self.instruction.text().strip()
+
+
 class TemplateEditor(QDialog):
+    """New / Edit template: a name, then one row per section (BU232)."""
+
     def __init__(self, window, record, parent):
         super().__init__(parent)
         self.window = window
+        self.db = window.session_manager.db
         self.record = record
         self.saved_id = None
-        readonly = bool(record.get("builtin"))
-        self.setWindowTitle("Built-in template" if readonly else "Edit template")
-        self.resize(560, 560)
+        self.rows = []
+        self.readonly = bool(record.get("builtin"))
+        self.setWindowTitle("Built-in template" if self.readonly
+                            else "Edit template" if record.get("id") else "New template")
+        self.resize(760, 560)
         layout = QVBoxLayout(self)
-        form = QFormLayout()
-        layout.addLayout(form)
-        self.name = QLineEdit(record.get("name", ""))
-        self.icon = QLineEdit(record.get("icon", ""))
-        self.icon.setPlaceholderText("Optional emoji or symbol")
-        self.instructions = QPlainTextEdit(record.get("instructions", ""))
-        self.instructions.setPlaceholderText("Describe what the summary should include.")
-        self.sections = QPlainTextEdit("\n".join(section["title"] for section in record.get("sections", [])))
-        self.sections.setPlaceholderText("Optional. Enter one heading per line.")
-        self.example = QPlainTextEdit(record.get("example_output", ""))
-        self.example.setPlaceholderText("Optional. Show what a finished summary should look like.")
-        for label, field in (
-            ("&Name", self.name), ("&Icon", self.icon), ("&Instructions", self.instructions),
-            ("&Sections", self.sections), ("&Example output", self.example),
-        ):
-            field.setReadOnly(readonly)
-            form.addRow(label, field)
 
-        preview_note = QLabel("Preview sends the transcript to the AI service configured in Settings.")
+        top = QHBoxLayout()
+        self.name = QLineEdit(record.get("name", ""))
+        self.name.setPlaceholderText("Weekly standup")
+        self.name.setToolTip(f"Up to {TEMPLATE_NAME_MAX_WORDS} words.")
+        _limited(self.name, TEMPLATE_NAME_MAX_CHARS)
+        self.icon = QLineEdit(record.get("icon", ""))
+        self.icon.setPlaceholderText("Icon")
+        self.icon.setToolTip("Optional emoji or symbol shown before the name.")
+        self.icon.setMaxLength(max(4, len(self.icon.text())))
+        self.icon.setFixedWidth(64)
+        name_label = QLabel("&Name")
+        name_label.setBuddy(self.name)
+        top.addWidget(name_label)
+        top.addWidget(self.name, 1)
+        top.addWidget(self.icon)
+        layout.addLayout(top)
+
+        header = QLabel("Each row is one section of the summary: a title and what it should say.")
+        header.setWordWrap(True)
+        layout.addWidget(header)
+        rows_widget = QWidget()
+        self.rows_layout = QVBoxLayout(rows_widget)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(rows_widget)
+        layout.addWidget(scroll, 1)
+
+        add_row = QHBoxLayout()
+        add_row.addStretch(1)
+        self.add_button = QToolButton(text="+")
+        self.add_button.setPopupMode(QToolButton.MenuButtonPopup)
+        self.add_button.setToolTip("Add a section. The arrow reuses one of Chronicle's sections "
+                                   "or a section from your other templates.")
+        self.add_button.clicked.connect(lambda: self.add_row())
+        self.reuse_menu = QMenu("Reuse a section", self)
+        self.reuse_menu.aboutToShow.connect(self._fill_reuse_menu)
+        self.add_button.setMenu(self.reuse_menu)
+        add_row.addWidget(self.add_button)
+        layout.addLayout(add_row)
+
+        self.problem = QLabel()
+        self.problem.setWordWrap(True)
+        self.problem.setStyleSheet("QLabel { color: #E06C6C; }")
+        layout.addWidget(self.problem)
+
+        guidance_label = QLabel("Extra &guidance (optional), applied to the whole summary:")
+        # A built-in's stored instructions are its whole prompt, not guidance.
+        self.guidance = QPlainTextEdit("" if self.readonly else record.get("instructions", ""))
+        self.guidance.setPlaceholderText("For example: Keep it short and use plain words.")
+        self.guidance.setFixedHeight(64)
+        self.guidance.textChanged.connect(self._refresh)
+        guidance_label.setBuddy(self.guidance)
+        self.guidance_counter = QLabel()
+        self.guidance_counter.setTextFormat(Qt.RichText)
+        guidance_row = QHBoxLayout()
+        guidance_row.addWidget(guidance_label, 1)
+        guidance_row.addWidget(self.guidance_counter)
+        layout.addLayout(guidance_row)
+        layout.addWidget(self.guidance)
+
+        preview_note = QLabel("Try on a session sends that session's transcript to the AI service "
+                              "chosen in Settings → AI.")
         preview_note.setWordWrap(True)
         layout.addWidget(preview_note)
+        bottom = QHBoxLayout()
         self.try_button = QPushButton("Try on a session")
         self.try_button.clicked.connect(self.preview)
-        layout.addWidget(self.try_button)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.Close if readonly else QDialogButtonBox.Save | QDialogButtonBox.Cancel
-        )
-        buttons.accepted.connect(self.save)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        bottom.addWidget(self.try_button)
+        bottom.addStretch(1)
+        self.buttons = QDialogButtonBox()
+        self.duplicate_button = self.buttons.addButton("Duplicate to edit", QDialogButtonBox.ActionRole)
+        self.duplicate_button.clicked.connect(self.duplicate)
+        self.cancel_button = self.buttons.addButton(QDialogButtonBox.Cancel)
+        self.save_button = self.buttons.addButton(QDialogButtonBox.Save)
+        self.save_button.clicked.connect(self.save)
+        self.cancel_button.clicked.connect(self.reject)
+        bottom.addWidget(self.buttons)
+        layout.addLayout(bottom)
+
+        self.name.textChanged.connect(self._refresh)
+        self._load(record)
+
+    # -- rows -----------------------------------------------------------------
+
+    def _load(self, record):
+        for row in list(self.rows):
+            self._drop(row)
+        sections = load_sections(record["sections"]) if record.get("sections") else [Section("")]
+        for section in sections:
+            self.add_row(section, focus=False)
+        for field in (self.name, self.icon):
+            field.setReadOnly(self.readonly)
+        self.guidance.setReadOnly(self.readonly)
+        self.duplicate_button.setVisible(self.readonly)
+        self.save_button.setVisible(not self.readonly)
+        self.cancel_button.setText("Close" if self.readonly else "Cancel")
+        self._refresh()
+
+    def add_row(self, section=None, focus=True):
+        if len(self.rows) >= MAX_SECTIONS:
+            return None
+        row = SectionRow(section or Section(""), self.readonly)
+        row.changed.connect(self._refresh)
+        row.move_requested.connect(self.move_row)
+        row.remove_requested.connect(self.remove_row)
+        row.enter_pressed.connect(self._enter_in_row)
+        self.rows.append(row)
+        self.rows_layout.insertWidget(len(self.rows) - 1, row)
+        self._relayout()
+        if focus:
+            row.title.setFocus()
+        return row
+
+    def _enter_in_row(self, row):
+        if row is self.rows[-1]:
+            self.add_row()
+
+    def move_row(self, row, step):
+        index = self.rows.index(row)
+        target = index + step
+        if not 0 <= target < len(self.rows):
+            return
+        self.rows.insert(target, self.rows.pop(index))
+        self.rows_layout.removeWidget(row)
+        self.rows_layout.insertWidget(target, row)
+        self._relayout()
+        (row.instruction if row.instruction and row.instruction.hasFocus() else row.title).setFocus()
+
+    def remove_row(self, row):
+        self._drop(row)
+        self._relayout()
+
+    def _drop(self, row):
+        self.rows.remove(row)
+        self.rows_layout.removeWidget(row)
+        row.hide()
+        row.deleteLater()
+
+    def _relayout(self):
+        previous = self.name
+        for index, row in enumerate(self.rows):
+            row.up.setEnabled(not self.readonly and index > 0)
+            row.down.setEnabled(not self.readonly and index < len(self.rows) - 1)
+            for field in (row.title, row.instruction):
+                if field is not None:
+                    QWidget.setTabOrder(previous, field)
+                    previous = field
+        QWidget.setTabOrder(previous, self.guidance)
+        self._refresh()
+
+    def _fill_reuse_menu(self):
+        self.reuse_menu.clear()
+        self.reuse_menu.addSection("Chronicle sections")
+        for section in builtin_sections():
+            action = self.reuse_menu.addAction(f"{section.title} — {BUILTIN_SECTION_HELP[section.kind]}")
+            action.triggered.connect(lambda _=False, section=section: self.add_row(section))
+        others = [record for record in self.db.list_templates()
+                  if not record["builtin"] and record["id"] != self.record.get("id")]
+        if others:
+            self.reuse_menu.addSection("From your templates")
+        for record in others:
+            submenu = self.reuse_menu.addMenu(f"{record['icon']} {record['name']}".strip())
+            for section in load_sections(record["sections"]):
+                action = submenu.addAction(section.title)
+                action.triggered.connect(lambda _=False, section=section: self.add_row(section))
+
+    # -- state ----------------------------------------------------------------
+
+    def sections(self):
+        return [row.section() for row in self.rows if not row.is_empty()]
+
+    def _draft(self):
+        return {
+            "name": self.name.text(), "icon": self.icon.text(),
+            "instructions": self.guidance.toPlainText(), "sections": self.sections(),
+            "example_output": self.record.get("example_output", ""),
+        }
+
+    def _refresh(self):
+        guidance = self.guidance.toPlainText()
+        over = len(guidance.split()) > GUIDANCE_MAX_WORDS or len(guidance) > GUIDANCE_MAX_CHARS
+        self.guidance_counter.setText(("Shorten this to save · " if over else "")
+                                      + _word_counter(guidance, GUIDANCE_MAX_WORDS))
+        self.add_button.setEnabled(not self.readonly and len(self.rows) < MAX_SECTIONS)
+        if self.readonly:
+            self.problem.setText("Built-in templates can't be changed. Click Duplicate to edit a copy.")
+            return
+        problems = template_problems(self._draft())
+        self.problem.setText(problems[0] if problems else "")
+        self.save_button.setEnabled(not problems)
 
     def values(self):
-        # One title per line; a title that already exists keeps its section.
-        existing = {section["title"]: section for section in self.record.get("sections", [])}
-        sections = [existing.get(line.strip(), line) for line in self.sections.toPlainText().splitlines()]
-        return validate_template({
-            "name": self.name.text(), "icon": self.icon.text(),
-            "instructions": self.instructions.toPlainText(),
-            "sections": sections,
-            "example_output": self.example.toPlainText(),
-        })
+        return validate_template(self._draft())
+
+    def duplicate(self):
+        self.record = {**self.record, "id": None, "builtin": None, "instructions": "",
+                       "name": f"{self.record['name']} copy"}
+        self.readonly = False
+        self.name.setText(self.record["name"])
+        self.setWindowTitle("New template")
+        self._load(self.record)
+        self.name.setFocus()
+        self.name.selectAll()
 
     def save(self):
         try:
-            self.saved_id = self.window.session_manager.db.save_template(
-                self.values(), self.record.get("id"),
-            )
+            self.saved_id = self.db.save_template(self.values(), self.record.get("id"))
         except Exception as error:
             show_template_error(self, error)
         else:
@@ -282,6 +548,7 @@ class TemplatesPage(QWidget):
         record = self.selected()
         if record:
             self.open_editor({**record, "id": None, "builtin": None,
+                              "instructions": "" if record["builtin"] else record["instructions"],
                               "name": f"{record['name']} copy"})
 
     def delete(self):
