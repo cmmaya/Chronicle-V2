@@ -23,7 +23,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .templates_dialog import TemplateSessionManager, fill_template_combo, show_template_error
+from .templates_dialog import TemplateSessionManager, fill_template_combo
 from .documents_dialog import SessionDocumentsDialog
 from .action_items_dialog import ActionItemsDialog
 from .start_session_popover import StartSessionPopover, default_session_name
@@ -144,6 +144,14 @@ def build_summary_section(title: str, body: str, link_for=None, kind=None):
         for entry in entries
     ]
     return PixelCollapsibleSection(title, body, body_widget=PixelDueDateList(cards)), cards
+
+
+def regenerate_error_text(error) -> str:
+    """One line for a failed Regenerate (BU234): what happened and what to do."""
+    if isinstance(error, ValueError):
+        return str(error)
+    return (f"Could not make a new summary ({error}). The summary below is unchanged. "
+            "Check Settings → AI and try again.")
 
 
 @dataclass
@@ -2232,7 +2240,13 @@ class MainWindow(QMainWindow):
         """Handle double-click on a session row to view summary."""
         self._show_session_summary(row)
     
-    def _add_summary_template_controls(self, layout, dialog, session_id, session_name, applied):
+    def _add_summary_template_controls(self, layout, dialog, session_id, made_with, refresh):
+        """Template dropdown, Regenerate and Previous version (BU234).
+
+        ``made_with`` is the template that made the shown summary (None when
+        it was deleted). ``refresh()`` re-renders the summary in place and
+        returns the template that made the summary now shown.
+        """
         from shiboken6 import isValid
 
         db = self.session_manager.db
@@ -2240,37 +2254,64 @@ class MainWindow(QMainWindow):
         label = QLabel("&Template")
         label.setStyleSheet("QLabel { color: #FFF0BF; background: transparent; }")
         combo = QComboBox()
+        combo.setToolTip("The template that made this summary is selected. Pick another and click "
+                         "Regenerate to rewrite the summary with it.")
         label.setBuddy(combo)
-        selected = applied or db.resolve_summary_template(session_id)
-        fill_template_combo(combo, db.list_templates(), selected["id"])
+        fill_template_combo(combo, db.list_templates(),
+                            (made_with or db.resolve_summary_template(session_id))["id"])
         regenerate = QPushButton("Regenerate")
-        regenerate.setToolTip("Send this session transcript to your configured AI model.")
+        regenerate.setToolTip("Send this session transcript to your configured AI model. "
+                              "The current summary stays until the new one is ready.")
         row.addWidget(label)
         row.addWidget(combo, 1)
         row.addWidget(regenerate)
         layout.addLayout(row)
 
+        status_row = QHBoxLayout()
+        status = QLabel()
+        status.setWordWrap(True)
+        status.setStyleSheet("QLabel { color: #FFE9A8; background: transparent; }")
+        status.hide()
+        previous = QLabel('<a href="#previous" style="color:#FFF0BF;">Previous version</a>')
+        previous.setTextFormat(Qt.RichText)
+        previous.setToolTip("Show the summary from before the last Regenerate. "
+                            "The one shown now is kept, so you can switch back.")
+        previous.setVisible(db.get_previous_summary(session_id) is not None)
+        status_row.addWidget(status, 1)
+        status_row.addWidget(previous, 0, Qt.AlignRight)
+        layout.addLayout(status_row)
+
+        def show_status(text):
+            status.setText(text)
+            status.setVisible(bool(text))
+
+        def set_busy(busy):
+            combo.setEnabled(not busy)
+            regenerate.setEnabled(not busy)
+            previous.setEnabled(not busy)
+            regenerate.setText("Generating…" if busy else "Regenerate")
+
+        def show_made_with(template):
+            if template is not None:
+                combo.setCurrentIndex(max(0, combo.findData(template["id"])))
+
         def done(result, error):
             def apply():
                 if not isValid(dialog) or not dialog.isVisible():
                     return
+                set_busy(False)
                 if error is not None:
-                    combo.setEnabled(True)
-                    regenerate.setEnabled(True)
-                    regenerate.setText("Regenerate")
-                    show_template_error(dialog, error)
+                    show_status(regenerate_error_text(error))
                     return
-                dialog.destroyed.connect(
-                    lambda: QTimer.singleShot(0, lambda: self._open_summary_window(session_id, session_name))
-                )
-                dialog.close()
+                show_status("")
+                show_made_with(refresh())
+                previous.show()
             self._post_to_ui(apply)
 
         def start():
             template_id = combo.currentData()
-            combo.setEnabled(False)
-            regenerate.setEnabled(False)
-            regenerate.setText("Generating…")
+            set_busy(True)
+            show_status("Generating… the summary below stays until the new one is ready.")
             try:
                 self.session_manager.submit_job(
                     f"regenerate summary for session {session_id}",
@@ -2280,7 +2321,51 @@ class MainWindow(QMainWindow):
             except Exception as error:
                 done(None, error)
 
+        def swap(_link=None):
+            try:
+                db.swap_previous_summary(session_id)
+            except Exception as error:  # noqa: BLE001 - shown as one line
+                logger.warning(f"Could not switch summary versions: {error}")
+                show_status("Could not switch to the previous version. Close the summary and try again.")
+                return
+            show_status("")
+            show_made_with(refresh())
+            try:
+                from ..rag.indexer import index_session_content
+                self.session_manager.submit_job(
+                    f"index summary for session {session_id}",
+                    lambda: index_session_content(db, session_id), lambda *_: None)
+            except Exception as error:  # noqa: BLE001 - search catches up on the next index
+                logger.warning(f"Could not re-index the summary: {error}")
+
         regenerate.clicked.connect(start)
+        previous.linkActivated.connect(swap)
+
+    @staticmethod
+    def _summary_view_data(db, summary):
+        """``(made with name, template or None, [(title, body, kind), ...])``
+        for a stored summary. Sections render by kind (BU231): the template's
+        sections, kept with the summary, decide where due-date cards go."""
+        content = summary.get('content', '')
+        summary_type = summary.get('summary_type') or 'full'
+        if not summary_type.startswith('template:'):
+            template = next((row for row in db.list_templates() if row['builtin'] == summary_type), None)
+            name = template['name'] if template else summary_type
+            return name, template, [(title, body, None) for title, body in parse_summary_sections(content)]
+        template = db.get_template(int(summary_type.partition(':')[2]))
+        if template is not None:
+            name = template['name']
+        else:
+            name = f"{summary.get('template_name') or 'Template'} (deleted)"
+        if summary.get('template_sections'):
+            sections = load_sections(summary['template_sections'])
+        elif template is not None and not template['builtin']:
+            sections = load_sections(template['sections'])
+        elif template is None:
+            return name, None, [(title, body, None) for title, body in parse_custom_summary(content)]
+        else:
+            return name, template, [(title, body, None) for title, body in parse_summary_sections(content)]
+        return name, template, parse_template_summary(content, sections)
 
     def _open_summary_window(self, session_id: int, session_name: str) -> bool:
         """Open the summary for a session as a collapsible, scalable view (BU100).
@@ -2296,9 +2381,10 @@ class MainWindow(QMainWindow):
             self._present_window(existing)
             return True
         try:
-            summaries = self.session_manager.db.get_summaries(session_id)
+            db = self.session_manager.db
+            summary = db.current_summary(session_id)
 
-            if not summaries:
+            if summary is None:
                 QMessageBox.information(
                     self,
                     'No Summary',
@@ -2306,15 +2392,6 @@ class MainWindow(QMainWindow):
                     "Please transcribe and summarize the session first."
                 )
                 return False
-
-            # A template run becomes the displayed summary. Legacy sessions
-            # keep their original view until a new template is applied.
-            template_runs = [row for row in summaries if row['summary_type'].startswith('template:')]
-            summary = max(template_runs, key=lambda row: row['id']) if template_runs else summaries[0]
-            summary_content = summary.get('content', '')
-            summary_type = summary.get('summary_type', 'full')
-            model_used = summary.get('model_used', 'unknown')
-            created_at = summary.get('created_at')
 
             dialog = QDialog(self)
             dialog.setWindowTitle(f"Summary - {session_name}")
@@ -2355,29 +2432,20 @@ class MainWindow(QMainWindow):
             name_label.setStyleSheet("QLabel { color: #FFF0BF; background: transparent; }")
             layout.addWidget(name_label)
 
-            db = self.session_manager.db
-            applied = db.get_template(int(summary_type.partition(':')[2])) if template_runs else None
-            template_name = applied["name"] if applied else ("Deleted template" if template_runs else summary_type)
-            meta_bits = [f"Type: {template_name}", f"Model: {model_used}"]
-            if created_at:
-                from datetime import datetime
-                meta_bits.append(
-                    datetime.fromtimestamp(created_at).strftime('%Y-%m-%d %H:%M')
-                )
-            meta_label = QLabel("   ·   ".join(meta_bits))
+            def meta_text(summary, made_with):
+                bits = [f"Made with: {made_with}", f"Model: {summary.get('model_used') or 'unknown'}"]
+                if summary.get('created_at'):
+                    bits.append(datetime.fromtimestamp(summary['created_at']).strftime('%Y-%m-%d %H:%M'))
+                return "   ·   ".join(bits)
+
+            made_with, applied, _ = self._summary_view_data(db, summary)
+            meta_label = QLabel(meta_text(summary, made_with))
             meta_label.setWordWrap(True)
             meta_label.setStyleSheet("QLabel { color: #8EA7D8; background: transparent; }")
             layout.addWidget(meta_label)
 
-            self._add_summary_template_controls(layout, dialog, session_id, session_name, applied)
-            if applied is not None and not applied["builtin"]:
-                sections_data = parse_template_summary(summary_content, load_sections(applied["sections"]))
-            elif template_runs and applied is None:
-                sections_data = [(title, body, None) for title, body in parse_custom_summary(summary_content)]
-            else:
-                sections_data = [(title, body, None) for title, body in parse_summary_sections(summary_content)]
-
-            # Scrolling column of collapsible sections.
+            # Scrolling column of collapsible sections, re-rendered in place
+            # after Regenerate or Previous version (BU234).
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -2393,55 +2461,67 @@ class MainWindow(QMainWindow):
                     logger.warning(f"Could not read calendar link: {e}")
                     return None
 
+            # "Event created ... Open" after a due date is sent (BU133).
+            calendar_status = QLabel()
+            calendar_status.setTextFormat(Qt.RichText)
+            calendar_status.setOpenExternalLinks(True)
+            calendar_status.setWordWrap(True)
+            calendar_status.setStyleSheet("QLabel { color: #FFE9A8; background: transparent; }")
+            calendar_status.hide()
+
+            def show_created(link):
+                import html
+                text = "Event created in Google Calendar."
+                href = (link or {}).get('html_link')
+                if href:
+                    text += (f' <a href="{html.escape(href, quote=True)}"'
+                             ' style="color:#FFF0BF;">Open</a>')
+                calendar_status.setText(theme.remap(text))
+                calendar_status.show()
+
             sections = []
-            due_sender = None
-            for title, body, kind in sections_data:
-                section, due_cards = build_summary_section(title, body, link_for, kind)
-                if due_cards and due_sender is None:
-                    session_row = db.get_session(session_id) or {}
-                    started = session_row.get('start_time')
-                    due_sender = DueDateSender(
-                        self, db, session_id, session_name,
-                        datetime.fromtimestamp(started).date() if started else None,
-                        dialog,
-                    )
-                for card in due_cards:
-                    due_sender.attach(card)
-                sections.append(section)
-                container_layout.addWidget(section)
+            due_senders = []
 
-            if not sections:
-                empty_label = QLabel("This summary is empty.")
-                empty_label.setAlignment(Qt.AlignCenter)
-                empty_label.setStyleSheet("QLabel { color: #8EA7D8; background: transparent; }")
-                container_layout.addWidget(empty_label)
+            def render():
+                shown = db.current_summary(session_id)
+                made_with, template, sections_data = self._summary_view_data(db, shown)
+                meta_label.setText(meta_text(shown, made_with))
+                while container_layout.count():
+                    widget = container_layout.takeAt(0).widget()
+                    if widget is not None:
+                        widget.deleteLater()
+                sections.clear()
+                for title, body, kind in sections_data:
+                    section, due_cards = build_summary_section(title, body, link_for, kind)
+                    if due_cards and not due_senders:
+                        session_row = db.get_session(session_id) or {}
+                        started = session_row.get('start_time')
+                        due_senders.append(DueDateSender(
+                            self, db, session_id, session_name,
+                            datetime.fromtimestamp(started).date() if started else None,
+                            dialog,
+                        ))
+                        due_senders[0].event_created.connect(show_created)
+                    for card in due_cards:
+                        due_senders[0].attach(card)
+                    sections.append(section)
+                    container_layout.addWidget(section)
+                if not sections:
+                    empty_label = QLabel("This summary is empty.")
+                    empty_label.setAlignment(Qt.AlignCenter)
+                    empty_label.setStyleSheet("QLabel { color: #8EA7D8; background: transparent; }")
+                    container_layout.addWidget(empty_label)
+                container_layout.addStretch(1)
+                scale = self.SUMMARY_SCALES[getattr(self, '_summary_scale_index', 1)]
+                for section in sections:
+                    section.set_scale(scale)
+                return template
 
-            container_layout.addStretch(1)
+            self._add_summary_template_controls(layout, dialog, session_id, applied, render)
+            render()
             scroll.setWidget(container)
             layout.addWidget(scroll, 1)
-
-            if due_sender is not None:
-                # "Event created ... Open" after a due date is sent (BU133).
-                calendar_status = QLabel()
-                calendar_status.setTextFormat(Qt.RichText)
-                calendar_status.setOpenExternalLinks(True)
-                calendar_status.setWordWrap(True)
-                calendar_status.setStyleSheet(
-                    "QLabel { color: #FFE9A8; background: transparent; }")
-                calendar_status.hide()
-                layout.addWidget(calendar_status)
-
-                def show_created(link):
-                    import html
-                    text = "Event created in Google Calendar."
-                    href = (link or {}).get('html_link')
-                    if href:
-                        text += (f' <a href="{html.escape(href, quote=True)}"'
-                                 ' style="color:#FFF0BF;">Open</a>')
-                    calendar_status.setText(theme.remap(text))
-                    calendar_status.show()
-
-                due_sender.event_created.connect(show_created)
+            layout.addWidget(calendar_status)
 
             # Bottom bar: deploy / undeploy everything, then close.
             bottom_row = QHBoxLayout()

@@ -182,7 +182,7 @@ def test_custom_sections_keep_intro_and_custom_headings():
     ]
 
 
-def test_regenerate_uses_selection_and_reopens_summary(db):
+def test_regenerate_uses_selection_and_refreshes_summary(db):
     from src.app.window import MainWindow
 
     app = QApplication.instance() or QApplication([])
@@ -196,14 +196,11 @@ def test_regenerate_uses_selection_and_reopens_summary(db):
         submit_job=lambda label, job, done: jobs.append((job, done)),
         summarize_with_template=lambda *args: actions.append(args),
     )
-    window = SimpleNamespace(
-        session_manager=manager, _post_to_ui=lambda callback: callback(),
-        _open_summary_window=lambda *args: actions.append(args),
-    )
+    window = SimpleNamespace(session_manager=manager, _post_to_ui=lambda callback: callback())
     dialog = QDialog()
-    dialog.setAttribute(Qt.WA_DeleteOnClose)
     layout = QVBoxLayout(dialog)
-    MainWindow._add_summary_template_controls(window, layout, dialog, session_id, "Derivatives", None)
+    MainWindow._add_summary_template_controls(window, layout, dialog, session_id, None,
+                                              lambda: actions.append("refresh"))
     dialog.show()
 
     combo = dialog.findChild(QComboBox)
@@ -218,6 +215,6 @@ def test_regenerate_uses_selection_and_reopens_summary(db):
     job()
     assert actions == [(session_id, full_id)]
     done({}, None)
-    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert actions[-1] == "refresh" and button.isEnabled()
+    dialog.close()
     app.processEvents()
-    assert actions[-1] == (session_id, "Derivatives")
