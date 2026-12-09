@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 _SYNC_TABLES = (
     'sessions', 'transcripts', 'diarized_transcripts', 'session_speakers',
@@ -758,6 +758,33 @@ class Database:
                 cursor.execute('BEGIN IMMEDIATE')
                 self._migrate_sync_model(cursor)
 
+        if from_version < 15:
+            with conn:
+                cursor.execute('BEGIN IMMEDIATE')
+                self._migrate_template_sections(cursor)
+
+    @staticmethod
+    def _migrate_template_sections(cursor: sqlite3.Cursor) -> None:
+        """BU231: templates become lists of sections.
+
+        Each old heading becomes a text section with an empty instruction and
+        the old free-text instructions stay in ``instructions`` as the
+        template's extra guidance. Nothing is shortened or deleted. Built-in
+        rows get their section list, and "Full" is shown as "Chronicle default".
+        """
+        from ..summarization.templates import (
+            builtin_template_sections, migrate_template_sections, sections_to_data,
+        )
+
+        for row_id, builtin, sections in cursor.execute(
+                'SELECT id, builtin, sections FROM templates').fetchall():
+            data = json.dumps(sections_to_data(builtin_template_sections(builtin)) if builtin
+                              else migrate_template_sections(sections))
+            if data != sections:  # untouched rows stay out of the sync change log
+                cursor.execute('UPDATE templates SET sections = ? WHERE id = ?', (data, row_id))
+        cursor.execute("UPDATE templates SET name = 'Chronicle default' "
+                       "WHERE builtin = 'full' AND name = 'Full'")
+
     def _migrate_sync_model(self, cursor: sqlite3.Cursor) -> None:
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS sync_change_log (
@@ -1385,13 +1412,15 @@ class Database:
 
     @staticmethod
     def _template_record(row):
+        from ..summarization.templates import load_sections, sections_to_data
+
         if row is None:
             return None
         record = {
             key: row[key]
             for key in ("id", "name", "icon", "instructions", "sections", "example_output", "builtin")
         }
-        record["sections"] = json.loads(record["sections"])
+        record["sections"] = sections_to_data(load_sections(record["sections"]))
         return record
 
     def list_templates(self):

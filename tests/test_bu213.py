@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 
 from src.cloud.sync_model import FieldVersion, merge_metadata, merge_notes, merge_transcripts
-from src.storage.database import Database, _SYNC_TABLES
+from src.storage.database import SCHEMA_VERSION, Database, _SYNC_TABLES
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def test_v13_backfill_and_backup(db):
 
     db = Database(path)
     db.connect()
-    assert db.connection.execute('PRAGMA user_version').fetchone()[0] == 14
+    assert db.connection.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
     row = db.get_session(session_id)
     assert row['name'] == 'Existing session'
     assert UUID(row['uuid']).version == 4
@@ -74,8 +74,8 @@ def test_mutations_and_session_purge(db):
     db.set_session_folder(session, folder)
     db.delete_folder(folder)
     assert db.get_session(session)['folder_id'] is None
-    template = db.save_template({'name': 'Custom', 'instructions': 'Summarize'})
-    db.save_template({'name': 'Renamed', 'instructions': 'Summarize'}, template)
+    template = db.save_template({'name': 'Custom', 'instructions': 'Summarize', 'sections': ['Summary']})
+    db.save_template({'name': 'Renamed', 'instructions': 'Summarize', 'sections': ['Summary']}, template)
     db.delete_template(template)
     db.add_transcript(session, now, 'Transcript', 'mic', language='en')
     db.replace_diarized_transcripts(session, [
