@@ -251,5 +251,5 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU234 | Switch Template And Regenerate In The Summary | Done (owner check pending) | BU231 | None |
 | BU235 | Describe Screenshots Before The Summary | Done (owner check pending) | BU231, BU233 | None |
 | BU236 | One-Click Enhance: Polish Notes Without Changing Them | Done (owner check pending) | BU192, BU226 | None |
-| BU237 | Remove The Old Transcripts Window | In Progress (Lane B) | BU224, BU225 | None |
+| BU237 | Remove The Old Transcripts Window | Done (owner check pending) | BU224, BU225 | None |
 | BU238 | Each Section Chooses Its Context | Done (owner check pending) | BU231, BU232, BU233, BU235 | None |

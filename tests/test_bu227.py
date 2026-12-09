@@ -117,18 +117,19 @@ def test_ask_streams_and_is_stored_in_the_session_conversation(app, db, setup):
 
 def test_answer_type_picker_lists_only_the_assistants_and_is_remembered(app, setup):
     chat, bridge, service, shell, _ = setup
+    from src.assistant.answer_modes import builtin_modes
     from src.config import ASSISTANT_AGENTS
-    agents = [f"agent:{k}" for k in ASSISTANT_AGENTS["agents"]]
+    # The answer modes from Settings (the assistants by default), default first.
+    agents = [f"agent:{m.id}" for m in builtin_modes()]
     assert [c[0] for c in chat.choices()] == agents
-    assert [a.text() for a in chat.type_menu.actions()] == [
-        info["label"] for info in ASSISTANT_AGENTS["agents"].values()]
+    assert [a.text() for a in chat.type_menu.actions()] == [m.name for m in builtin_modes()]
     # Default: the main window's default agent.
     assert chat.answer_type == f"agent:{ASSISTANT_AGENTS['default']}"
     assert "Research Helper" in chat.type_button.toolTip()
 
     other = next(a for a in agents if a != chat.answer_type)
     chat.set_answer_type(other)
-    chat.set_answer_type("mode:general")  # answer modes are not offered here
+    chat.set_answer_type("agent:general")  # the old General mode is gone
     assert chat.answer_type == other
     fresh = ChatView()
     fresh.attach(bridge, shell)

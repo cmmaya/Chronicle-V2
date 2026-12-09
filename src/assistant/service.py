@@ -31,7 +31,8 @@ from .session_resolver import (
 )
 from .tools import AssistantRetrievalTools
 from .. import config as _config
-from ..config import ANSWER_TEMPERATURE, ANY_SESSION_TEMPERATURE, ASSISTANT_AGENTS, get_selected_model
+from ..config import (ANSWER_TEMPERATURE, ANY_SESSION_TEMPERATURE, ASSISTANT_AGENTS,
+                      ai_allows_task_models, get_selected_model)
 from ..storage.database import Database
 
 logger = logging.getLogger(__name__)
@@ -116,7 +117,7 @@ class AssistantAnswerService:
         self._tools = AssistantRetrievalTools(db)
         self._openrouter_client = openrouter_client
         self._follow_session_language = follow_session_language
-        self._agents = ASSISTANT_AGENTS.get("agents", {})
+        self._agents = dict(ASSISTANT_AGENTS.get("agents", {}))
         # Populated by _get_all_sessions_context; surfaced on AnswerResponse.
         self._last_routed_sessions: List[Dict[str, Any]] = []
         # Screenshot ids placed in the last Specific Session context (BU108);
@@ -382,6 +383,15 @@ class AssistantAnswerService:
                 success=False,
                 error=f"Agent '{agent_id}' not found.",
             )
+        # An answer mode (Settings > AI > Answer modes) carries its own
+        # sources, length and model; explicit arguments still win.
+        if sources is None and agent.get("sources") is not None:
+            self._sources = set(agent["sources"])
+        use_context = use_context and agent.get("use_context", True)
+        max_tokens = max_tokens or agent.get("max_tokens")
+        if not model and agent.get("answer_model") and ai_allows_task_models():
+            # A mode's own model overrides the AI page's (per-feature too).
+            model, task = agent["answer_model"], None
 
         # Step 4: Determine if question requires session context
         # Research Helper can answer general knowledge questions without session context
@@ -536,6 +546,13 @@ class AssistantAnswerService:
         """
         self._declined_offers.pop(conversation_id, None)
 
+    def set_answer_modes(self, agents: Dict[str, Dict[str, Any]]) -> None:
+        """Answer with the answer modes from Settings (``answer_modes.agent_registry``).
+
+        The shipped agents stay underneath, so an id that is no longer listed
+        (or the configured default) still resolves."""
+        self._agents.update(agents or {})
+
     def _get_agent_config(self, agent_id: Optional[str]) -> Optional[Dict[str, Any]]:
         """Get agent configuration by ID."""
         if agent_id is None:
@@ -555,7 +572,7 @@ class AssistantAnswerService:
         with general knowledge. For other agents, always require context.
         """
         # Non-research agents always need session context
-        if agent_id != "research_helper":
+        if (agent_id or "").split("::")[0] != "research_helper":
             return True
         
         # Research helper: check if scope indicates session interest

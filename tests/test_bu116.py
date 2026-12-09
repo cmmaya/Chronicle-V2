@@ -12,9 +12,13 @@ from src.assistant.live_qa import (
     strip_transcript_evidence,
 )
 from src.app.pixel_widgets import PixelAnswerCard, format_answer_html
-from src.app.window import (AssistantQueryThread, LIVE_QA_ANSWER_MODES,
-                            normalize_live_qa_answer_mode)
+from src.app.window import AssistantQueryThread
 from src.config import LIVE_QA
+from src.assistant.answer_modes import build_instructions, builtin, builtin_modes
+
+# The answer box's modes are the assistants (Transcripts/General were removed).
+MODE_IDS = [m.id for m in builtin_modes()]
+DEFAULT_MODE = MODE_IDS[0]
 from tests.detached_harness import DetachedHarness, app
 
 _app = app()
@@ -142,10 +146,6 @@ class TranscriptEvidenceTest(unittest.TestCase):
 # =========================
 
 class AnswerInstructionTest(unittest.TestCase):
-    def test_every_mode_has_an_instruction(self):
-        for mode in LIVE_QA_ANSWER_MODES:
-            with self.subTest(mode=mode):
-                self.assertTrue(answer_instruction(mode).strip())
 
     def test_the_two_modes_differ(self):
         self.assertNotEqual(answer_instruction("transcripts"),
@@ -159,27 +159,10 @@ class AnswerInstructionTest(unittest.TestCase):
     def test_general_asks_for_no_prefix(self):
         self.assertIn("No label or prefix", answer_instruction("general"))
 
-    def test_both_modes_carry_the_length_rule(self):
-        for mode in LIVE_QA_ANSWER_MODES:
-            with self.subTest(mode=mode):
-                self.assertIn("under 25 words", answer_instruction(mode))
 
     def test_an_unknown_mode_falls_back_to_transcripts(self):
         self.assertEqual(answer_instruction("nonsense"),
                          answer_instruction("transcripts"))
-
-
-class NormalizeAnswerModeTest(unittest.TestCase):
-    def test_known_modes_pass_through(self):
-        for mode in LIVE_QA_ANSWER_MODES:
-            with self.subTest(mode=mode):
-                self.assertEqual(normalize_live_qa_answer_mode(mode), mode)
-
-    def test_anything_else_is_the_default(self):
-        for bad in (None, "", 7, "TRANSCRIPTS", [], {"mode": "general"}):
-            with self.subTest(bad=bad):
-                self.assertEqual(normalize_live_qa_answer_mode(bad),
-                                 LIVE_QA["answer_mode"])
 
 
 # =========================
@@ -196,120 +179,6 @@ class _Harness(DetachedHarness):
 
     def _start_detached_answer(self, card_id, question):
         self.answers_started.append((card_id, question))
-
-
-class AnswerModeChipTest(unittest.TestCase):
-    def setUp(self):
-        fd, self.path = tempfile.mkstemp(suffix=".json")
-        os.close(fd)
-        self.h = _Harness(prefs_path=self.path)
-        self.h.build_answers_column()
-
-    def tearDown(self):
-        if os.path.exists(self.path):
-            os.unlink(self.path)
-
-    def test_transcripts_is_the_default(self):
-        self.assertEqual(self.h._live_qa_answer_mode, "transcripts")
-        self.assertTrue(self.h._live_qa_answer_mode_chips["transcripts"].isChecked())
-
-    def test_both_modes_are_offered(self):
-        self.assertEqual(set(self.h._live_qa_answer_mode_chips),
-                         set(LIVE_QA_ANSWER_MODES))
-
-    def test_exactly_one_chip_is_checked(self):
-        for mode in LIVE_QA_ANSWER_MODES:
-            with self.subTest(mode=mode):
-                self.h._set_live_qa_answer_mode(mode)
-                checked = [m for m, c in self.h._live_qa_answer_mode_chips.items()
-                           if c.isChecked()]
-                self.assertEqual(checked, [mode])
-
-    def test_the_answer_chips_are_a_separate_group_from_the_detection_chips(self):
-        self.assertFalse(
-            set(self.h._live_qa_answer_mode_chips)
-            & set(self.h._live_qa_mode_chips)
-        )
-
-    def test_choosing_an_answer_mode_does_not_touch_detection(self):
-        self.h._set_live_qa_answer_mode("general")
-        self.assertEqual(self.h._live_qa_mode, "manual")
-        self.assertIsNone(self.h._question_detector)
-
-    def test_an_unknown_mode_falls_back(self):
-        self.h._set_live_qa_answer_mode("nonsense")
-        self.assertEqual(self.h._live_qa_answer_mode, LIVE_QA["answer_mode"])
-
-
-class AnswerModePreferenceTest(unittest.TestCase):
-    def setUp(self):
-        fd, self.path = tempfile.mkstemp(suffix=".json")
-        os.close(fd)
-        os.unlink(self.path)
-        self.h = _Harness(prefs_path=self.path)
-        self.h.build_answers_column()
-
-    def tearDown(self):
-        if os.path.exists(self.path):
-            os.unlink(self.path)
-
-    def test_the_answer_mode_round_trips(self):
-        self.h._set_live_qa_answer_mode("general")
-        fresh = _Harness(prefs_path=self.path)
-        fresh._load_live_qa_preferences()
-        self.assertEqual(fresh._live_qa_answer_mode, "general")
-
-    def test_it_is_written_under_its_own_key(self):
-        self.h._set_live_qa_answer_mode("general")
-        with open(self.path) as f:
-            self.assertEqual(json.load(f)["live_qa_answer_mode"], "general")
-
-    def test_a_stored_rubbish_value_loads_as_the_default(self):
-        with open(self.path, "w") as f:
-            json.dump({"live_qa_answer_mode": "whatever"}, f)
-        fresh = _Harness(prefs_path=self.path)
-        fresh._load_live_qa_preferences()
-        self.assertEqual(fresh._live_qa_answer_mode, LIVE_QA["answer_mode"])
-
-    def test_no_stored_value_loads_as_the_default(self):
-        with open(self.path, "w") as f:
-            json.dump({}, f)
-        fresh = _Harness(prefs_path=self.path)
-        fresh._load_live_qa_preferences()
-        self.assertEqual(fresh._live_qa_answer_mode, LIVE_QA["answer_mode"])
-
-    def test_the_detection_mode_is_untouched_by_an_answer_mode_change(self):
-        self.h._set_live_qa_answer_mode("general")
-        fresh = _Harness(prefs_path=self.path)
-        fresh._load_live_qa_preferences()
-        self.assertEqual(fresh._live_qa_mode, "manual")
-
-
-class CandidateAnswerQuestionTest(unittest.TestCase):
-    """The auto path sends the detected question, through the real window."""
-
-    def setUp(self):
-        self.h = _Harness()
-        self.h.build_answers_column()
-        self.h.build_transcript_column()
-        self.h.add("the integral runs over the left edge", "system", 0)
-        self.h.add("do we need the right edge too", "system", 5)
-
-    def _post(self, cand):
-        self.h._post_candidate_card(cand)
-        return self.h._detached_answer_seq
-
-    def test_the_sent_question_contains_the_detected_question(self):
-        card_id = self._post(candidate(indices=(0, 1)))
-        self.h._answer_candidate(card_id)
-        _, question = self.h.answers_started[0]
-        self.assertIn("Do we need the right edge too?", question)
-
-    def test_the_sent_question_still_carries_the_window(self):
-        card_id = self._post(candidate(indices=(0, 1)))
-        self.h._answer_candidate(card_id)
-        _, question = self.h.answers_started[0]
-        self.assertIn("the integral runs over the left edge", question)
 
 
 # =========================
@@ -385,82 +254,6 @@ class InstructionRoutingTest(unittest.TestCase):
         second = self._thread(answer_instruction("general"))._effective_agent_id()
         self.assertEqual(first, second)
         self.assertEqual(len(self.service._agents), 2)
-
-
-class LiveAnswerUsesTheModeInstructionTest(unittest.TestCase):
-    """The window hands the mode's instruction to the thread it starts."""
-
-    class _AgentCombo:
-        """Stands in for the chat panel's agent picker."""
-
-        @staticmethod
-        def currentData():
-            return "research_helper"
-
-    class _Harness(DetachedHarness):
-        def __init__(self, prefs_path=None):
-            super().__init__(prefs_path=prefs_path)
-            self.assistant_service = _FakeService()
-            self.agent_combo = LiveAnswerUsesTheModeInstructionTest._AgentCombo()
-
-    def setUp(self):
-        fd, self.path = tempfile.mkstemp(suffix=".json")
-        os.close(fd)
-        self.h = self._Harness(prefs_path=self.path)
-        self.h.build_answers_column()
-        self.h.add("an edge case", "system", 0)
-        self.started = []
-
-        # Capture the thread's constructor arguments without starting a thread.
-        import src.app.window as window_module
-        self._real_thread = window_module.AssistantQueryThread
-        captured = self.started
-
-        class _CapturingThread:
-            def __init__(self, **kwargs):
-                captured.append(kwargs)
-                self.finished_signal = _Signal()
-                self.error_signal = _Signal()
-                self.delta_signal = _Signal()
-                self.finished = _Signal()
-
-            def start(self):
-                pass
-
-        window_module.AssistantQueryThread = _CapturingThread
-
-    def tearDown(self):
-        import src.app.window as window_module
-        window_module.AssistantQueryThread = self._real_thread
-        if os.path.exists(self.path):
-            os.unlink(self.path)
-
-    def _ask(self):
-        self.h._detached_selected_chunks = [0]
-        self.h._on_answer_selected_chunks()
-
-    def test_transcripts_mode_sends_the_transcripts_instruction(self):
-        self.h._set_live_qa_answer_mode("transcripts")
-        self._ask()
-        self.assertEqual(self.started[0]["system_instruction"],
-                         answer_instruction("transcripts"))
-
-    def test_general_mode_sends_the_general_instruction(self):
-        self.h._set_live_qa_answer_mode("general")
-        self._ask()
-        self.assertEqual(self.started[0]["system_instruction"],
-                         answer_instruction("general"))
-
-    def test_the_answering_agent_is_the_chat_panels(self):
-        self._ask()
-        self.assertEqual(self.started[0]["agent_id"], "research_helper")
-
-    def test_the_detector_model_is_never_the_answering_model(self):
-        self.h._live_qa_answer_model = "test-answer-model"
-        self.h._live_qa_detector_model = "test-detector-model"
-        self._ask()
-        self.assertEqual(self.started[0]["model"], "test-answer-model")
-        self.assertEqual(self.started[0]["task"], "live_answer")
 
 
 class _Signal:

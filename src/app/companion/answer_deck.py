@@ -222,14 +222,13 @@ class AnswerDeck(QFrame):
         from ...assistant.live_qa import LIVE_QA
         from ..window import AssistantQueryThread  # lazy: window.py imports the companion
 
-        get = self.bridge.get_pref
         thread = AssistantQueryThread(
             assistant_service=service, question=prompt, agent_id=None,
             explicit_scope="current_session", active_session_id=self.session_id,
             selected_session_id=self.session_id, conversation_id=None,
             system_instruction=EXPLAIN_INSTRUCTION, persist=False, use_context=True,
             sources=(SOURCE_TRANSCRIPT, SOURCE_DOCUMENTS, SOURCE_GENERAL),
-            model=get("live_qa_answer_model") or LIVE_QA.get("answer_model") or None,
+            model=None,  # Settings > AI > Live answers, else the main model
             stream=True, reasoning_effort=LIVE_QA.get("answer_reasoning_effort"),
             max_tokens=EXPLAIN_MAX_TOKENS, task="live_answer")
         shown = [0]

@@ -158,40 +158,15 @@ SCREENSHOT = {
 #   google/gemini-2.5-flash     | 6/7                       | 5/28
 #
 # gemini-3.8-flash missed none of the 21 and produced no false "answerable"
-# calls, so it is the default. qwen3-14b is the cheap option. 2.5-flash is
-# offered because the user asked for it and is documented as the weak middle;
-# gemma-3-12b-it and 2.5-flash-lite measured badly enough not to offer at all.
+# calls; it is the one to pick in Settings > AI > Live answers when the main
+# model spots questions poorly. qwen3-14b is the cheap option; gemma-3-12b-it
+# and 2.5-flash-lite measured badly.
 #
-# The detector model is independent of the answering model: answers always go
-# through the chat agent and get_selected_model().
+# BU237: the models for spotting and answering come from Settings > AI >
+# Live answers ("Default" = the main model), not from this dict.
 LIVE_QA = {
-    "detector_model": "google/gemini-3.8-flash",
-
-    # Model for live answers in the Transcripts window, separate from the chat
-    # panel's selected model so a heavier chat model does not slow them down.
-    # Empty falls back to get_selected_model(). Answers are streamed, and
-    # answer_reasoning_effort asks reasoning models to think less (ignored by
-    # models that do not reason); empty leaves the model's default.
-    "answer_model": "anthropic/claude-haiku-5.5",
-    # Offered in the transcript window's settings menu. An empty id means the
-    # chat panel's selected model.
-    "answer_models": [
-        {
-            "id": "anthropic/claude-haiku-5.5",
-            "label": "Claude Haiku 5.5",
-            "note": "Fast, no hidden reasoning",
-        },
-        {
-            "id": "google/gemini-3.8-flash",
-            "label": "Gemini 3.8 Flash",
-            "note": "Reasons before answering - slower",
-        },
-        {
-            "id": "",
-            "label": "Chat model",
-            "note": "Whatever the chat panel uses",
-        },
-    ],
+    # Live answers are streamed; this asks reasoning models to think less
+    # (ignored by models that do not reason).
     "answer_reasoning_effort": "low",
     # Backstop against a runaway answer; the prompts already ask for two
     # sentences. Kept generous: a tight cap cuts answers off mid-sentence and
@@ -201,36 +176,6 @@ LIVE_QA = {
     # OpenRouter reserves the model's full maximum against the account's
     # credits and refuses the call (HTTP 402) when credits are low.
     "detector_max_tokens": 1000,
-
-    # Offered in the BU115 picker, each with the note shown at the point of
-    # choice so the tradeoff is visible where it is made.
-    "detector_models": [
-        {
-            "id": "google/gemini-3.8-flash",
-            "label": "Gemini 3.8 Flash",
-            "note": "Most accurate - $0.19/session",
-        },
-        {
-            "id": "qwen/qwen3-14b",
-            "label": "Qwen3 14B",
-            "note": "Cheapest usable - $0.03/session, some false positives",
-        },
-        {
-            "id": "google/gemini-2.5-flash",
-            "label": "Gemini 2.5 Flash",
-            "note": "Weak - $0.04/session, marks rhetorical as genuine",
-        },
-        {
-            "id": "anthropic/claude-haiku-5.5",
-            "label": "Claude Haiku 5.5",
-            "note": "Fast - not yet replayed on session 46, accuracy unmeasured",
-        },
-    ],
-
-    # Transcript chunks of context the detector sees (1-5). A question often
-    # starts in one chunk and finishes in the next, so 1 under-detects.
-    "window_chunks": 3,
-    "window_chunks_range": (1, 5),
 
     # The spend cap. Session event rates in the database range from 1.5 to
     # 15.4 chunks/min, so per-chunk detection would cost a busy meeting ~9x a
@@ -249,29 +194,6 @@ LIVE_QA = {
     # answer is found. ~8000 chars is roughly the last 9 minutes of speech,
     # about 2k tokens per answer.
     "answer_context_chars": 8000,
-
-    # BU116: how a live answer is written. A separate axis from the detection
-    # modes, which decide *whether* a question is answered; these decide *how*.
-    # The wording lives here so it can be tuned without touching code.
-    #
-    #   transcripts - check the session evidence first, and label a
-    #                 general-knowledge fallback when it does not answer
-    #   general     - answer directly, no evidence check
-    "answer_mode": "transcripts",
-    "answer_modes": [
-        {
-            "id": "transcripts",
-            "label": "Transcripts",
-            "note": "Answer from the session first; a general-knowledge "
-                    "fallback is labelled as one",
-        },
-        {
-            "id": "general",
-            "label": "General",
-            "note": "Answer from general knowledge alone; no transcript is "
-                    "sent (fastest)",
-        },
-    ],
 
     # The system instruction the live answer runs with, replacing the chat
     # agent's own - that one is written for a chat pane and produces
@@ -374,7 +296,6 @@ LIVE_QA = {
         "yes",
     ],
 }
-
 
 # Speech-to-text Settings (Parakeet through onnx-asr)
 TRANSCRIPTION = {
@@ -566,6 +487,18 @@ _ai_provider = os.getenv("CHRONICLE_AI_PROVIDER", DEFAULT_AI_PROVIDER)
 # model (e.g. "llama3.2" on Ollama) for that task.
 AI_TASKS = ("summary", "assistant", "live_answer", "live_detector", "vision")
 TASK_MODELS = {task: None for task in AI_TASKS}
+
+
+# Services whose key opens a list of many models, so each job (and each answer
+# mode) may use its own. A single-vendor key (OpenAI, Anthropic) runs every
+# job on the main model chosen in Settings > AI.
+AI_TASK_MODEL_PROVIDERS = ("openrouter", "ollama", "lmstudio", "custom")
+
+
+def ai_allows_task_models(name: str = None) -> bool:
+    """Can jobs and answer modes pick their own model on ``name`` (default:
+    the active service)?"""
+    return (name or get_ai_provider()) in AI_TASK_MODEL_PROVIDERS
 
 
 def get_ai_provider() -> str:

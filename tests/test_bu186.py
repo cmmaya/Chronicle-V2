@@ -133,12 +133,13 @@ def test_local_service_uses_its_model_for_every_task():
     assert config.ASSISTANT_CUSTOM_INSTRUCTIONS == "Answer in Spanish"
 
 
-def test_openrouter_per_feature_override_leaves_detector_alone():
+def test_openrouter_live_answers_model_also_spots_questions():
     sd.apply_ai_preferences({"ai_provider": "openrouter",
                              "ai_task_models": {"openrouter": {"live_answer": "openai/gpt-5"}}})
     assert config.TASK_MODELS["live_answer"] == "openai/gpt-5"
-    assert config.TASK_MODELS["live_detector"] is None
+    assert config.TASK_MODELS["live_detector"] == "openai/gpt-5"
     assert config.TASK_MODELS["summary"] is None
+    assert config.TASK_MODELS["assistant"] is None
 
 
 def test_unknown_provider_falls_back_to_openrouter():
@@ -229,8 +230,9 @@ def test_summary_generator_uses_provider_and_summary_model(monkeypatch):
     rec = Recorder({"choices": [{"message": {"content": "the summary"}}]})
     monkeypatch.setattr(providers, "_shared_client",
                         httpx.Client(transport=httpx.MockTransport(rec)))
-    sd.apply_ai_preferences({"ai_provider": "ollama", "ai_models": {"ollama": "llama3.2"},
-                             "ai_task_models": {"ollama": {"summary": "qwen3"}}})
+    # Summaries always use the main model; a saved summary override is ignored.
+    sd.apply_ai_preferences({"ai_provider": "ollama", "ai_models": {"ollama": "qwen3"},
+                             "ai_task_models": {"ollama": {"summary": "llama3.2"}}})
     content, model = SummaryGenerator()._call_api([{"role": "user", "content": "hi"}])
     assert (content, model) == ("the summary", "qwen3")
     assert str(rec.requests[0].url) == "http://localhost:11434/v1/chat/completions"
@@ -369,7 +371,7 @@ def test_models_load_and_first_becomes_default(dialog):
     assert config.TASK_MODELS["summary"] == "qwen3"
 
     combo = dialog.ai_feature_combos["vision"]
-    assert combo.itemData(0) == ""  # "Same as main model"
+    assert combo.itemData(0) == ""  # "Default"
     combo.setCurrentIndex(combo.findData("llama3.2"))
     assert dialog._window._prefs["ai_task_models"] == {"ollama": {"vision": "llama3.2"}}
     assert config.TASK_MODELS["vision"] == "llama3.2"

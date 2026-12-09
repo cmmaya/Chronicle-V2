@@ -71,6 +71,7 @@ class RegionGrabber(QObject):
             process.finished.disconnect()
             process.kill()
             process.waitForFinished(1000)
+            logger.info("Screenshot: cancelled from the app")
             self.cancelled.emit()
 
     def _run(self, program, args, done):
@@ -86,6 +87,9 @@ class RegionGrabber(QObject):
                 pass
 
         process.finished.connect(finished)
+        # Empty stdin: when stdin is a pipe, slurp first reads preset regions
+        # from it and would wait there forever without showing its overlay.
+        process.setStandardInputFile(QProcess.nullDevice())
         process.errorOccurred.connect(
             lambda error: error == QProcess.FailedToStart and self.failed.emit(
                 f"Could not start {os.path.basename(program)}."))

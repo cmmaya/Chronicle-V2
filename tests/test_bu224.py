@@ -139,7 +139,7 @@ def test_detach_stop_and_start_again(app, host):
     assert companion.current_view_name() == "chat"
     host.detach_transcription_button.click()
     assert companion.current_view_name() == "transcript"
-    assert host._detached_window is None and host._detached_assistant_window is None
+    assert not hasattr(host, "_detached_window") and host._detached_assistant_window is None
 
     companion.start_button.click()
     assert companion.isVisible() and companion.start_button.text() == "Start"

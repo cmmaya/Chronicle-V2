@@ -96,8 +96,8 @@ def _default_detector(on_candidates, bridge):
     from ...assistant.openrouter_client import OpenRouterClient
     from ... import config
 
-    model = (config.TASK_MODELS.get("live_detector")
-             or bridge.get_pref("live_qa_detector_model") or LIVE_QA.get("detector_model"))
+    # Settings > AI > Live answers; Default is the main model.
+    model = config.get_task_model("live_detector")
     client = OpenRouterClient(model=model, temperature=0, task="live_detector")
     return QuestionDetector(client, on_candidates, config={
         "detector_model": model,
@@ -110,7 +110,7 @@ def _default_answer_thread(bridge, question, mode, session_id):
     from ...assistant.answer_modes import build_instructions, get_mode, modes_from_getter
     from ..window import AssistantQueryThread  # lazy: window.py imports the companion
 
-    # BU228: the auto-answer mode's instructions, sources, length and model.
+    # BU228: the auto-answer mode's instructions, sources and model.
     kwargs = build_instructions(get_mode(modes_from_getter(bridge.get_pref), mode))
     return AssistantQueryThread(
         assistant_service=bridge.assistant_service, question=question, agent_id=None,
@@ -118,9 +118,11 @@ def _default_answer_thread(bridge, question, mode, session_id):
         selected_session_id=session_id, conversation_id=None,
         system_instruction=kwargs["system_instruction"], persist=False,
         use_context=kwargs["use_context"], sources=kwargs["sources"],
-        model=kwargs["model"] or bridge.get_pref("live_qa_answer_model"),
+        model=kwargs["model"],  # None: Settings > AI > Live answers, else the main model
         stream=True, reasoning_effort=LIVE_QA.get("answer_reasoning_effort"),
-        max_tokens=kwargs["max_tokens"] or LIVE_QA.get("answer_max_tokens"), task="live_answer")
+        max_tokens=kwargs["max_tokens"] or LIVE_QA.get("answer_max_tokens"),
+        # A mode's own model overrides the AI page's per-feature model.
+        task=None if kwargs["model"] else "live_answer")
 
 
 class AutoAnswer(QObject):

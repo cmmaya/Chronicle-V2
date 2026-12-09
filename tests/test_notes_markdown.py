@@ -180,7 +180,8 @@ def _script(folder, name, body):
 def test_wayland_capture_uses_slurp_then_grim(app, tmp_path, monkeypatch, png):
     tools = tmp_path / "bin"
     tools.mkdir()
-    _script(tools, "slurp", "echo '10,20 30x40'\n")
+    # Like real slurp, read stdin to the end first: it must be empty, not an open pipe.
+    _script(tools, "slurp", "cat > /dev/null\necho '10,20 30x40'\n")
     _script(tools, "grim", f"echo \"$@\" > '{tmp_path}/args'\ncat '{png}'\n")
     monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
     monkeypatch.setattr(system_capture, "is_wayland", lambda: True)

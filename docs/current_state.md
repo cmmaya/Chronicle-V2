@@ -1,6 +1,13 @@
 # Current State
 
 ## Execution Status
+- **BU237 — Old transcripts window removed: done (owner check pending)**. `DetachedTranscriptsDialog` and every
+  `_detached_*` transcript/answers method are gone from `window.py` (~1,900 lines), with the main window's own
+  question detector (it only ran while that window was open). The companion does live answers. Notes opened from a
+  main window below full size open in the Notes window (`_notes_dialog`). "Only questions aimed at me" is in
+  Settings → AI → Companion auto-answers. Spotting and answering models come only from Settings → AI → 4. Model per
+  job → Live answers ("Default" = the main model); `LIVE_QA` lost its model lists, window sizes and old answer
+  modes. The separate detached **Assistant Chat** window (`_detached_assistant_window`) is untouched.
 - **BU236 — One-click Enhance: done (owner check pending)**. Enhance polishes notes without changing their
   essence (grammar, gaps from the transcript, in-note instructions, image titles), applies directly with Undo
   (original kept in `sessions/session_XXX/notes_before_enhance.json`), no review dialog, no settings, not in the

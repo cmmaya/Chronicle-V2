@@ -72,36 +72,6 @@ class _Clock:
         self.now += seconds
 
 
-class ConfigTest(unittest.TestCase):
-    def test_supported_detector_models_are_offered(self):
-        ids = [m["id"] for m in LIVE_QA["detector_models"]]
-        self.assertCountEqual(ids, [
-            "google/gemini-3.8-flash",
-            "qwen/qwen3-14b",
-            "google/gemini-2.5-flash",
-            "anthropic/claude-haiku-5.5",
-        ])
-
-    def test_every_offered_model_is_an_allowed_model(self):
-        for model in LIVE_QA["detector_models"]:
-            with self.subTest(model=model["id"]):
-                self.assertIn(model["id"], ALLOWED_MODELS)
-
-    def test_each_offered_model_carries_a_note_for_the_picker(self):
-        for model in LIVE_QA["detector_models"]:
-            with self.subTest(model=model["id"]):
-                self.assertTrue(model["label"])
-                self.assertTrue(model["note"])
-
-    def test_the_default_is_the_measured_best(self):
-        self.assertEqual(LIVE_QA["detector_model"], "google/gemini-3.8-flash")
-
-    def test_window_default_sits_inside_its_range(self):
-        low, high = LIVE_QA["window_chunks_range"]
-        self.assertEqual((low, high), (1, 5))
-        self.assertTrue(low <= LIVE_QA["window_chunks"] <= high)
-
-
 class LocalGateTest(unittest.TestCase):
     def test_a_question_mark_always_passes(self):
         self.assertTrue(local_gate("[10:00:00] Mic: so yeah that thing?"))
@@ -402,12 +372,6 @@ class DetectorSpendTest(unittest.TestCase):
         self._feed("any questions")
         self.assertEqual(self.client.calls, [])
 
-    def test_the_call_uses_the_detector_model_at_temperature_zero(self):
-        self._feed()
-        call = self.client.calls[0]
-        self.assertEqual(call["model"], LIVE_QA["detector_model"])
-        self.assertEqual(call["temperature"], 0)
-        self.assertEqual(call["messages"][0]["content"], DETECTOR_SYSTEM_PROMPT)
 
     def test_switching_the_detector_model_applies_to_the_next_call(self):
         self._feed()

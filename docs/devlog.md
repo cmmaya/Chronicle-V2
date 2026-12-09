@@ -2247,3 +2247,28 @@ Checked with two real calls on the owner's answer model.
   notes and described screenshots; the first section uses them, the second does not. Settings → Summary shows the
   describe switch without scrolling.
 
+## 2026-12-08 — BU237 Remove The Old Transcripts Window (Lane B)
+- Same day, before the BU (owner request): Settings → AI gained "4. Model per job" (Answer chat, Live answers =
+  answering + question spotting, Image context), each "Default" unless picked; only for services with a model list
+  (OpenRouter, Ollama, LM Studio, Custom). OpenAI/Anthropic keys lock every job, answer modes included, to the main
+  model (`config.ai_allows_task_models`). Live answers "Default" = the main model.
+- `src/app/window.py`: removed `DetachedTranscriptsDialog`, `document_drop_error`, `gap_separator_label`,
+  `BubbleClickFilter`, the `DETACHED_*` / `LIVE_QA_*MODE*` constants and their normalisers, and every method of the
+  detached transcripts/answers window (columns, bubbles, chunk selection, answer and candidate cards, find bar,
+  filter, documents chip, pin, placement, ⚙ detection menu, question detector lifecycle, live-QA prefs). Kept:
+  `resolve_chunk_selection` (companion), `_register_answer_modes`, `_fill_answer_mode_combo`,
+  `_on_agent_combo_changed` (answer box), and the detached Assistant Chat window.
+- `_open_notes`: below full size the right wing (Notes tab) is hidden, so notes open in the Notes window
+  (`_dock_notepad(position="detached")`) instead of creating the transcripts window.
+- `settings_dialog.py`: "Only questions aimed at me" switch inside Companion auto-answers (pref
+  `live_qa_directed_only`, value kept).
+- `config.py`: `LIVE_QA` without `detector_model(s)`, `answer_model(s)`, `window_chunks(_range)`, `answer_mode(s)`.
+- Tests: `tests/detached_harness.py` is now a plain MainWindow harness; old-window tests removed from
+  test_bu111/112/113/114/115/116/139/151 (pure live_qa, detector and selection tests kept); test_bu224 adjusted.
+  New tests/test_bu237.py (9). Full suite: 1656 passed, 23 failed (test_summary.py ignored). The 23 also fail
+  without BU237: bu145/bu149 prompt baselines (uncommitted answer-modes work in the tree), bu159 dialog styles,
+  bu224/bu225 window focus offscreen, bu128 passes alone.
+- Owner check: run a companion session with Auto answers on; questions are spotted and answered. Open Notes from a
+  non-maximised main window: a Notes window opens, never "Transcriptions". Change Settings → AI → Live answers and
+  "Only questions aimed at me" and see both take effect.
+

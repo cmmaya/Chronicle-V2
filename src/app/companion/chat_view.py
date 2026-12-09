@@ -17,11 +17,11 @@ Public API (BU225 and the shell code against it; signatures are fixed):
 - ``unread_changed(int)``: entries added while Chat is not on screen.
 
 One **answer type** picker, a small arrow inside the shell's ask box: the
-main window's assistant agents (Chronicle Assistant, Concise Helper, Research
-Helper - ``config.ASSISTANT_AGENTS``); an agent answers exactly as the main
-window does, with the session's transcript, documents and screenshots. The
+answer modes from Settings > AI > Answer modes (Research Helper, Concise
+Helper, ... and the user's own), the same list as the main window's answer
+box. A mode answers with its own instructions, sources and model. The
 choice is remembered in ``companion_chat_answer_type`` ("agent:<id>"); the
-default is the main window's default agent. Scope is always this session; the service
+default is the mode chosen in the main window. Scope is always this session; the service
 persists the conversation in ``assistant_messages`` so reopening the session
 shows it again.
 """
@@ -47,15 +47,15 @@ _TIME_RE = re.compile(r"\[?\b(\d{1,2}:\d{2}(?::\d{2})?)\b\]?")
 TYPE_PREF = "companion_chat_answer_type"
 
 
-def agent_choices() -> list:
-    """``[(agent_id, label)]`` in the main window's order."""
-    from ...config import ASSISTANT_AGENTS
-    return [(key, info.get("label", key)) for key, info in ASSISTANT_AGENTS.get("agents", {}).items()]
+def agent_choices(prefs_getter=None) -> list:
+    """``[(mode_id, label)]`` from Settings > AI > Answer modes, in order."""
+    return [(key, label) for key, label, _tip in answer_modes(prefs_getter)]
 
 
-def default_answer_type() -> str:
-    from ...config import ASSISTANT_AGENTS
-    return f"agent:{ASSISTANT_AGENTS.get('default') or next(iter(agent_choices()), ('', ''))[0]}"
+def default_answer_type(prefs_getter=None) -> str:
+    from ...assistant.answer_modes import default_mode_id, modes_from_getter
+    prefs = modes_from_getter(prefs_getter) if prefs_getter is not None else {}
+    return f"agent:{default_mode_id(prefs)}"
 
 
 def answer_modes(prefs_getter=None) -> list:
@@ -341,7 +341,7 @@ class ChatView(CompanionView):
         Settings > AI changes)."""
         self._build_menu()
         stored = self.bridge.get_pref(TYPE_PREF, None) if self.bridge is not None else None
-        self.answer_type = stored if self._valid(stored) else default_answer_type()
+        self.answer_type = stored if self._valid(stored) else default_answer_type(self._getter())
         self._sync_type()
 
     @property
@@ -351,7 +351,10 @@ class ChatView(CompanionView):
 
     def choices(self) -> list:
         """``[(answer_type, label)]`` the picker offers, in order."""
-        return [(f"agent:{key}", label) for key, label in agent_choices()]
+        return [(f"agent:{key}", label) for key, label in agent_choices(self._getter())]
+
+    def _getter(self):
+        return self.bridge.get_pref if getattr(self, "bridge", None) is not None else None
 
     def _valid(self, answer_type) -> bool:
         return bool(answer_type) and answer_type in [c[0] for c in self.choices()]
@@ -359,11 +362,10 @@ class ChatView(CompanionView):
     def _build_menu(self) -> None:
         self.type_menu.clear()
         self._type_actions = {}
-        for key, label in agent_choices():
-            self._add_type_action(f"agent:{key}", label, "Answers like the main window's chat, "
-                                  "using this session's transcript, documents and screenshots")
-        if not self._valid(self.answer_type):
-            self.answer_type = default_answer_type()
+        for key, label, tip in answer_modes(self._getter()):
+            self._add_type_action(f"agent:{key}", label, tip)
+        if not self._valid(getattr(self, "answer_type", None)):
+            self.answer_type = default_answer_type(self._getter())
         self._sync_type()
 
     def _add_type_action(self, answer_type, label, tip):

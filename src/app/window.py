@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout,
                                 QProgressBar, QSpinBox, QKeySequenceEdit)
 from PySide6.QtCore import (Qt, QTimer, Slot, QThread, Signal,
                              QStringListModel, QSize, QPoint, QStandardPaths,
-                             QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData, QTranslator)
+                             QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData, QTranslator, QSignalBlocker)
 from PySide6.QtGui import (QAction, QPixmap, QColor, QIcon, QShortcut, QKeySequence, QFont)
 from typing import Optional, Callable
 from dataclasses import dataclass
@@ -56,15 +56,10 @@ from .session_manager import PROCESSING_LIGHT, default_processing_mode, live_eng
 from ..summarization import SummaryGenerator
 from ..summarization.templates import load_sections, parse_custom_summary, parse_template_summary
 from ..config import (ASSISTANT_AGENTS, SESSION, SCREENSHOT, ALLOWED_MODELS,
-                      LIVE_QA, SESSION_DOCUMENTS, get_selected_model,
+                      SESSION_DOCUMENTS, get_selected_model,
                       set_selected_model)
 from ..assistant.screenshot_contract import parse_screenshot_refs
 from ..assistant.document_contract import parse_document_refs
-from ..assistant.live_qa import (
-    answer_instruction, build_question_for_candidate,
-    build_question_from_records, strip_transcript_evidence, timestamp_range,
-    QuestionDetector, mode_policy_reason,
-)
 from ..assistant.session_documents import (
     attachment_extensions, extract_attachment, is_allowed_attachment,
 )
@@ -232,235 +227,6 @@ def bubble_look(source: str, speaker: Optional[int] = None, layout: Optional[dic
             (label, theme.speaker_color(speaker, on_blue=primary)))
 
 
-# BU112: a silence longer than this between two bubbles gets its own separator
-# row in the detached stream. Five grouped-bubble lifetimes is long enough that
-# it is a real break in the room rather than someone pausing for breath.
-TRANSCRIPT_GAP_SEPARATOR_SECONDS = TRANSCRIPT_MAX_GROUP_SECONDS * 5
-
-
-def gap_separator_label(previous_end, next_start) -> Optional[str]:
-    """Label for a break between two bubbles, or None if they sit close enough.
-
-    Returns the resumption time ("10:42") for a same-day gap, and the date as
-    well ("Sep 16 - 10:42") once the two sides fall on different days.
-    """
-    if previous_end is None or next_start is None:
-        return None
-    if (next_start - previous_end).total_seconds() <= TRANSCRIPT_GAP_SEPARATOR_SECONDS:
-        return None
-    if next_start.date() != previous_end.date():
-        return next_start.strftime('%b %d - %H:%M')
-    return next_start.strftime('%H:%M')
-
-
-# BU112: pixels one wheel notch moves the detached transcript stream. With
-# ScrollPerPixel the scrollbar's single step is what a notch multiplies, so a
-# fixed value here makes a notch cover the same distance regardless of how tall
-# the bubble under the cursor happens to be.
-DETACHED_SCROLL_PIXELS_PER_STEP = 24
-
-# The one menu look every popup in the detached window uses - the filter menu
-# and the BU113 transcript context menu.
-DETACHED_MENU_QSS = """
-    QMenu {
-        background-color: #071D52;
-        border: 2px solid #3E6B9B;
-        color: #FFFFFF;
-        padding: 4px;
-    }
-    QMenu::item:selected {
-        background-color: #3E6B9B;
-    }
-    QMenu::item:disabled {
-        color: #6D7FB4;
-    }
-    QMenu::indicator {
-        width: 14px;
-        height: 14px;
-    }
-"""
-
-# BU112: how wide a transcript bubble may grow in the detached window. The
-# main panel's 250 px was sized for the old 320 px-wide detached window; in the
-# two-column layout the transcript column is roughly three times that, and a
-# 250 px bubble left most of it empty.
-DETACHED_BUBBLE_MAX_WIDTH = 420
-
-# BU115: the three detection modes, as one visible control rather than a mode
-# plus a hidden sub-option. "Auto" used to mean auto-*detect* while answering
-# stayed behind a menu toggle, which made the chip read as something it wasn't.
-#
-#   manual  - no detector at all, no spend; you pick chunks yourself
-#   suggest - detect and offer cards; answering still costs only what you click
-#   auto    - detect and answer immediately above min_confidence
-#
-# suggest is the default and stays it: the detector was validated against one
-# lecture, which is not enough to answer unattended.
-LIVE_QA_MODES = ('manual', 'suggest', 'auto')
-LIVE_QA_DEFAULT_MODE = 'manual'
-
-
-def normalize_live_qa_mode(value, auto_answer=None) -> str:
-    """Coerce a stored mode to one of LIVE_QA_MODES.
-
-    ``auto_answer`` migrates the older two-setting shape, where the mode was
-    manual/auto and a separate flag decided whether candidates answered
-    themselves: the old "auto" splits into "suggest" or "auto" depending on
-    that flag. Preferences always carry the flag (it is written to agree with
-    the mode), so passing it is how the loader reads a stored value; the mode
-    chips call this without it, where "auto" simply means "auto".
-    """
-    if value == 'auto' and auto_answer is not None:
-        # Either shape: the pre-split one, where "auto" only meant detect and
-        # this flag decided whether it answered, or the current one, which
-        # writes the flag to agree with the mode. Checked before the
-        # pass-through, since "auto" is a valid mode in both.
-        return 'auto' if auto_answer else 'suggest'
-    if value in LIVE_QA_MODES:
-        return value
-    return LIVE_QA_DEFAULT_MODE
-
-
-# BU116: how an answer is written, which is a different question from whether
-# one is written at all. The detection modes above decide when to answer; these
-# decide what the answer looks like, so they are a second control and not two
-# more values of the first.
-#
-#   transcripts - session evidence first, general knowledge only as a
-#                 labelled fallback
-#   general     - answer directly, no evidence check
-LIVE_QA_ANSWER_MODES = ('transcripts', 'general')
-LIVE_QA_DEFAULT_ANSWER_MODE = LIVE_QA.get('answer_mode', 'transcripts')
-
-
-def normalize_live_qa_answer_mode(value, known=()) -> str:
-    """Coerce a stored answer mode to one of LIVE_QA_ANSWER_MODES."""
-    if value in LIVE_QA_ANSWER_MODES:
-        return value
-    # BU228: ``known`` is the ids from Settings > AI > Answer modes.
-    if isinstance(value, str) and value in known:
-        return value
-    return LIVE_QA_DEFAULT_ANSWER_MODE
-
-
-def document_drop_error(paths) -> Optional[str]:
-    """Why a dropped payload cannot be added as documents, or None when it can
-    (BU117, BU151).
-
-    Qt-free, so the rule is testable without a drag. Several files may be
-    dropped at once; the drop is taken when at least one is an allowed
-    document, and the others report their own refusal while importing.
-    """
-    allowed = ", ".join(attachment_extensions())
-    if not paths:
-        return f"Only local {allowed} files can be added"
-    if any(is_allowed_attachment(p) for p in paths):
-        return None
-    if len(paths) == 1 and os.path.isdir(paths[0]):
-        return f"Folders cannot be added - drop {allowed} files"
-    return f"Only {allowed} files can be added"
-
-
-class DetachedTranscriptsDialog(QDialog):
-    """The detached transcripts window, which also takes dropped documents
-    (BU117, BU151).
-
-    A plain QDialog cannot refuse a drop *visibly*: with no handlers it ignores
-    the drag silently, and with Qt's default highlight it says only that
-    something is being dragged. So the handlers live here, on the window
-    itself, and drive a themed overlay that distinguishes "this will attach"
-    from "this will not".
-
-    The dialog only reports; MainWindow decides what to do with the file.
-    """
-
-    files_dropped = Signal(object)  # list of local paths
-    drop_rejected = Signal(str)
-
-    # A drag we ignore may never deliver dragLeaveEvent, so the refusal
-    # overlay clears itself rather than waiting for an event that is not
-    # promised.
-    REJECT_LINGER_MS = 1600
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setAcceptDrops(True)
-        self._drop_ready = False
-        # Set by MainWindow: returns why nothing can be added right now (no
-        # session displayed), or None.
-        self.drop_gate = None
-        self._drop_overlay = PixelDropOverlay(self)
-        self._drop_overlay.setGeometry(self.rect())
-        self._reject_timer = QTimer(self)
-        self._reject_timer.setSingleShot(True)
-        self._reject_timer.timeout.connect(self._hide_drop_overlay)
-
-    # --- drag and drop ---------------------------------------------------
-
-    @staticmethod
-    def _local_paths(mime) -> list:
-        if mime is None or not mime.hasUrls():
-            return []
-        return [u.toLocalFile() for u in mime.urls() if u.isLocalFile()]
-
-    def _drop_error(self, paths) -> Optional[str]:
-        return (self.drop_gate() if self.drop_gate else None) or document_drop_error(paths)
-
-    def dragEnterEvent(self, event):
-        paths = self._local_paths(event.mimeData())
-        error = self._drop_error(paths)
-        if error:
-            self._drop_ready = False
-            self._drop_overlay.show_state(error.upper() if theme.is_pixel() else error,
-                                          accepting=False)
-            self._reject_timer.start(self.REJECT_LINGER_MS)
-            self.drop_rejected.emit(error)
-            event.ignore()
-            return
-        self._reject_timer.stop()
-        self._drop_ready = True
-        if theme.is_pixel():
-            text = ("DROP TO ADD TO THIS SESSION" if len(paths) > 1
-                    else f"DROP TO ADD {os.path.basename(paths[0]).upper()}")
-        else:
-            text = ("Drop to add to this session" if len(paths) > 1
-                    else f"Drop to add {os.path.basename(paths[0])}")
-        self._drop_overlay.show_state(text)
-        event.acceptProposedAction()
-
-    def dragMoveEvent(self, event):
-        if self._drop_ready:
-            event.acceptProposedAction()
-        else:
-            event.ignore()
-
-    def dragLeaveEvent(self, event):
-        self._hide_drop_overlay()
-        super().dragLeaveEvent(event)
-
-    def dropEvent(self, event):
-        self._hide_drop_overlay()
-        paths = self._local_paths(event.mimeData())
-        error = self._drop_error(paths)
-        if error:
-            self.drop_rejected.emit(error)
-            event.ignore()
-            return
-        event.acceptProposedAction()
-        self.files_dropped.emit(paths)
-
-    def _hide_drop_overlay(self):
-        self._reject_timer.stop()
-        self._drop_ready = False
-        self._drop_overlay.hide()
-
-    def resizeEvent(self, event):
-        # The overlay is a free child covering the whole window, so it has to
-        # be resized by hand - it is deliberately not in the layout, which
-        # belongs to the two columns.
-        super().resizeEvent(event)
-        self._drop_overlay.setGeometry(self.rect())
-
 def resolve_chunk_selection(order, selected, anchor, clicked, modifiers,
                             extending: bool = False) -> tuple:
     """New (selection, anchor) after a click or drag onto chunk ``clicked``.
@@ -505,39 +271,6 @@ def resolve_chunk_selection(order, selected, anchor, clicked, modifiers,
         return [i for i in order if i in keep], clicked
 
     return [clicked], clicked
-
-
-class BubbleClickFilter(QObject):
-    """Routes mouse events on a transcript row to the window (BU113).
-
-    Installed on the row and on every widget inside it, because an event lands
-    on the QLabel holding the text, not on the row. Press, move and release are
-    all forwarded: a sustained click dragged through the stream selects every
-    chunk it touches, which is why move matters here and did not before.
-
-    ``obj`` is passed along so the window can resolve *which* chunk inside a
-    grouped bubble the event landed on.
-    """
-
-    _FORWARDED = (
-        QEvent.MouseButtonPress,
-        QEvent.MouseMove,
-        QEvent.MouseButtonRelease,
-    )
-
-    def __init__(self, row, on_event, parent=None):
-        super().__init__(parent)
-        self._row = row
-        self._on_event = on_event
-
-    def eventFilter(self, obj, event):
-        if event.type() in self._FORWARDED:
-            try:
-                return bool(self._on_event(self._row, obj, event))
-            except RuntimeError:
-                # The row was deleted while the filter was still attached.
-                return False
-        return False
 
 
 class AssistantQueryThread(QThread):
@@ -595,6 +328,9 @@ class AssistantQueryThread(QThread):
             ASSISTANT_AGENTS.get('default')) or {}
         digest = hashlib.sha1(self.system_instruction.encode('utf-8')).hexdigest()[:8]
         derived_id = f"{self.agent_id}::live:{digest}"
+        # The caller passes its own sources, length and model; drop the mode's.
+        base = {k: v for k, v in base.items()
+                if k not in ('sources', 'use_context', 'max_tokens', 'answer_model')}
         agents[derived_id] = dict(base, system_instruction=self.system_instruction)
         return derived_id
 
@@ -1254,10 +990,6 @@ class MainWindow(QMainWindow):
     # thread-safe way in; _on_status_update / _on_session_finalized (the
     # callbacks SessionManager holds) do nothing but emit, and the real work
     # runs in the connected slot, on the UI thread, via QueuedConnection.
-    # BU115: candidates arrive on the detector's own worker thread; this is
-    # the only way they reach the UI, queued like every other cross-thread hop
-    # in this window.
-    _detected_ready = Signal(object)
 
     _status_ready = Signal(str, bool)
     _session_finalized_ready = Signal(int, object)  # (session_id, outcome dict)
@@ -1315,9 +1047,6 @@ class MainWindow(QMainWindow):
         # UI state
         self._is_recording = False
         
-        # Detached transcription window
-        self._detached_window = None
-        
         # Detached assistant window
         self._detached_assistant_window = None
         
@@ -1343,48 +1072,6 @@ class MainWindow(QMainWindow):
         # BU103: one "open group" per source ('mic' / 'system') the live stream
         # is currently appending to - {row, bubble, start_dt, last_end_dt}.
         self._transcript_groups = {}
-        # BU111: the detached window groups with the same rule but keeps its
-        # own open-group state - one panel may be filtered while the other is
-        # not, so they must not share a bubble.
-        self._detached_transcript_groups = {}
-        # BU112: end of the last chunk rendered in the detached stream, used to
-        # decide whether the next one needs a gap separator above it.
-        self._detached_last_end = None
-        # BU113: record indices of the chunks the user has picked in the
-        # detached stream (a grouped bubble holds several, and the chunk is the
-        # unit), the anchor a drag or Shift+click ranges from, the live-drag
-        # state, and the in-flight answer threads keyed by card id so two
-        # answers can never populate each other's card.
-        self._detached_selected_chunks = []
-        self._detached_selection_anchor = None
-        self._detached_drag_active = False
-        self._detached_drag_modifiers = Qt.NoModifier
-        self._detached_drag_base = []
-        self._detached_answer_threads = {}
-        self._detached_answer_cards = {}
-        self._detached_answer_seq = 0
-        # BU115: auto-mode detector state. Manual is the default and makes no
-        # detector calls at all; "answer automatically" is a separate opt-in
-        # on top of Auto, off until multi-session validation says otherwise.
-        self._detected_ready.connect(self._on_candidates_detected, Qt.QueuedConnection)
-        self._question_detector = None
-        self._detached_candidate_cards = {}
-        # Detections the mode policy hid this detector run, as (question,
-        # reason): the spend chip shows them, so "found" never silently
-        # disagrees with what is on screen.
-        self._live_qa_hidden = []
-        self._detached_cap_notice = None
-        self._live_qa_mode = LIVE_QA_DEFAULT_MODE
-        self._live_qa_answer_mode = LIVE_QA_DEFAULT_ANSWER_MODE
-        # BU117: the reference document belongs to the open detached window and
-        # to nothing else - not preferences, not the database, not the RAG
-        # corpus. Closing the window drops it.
-        self._detached_documents_chip = None
-        self._live_qa_answer_mode_chips = {}
-        self._live_qa_directed_only = False
-        self._live_qa_window_chunks = LIVE_QA.get('window_chunks', 3)
-        self._live_qa_detector_model = LIVE_QA.get('detector_model')
-        self._live_qa_answer_model = LIVE_QA.get('answer_model')
         self._live_transcription_ready.connect(
             self._append_transcription, Qt.QueuedConnection
         )
@@ -1439,7 +1126,6 @@ class MainWindow(QMainWindow):
         self._notepad = None
         self._notes_dialog = None
         self._notes_tabs = None
-        self._detached_notes_tabs = None
         self._notes_global_hotkey = SessionGlobalHotkey(
             lambda: int(self.winId()), hotkey_id=0xB191, parent=self)
         self._notes_global_hotkey.activated.connect(self._focus_live_notes)
@@ -1458,13 +1144,6 @@ class MainWindow(QMainWindow):
         # detached into their own window), which auto-restore must not undo.
         self._right_wing_user_hidden = False
 
-        # The detached transcripts window is an ordinary window by default:
-        # it only floats above everything else when the user pins it, and that
-        # choice is remembered across detaches.
-        self._detached_on_top = bool(
-            self._read_preferences().get('detached_window_on_top', False)
-        )
-
         # Sidebar collapse state. The collapsed rail keeps action/session icons visible
         # and gives the reclaimed horizontal space only to the answers viewport.
         self._sidebar_collapsed = False
@@ -1480,7 +1159,6 @@ class MainWindow(QMainWindow):
         # Create UI components
         self._create_settings_actions()
         self._load_preferences()
-        self._load_live_qa_preferences()
         self._create_central_widget()
         self._create_status_bar()
         self._sync_right_wing()
@@ -1497,13 +1175,6 @@ class MainWindow(QMainWindow):
             # reparenting, and showing the answers area then leaves the new
             # row hidden (the first message never appeared). BU157
             QTimer.singleShot(0, self._sync_empty_chat_state)
-        if (event.type() == event.Type.Resize
-                and obj is getattr(self, '_detached_find_host', None)):
-            self._position_detached_find_bar()
-        if (event.type() == event.Type.Resize
-                and getattr(self, '_detached_scroll_area', None) is not None
-                and obj is self._detached_scroll_area.viewport()):
-            self._apply_detached_bubble_width()
 
         """Clear the session-name display in the search bar when the user
         clicks into it to start a new search."""
@@ -1585,8 +1256,8 @@ class MainWindow(QMainWindow):
 
         Anything smaller gives its width back to the centre workspace, which
         is the column that has to stay usable while the window is scaled down.
-        A wing hidden for an explicit reason - the transcripts are detached -
-        stays hidden whatever the window size.
+        A wing hidden for an explicit reason stays hidden whatever the window
+        size.
         """
         right_shell = getattr(self, 'right_shell', None)
         if right_shell is None:
@@ -1621,10 +1292,6 @@ class MainWindow(QMainWindow):
                 # Case 2: No active session - clear selection and set scope to "Any Session"
                 self._selected_session_id = None
                 self._clear_transcription_view()
-
-                # Close detached window if exists
-                if hasattr(self, '_detached_window') and self._detached_window:
-                    self._on_close_detached_window()
 
                 # Reset scope combo to "Any Session" (index 1)
                 self.scope_combo.setCurrentIndex(1)
@@ -1664,6 +1331,7 @@ class MainWindow(QMainWindow):
             self.assistant_service = NotesAssistantService(
                 db=self.session_manager.db, follow_session_language=True
             )
+            self._register_answer_modes()
 
             self._notepad = SessionNotepad(self.session_manager.db, self)
             self._notepad.screenshot_saved.connect(self._on_note_screenshot_saved)
@@ -3834,21 +3502,17 @@ class MainWindow(QMainWindow):
 
         self.agent_combo = QComboBox()
         self.agent_combo.setObjectName("AgentCombo")
-        agents = ASSISTANT_AGENTS.get('agents', {})
-        default_agent_id = ASSISTANT_AGENTS.get('default', '')
-        for agent_id, agent_info in agents.items():
-            # Show actual agent name instead of generic "Agent" label
-            self.agent_combo.addItem(agent_info.get('label', agent_id), agent_id)
-        default_index = self.agent_combo.findData(default_agent_id)
-        if default_index >= 0:
-            self.agent_combo.setCurrentIndex(default_index)
+        # The answer modes from Settings > AI > Answer modes (Research Helper,
+        # Concise Helper, ... and the user's own); the choice is remembered.
+        self._fill_answer_mode_combo(self.agent_combo)
+        self.agent_combo.currentIndexChanged.connect(self._on_agent_combo_changed)
         # A compact, background-less agent label + chevron hugging the bar's
         # right edge, sized to its text rather than a fixed 140px block.
         self.agent_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.agent_combo.setFixedHeight(34)
         self.agent_combo.setMaximumWidth(200)
         self.agent_combo.setCursor(Qt.PointingHandCursor)
-        self.agent_combo.setToolTip("Assistant agent")
+        self.agent_combo.setToolTip("How the answer is written - edit these in Settings > AI > Answer modes")
         input_layout.addWidget(self.agent_combo, 0, Qt.AlignVCenter | Qt.AlignRight)
 
         self.ask_button = PixelButton("Ask")
@@ -4041,7 +3705,7 @@ class MainWindow(QMainWindow):
 
         self.detach_transcription_button = PixelToolButton(compact=True)
         self.detach_transcription_button.setIcon(self._make_icon("icon_detach_smooth.svg"))
-        self.detach_transcription_button.setToolTip("Detach transcripts window")
+        self.detach_transcription_button.setToolTip("Open the transcript in the companion window")
         self.detach_transcription_button.clicked.connect(lambda: self._open_companion(view='transcript'))
         top.addWidget(self.detach_transcription_button)
         layout.addLayout(top)
@@ -4097,12 +3761,12 @@ class MainWindow(QMainWindow):
         self._dock_notepad()
         self._sync_notepad_session()
 
-    def _dock_notepad(self):
+    def _dock_notepad(self, position=None):
         notes = getattr(self, "_notepad", None)
         if notes is None or self._companion_notes_host() is not None:
             return
-        tabs = self._detached_notes_tabs or self._notes_tabs
-        position = self._get_preference("notepad_position", "tab")
+        tabs = self._notes_tabs
+        position = position or self._get_preference("notepad_position", "tab")
         splitter = tabs.parentWidget()
         if position == "tab" and tabs.indexOf(notes) >= 0:
             return
@@ -4153,15 +3817,17 @@ class MainWindow(QMainWindow):
         if self._notepad is None or self._current_display_session_id() is None:
             return
         self._sync_notepad_session()
-        self._dock_notepad()
+        # The Notes tab sits in the right wing, which is hidden below full
+        # size: open the notes in their own window then (BU237).
+        position = self._get_preference("notepad_position", "tab")
+        if position != "detached" and not self._is_full_size():
+            position = "detached"
+        self._dock_notepad(position)
         notes = self._notepad
-        tabs = self._detached_notes_tabs or self._notes_tabs
-        if self._get_preference("notepad_position", "tab") == "detached":
+        tabs = self._notes_tabs
+        if position == "detached":
             target = self._notes_dialog
         else:
-            if not self._detached_window and not self._is_full_size():
-                self._on_detach_transcription()
-                tabs = self._detached_notes_tabs
             if tabs.indexOf(notes) >= 0:
                 tabs.setCurrentWidget(notes)
             target = tabs.window()
@@ -4243,13 +3909,13 @@ class MainWindow(QMainWindow):
                 lambda _checked=False, v=value: combo.setCurrentIndex(max(combo.findData(v), 0)))
 
     def _sync_transcript_filter_options(self):
-        """Refill both filter combos for the transcript on screen; a filter
+        """Refill the filter combo for the transcript on screen; a filter
         that no longer applies (diarization switched) goes back to All."""
         options = self._transcript_filter_options()
         if self._transcription_filter not in [value for value, _label in options]:
             self._transcription_filter = 'all'
         main = getattr(self, '_transcription_filter_combo', None)
-        for combo in (main, getattr(self, '_detached_filter_combo', None)):
+        for combo in (main,):
             if combo is None:
                 continue
             current = self._transcription_filter if combo is main else combo.currentData()
@@ -4495,43 +4161,6 @@ class MainWindow(QMainWindow):
             button.setEnabled(not inserted)
             button.setToolTip(
                 "Not available for inserted transcripts" if inserted else "Cycle transcript filter")
-        self._sync_detached_inserted_mode()
-
-    DETACHED_ANSWERS_HINT = (
-        "Click or drag across transcript chunks, then right-click to ask about them")
-    DETACHED_ANSWERS_HINT_INSERTED = "Answers aren't available for inserted transcripts"
-
-    def _sync_detached_inserted_mode(self):
-        """Switch the detached window's transcript-only controls off while an
-        inserted transcript is displayed (BU139).
-
-        Disabled and unchecked, but the saved Live QA modes are never touched:
-        the chip-sync helpers repaint them from those modes as soon as a
-        recorded session is shown again.
-        """
-        if not getattr(self, '_detached_window', None):
-            return
-        self._update_detached_documents_chip()
-        inserted = self._displaying_inserted_transcript
-
-        caption = getattr(self, '_detached_inserted_caption', None)
-        if caption is not None:
-            caption.setVisible(inserted)
-
-        self._detached_filter_button.setEnabled(not inserted)
-        self._detached_filter_button.setToolTip(
-            "Not available for inserted transcripts" if inserted else "Filter transcripts")
-        self._live_qa_settings_button.setEnabled(not inserted)
-        for chip in (*self._live_qa_mode_chips.values(),
-                     *self._live_qa_answer_mode_chips.values()):
-            chip.setEnabled(not inserted)
-        self._sync_live_qa_mode_chips()
-        self._sync_live_qa_answer_mode_chips()
-
-        empty = getattr(self, '_detached_answers_empty', None)
-        if empty is not None:
-            empty.setText(
-                self.DETACHED_ANSWERS_HINT_INSERTED if inserted else self.DETACHED_ANSWERS_HINT)
 
     def _add_inserted_paragraph_to_view(self, text: str):
         """One plain cream bubble per paragraph: no prefix, no time, no
@@ -4552,30 +4181,15 @@ class MainWindow(QMainWindow):
         self._displaying_inserted_transcript = False
         self._sync_inserted_transcript_chrome()
         self._transcription_autoscroll = True
-        self._detached_autoscroll = True
         self._transcript_groups = {}
         if getattr(self, '_speaker_layout', None) is not None:
             self._speaker_layout = None
             self._sync_transcript_filter_options()
-        self._detached_transcript_groups = {}
-        self._detached_last_end = None
-        self._detached_selected_chunks = []
-        self._detached_selection_anchor = None
-        self._detached_drag_active = False
 
         if hasattr(self, '_transcription_layout') and self._transcription_layout:
             # Remove all widgets except the stretch (last item)
             while self._transcription_layout.count() > 1:
                 item = self._transcription_layout.takeAt(0)
-                if item.widget():
-                    item.widget().deleteLater()
-
-        # The detached stream shows the same records, and its rows carry
-        # record_indices into them (BU111) - leaving it populated after the
-        # records are dropped would leave those indices pointing at nothing.
-        if getattr(self, '_detached_layout', None):
-            while self._detached_layout.count() > 1:
-                item = self._detached_layout.takeAt(0)
                 if item.widget():
                     item.widget().deleteLater()
     
@@ -4909,10 +4523,6 @@ class MainWindow(QMainWindow):
                         text=text, source='inserted', start_dt=None, end_dt=None,
                         transcript_id=transcript.get('id'), display_text=text))
                     self._add_inserted_paragraph_to_view(text)
-                    if getattr(self, '_detached_window', None):
-                        self._add_transcription_to_detached(
-                            self._transcript_records[-1], len(self._transcript_records) - 1
-                        )
                     continue
 
                 # Normalize source: 'microphone' -> 'mic', otherwise keep as-is
@@ -4965,12 +4575,6 @@ class MainWindow(QMainWindow):
                     text, source, time_str, start_dt=start_dt, end_dt=end_dt, animate=False,
                     speaker=speaker, speaker_session_id=record.speaker_session_id,
                 )
-
-                # Also add to detached window if it exists
-                if getattr(self, '_detached_window', None):
-                    self._add_transcription_to_detached(
-                        record, len(self._transcript_records) - 1
-                    )
             
             logger.info(f"Loaded {len(sorted_transcripts)} transcripts for session {session_id}")
             self._on_status_update(f"Loaded {len(sorted_transcripts)} transcripts")
@@ -5388,1778 +4992,31 @@ class MainWindow(QMainWindow):
         # Use the grouped chat-like view method
         self.add_transcription_to_view(text, source, time_str, start_dt=start_dt, end_dt=end_dt)
 
-        # The detached window applies the same grouping rule, over its own
-        # group state (BU111).
-        if getattr(self, '_detached_window', None):
-            self._add_transcription_to_detached(record, len(self._transcript_records) - 1)
-
-        # Auto mode only, and only for live chunks - replaying a past session
-        # is not something to spend detector calls on (BU115).
-        self._feed_question_detector(record, len(self._transcript_records) - 1)
-    
-    DETACHED_MIN_HEIGHT = 480
-
-    def _on_detach_transcription(self):
-        """Create a detached window for live transcriptions.
-
-        Two columns (BU112): answers on the left, the transcript stream on the
-        right. It always opens at its narrowest complete layout, in the
-        bottom-right corner of the screen, so it sits beside whatever the user
-        is working in rather than on top of it.
-        """
-        if self._detached_window:
-            # Window already exists, just bring it to front
-            self._detached_window.show()
-            self._detached_window.activateWindow()
-            self._detached_window.raise_()
+    def _register_answer_modes(self):
+        """Answer with the modes from Settings > AI > Answer modes: the answer
+        box sends a mode id as its agent id."""
+        service = getattr(self, 'assistant_service', None)
+        if service is None or not hasattr(service, 'set_answer_modes'):
             return
-
-        # Hide the transcripts panel in the main UI. This is an explicit
-        # reason to hide it, so auto-restore at full size must not override it.
-        self._right_wing_user_hidden = True
-        self.right_shell.hide()
-
-        # Create detached window with no parent (standalone window)
-        # This ensures it doesn't minimize when main window minimizes
-        self._detached_window = DetachedTranscriptsDialog(None)  # standalone
-        self._detached_window.setWindowTitle('Transcriptions')
-        # Same backdrop as the main window and the title bar, so the margin
-        # around the panel does not show the platform's light dialog colour.
-        self._detached_window.setObjectName('DetachedTranscriptsWindow')
-        self._detached_window.setStyleSheet(
-            'QDialog#DetachedTranscriptsWindow { background: #0E2A6B; }'
-        )
-        # Minimum width comes from the columns' own layouts (see
-        # _place_detached_compact); only the height has a floor here.
-        self._detached_window.setMinimumHeight(self.DETACHED_MIN_HEIGHT)
-        # No maximum size: allow the user to maximize / resize freely.
-        self._detached_window.setSizeGripEnabled(True)
-
-        # Set window flags. Stay-on-top is opt-in (the pin button in the
-        # transcript header) rather than permanent, so the window can sit
-        # behind whatever the user is actually working in.
-        self._apply_detached_on_top(self._detached_window_on_top(), reshow=False)
-
-        # Prevent the detached window from activating the main window when minimized
-        self._detached_window.setAttribute(Qt.WA_QuitOnClose, False)
-
-        # Connect the finished signal to restore the transcripts panel when closed
-        self._detached_window.finished.connect(self._on_close_detached_window)
-        self._detached_window.files_dropped.connect(self._add_documents_to_displayed_session)
-        self._detached_window.drop_gate = self._detached_drop_gate
-        self._detached_window.drop_rejected.connect(
-            lambda message: self._on_status_update(message, is_error=True)
-        )
-
-        # Use PixelPanel for consistent styling - same structure as main transcripts panel
-        main_panel = PixelPanel()
-
-        self._detached_window.setLayout(QVBoxLayout(self._detached_window))
-        self._detached_window.layout().setContentsMargins(0, 0, 0, 0)
-        self._detached_window.layout().addWidget(main_panel)
-
-        layout = QVBoxLayout(main_panel)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(10)
-
-        self._detached_splitter = QSplitter(Qt.Horizontal)
-        self._detached_splitter.setChildrenCollapsible(False)
-        self._detached_splitter.setHandleWidth(10)
-        # The handle reads as the gutter between two panels, so it carries the
-        # panel background rather than a colour of its own - each column
-        # already has its own painted border to separate them.
-        self._detached_splitter.setStyleSheet(
-            "QSplitter::handle { background: transparent; }"
-        )
-        self._detached_splitter.addWidget(self._build_detached_answers_column())
-        self._detached_transcript_column = self._build_detached_transcript_column()
-        self._detached_splitter.addWidget(self._detached_transcript_column)
-        self._detached_splitter.setStretchFactor(0, 0)
-        self._detached_splitter.setStretchFactor(1, 1)
-        layout.addWidget(self._detached_splitter, 1)
-
-        # Hosted on the transcript column: that is the only pane it searches,
-        # and it should travel with the column as the splitter moves.
-        self._wire_detached_find_bar(self._detached_transcript_column)
-
-        self._detached_clear_selection_shortcut = QShortcut(
-            QKeySequence(Qt.Key_Escape), self._detached_window
-        )
-        self._detached_clear_selection_shortcut.activated.connect(
-            self._clear_detached_selection
-        )
-        # Copy existing transcriptions from the records already on screen
-        for index, record in enumerate(self._transcript_records):
-            self._add_transcription_to_detached(record, index)
-        self._sync_detached_inserted_mode()
-
-        self._place_detached_compact()
-        # Opened from the main window, so it comes up in front of it.
-        self._detached_window.raise_()
-        self._detached_window.activateWindow()
-        self._on_status_update('Transcript Window Detached')
-
-    def _build_detached_answers_column(self) -> QWidget:
-        """Left column of the detached window: answer cards, newest first.
-
-        Empty until BU113 fills it, so it ships with a hint explaining what
-        puts something here rather than reading as dead space.
-        """
-        panel = PixelPanel(inner=True)
-        # No fixed minimum width: the header rows' own minimum is the column's,
-        # so neither the splitter nor a resize can clip a mode chip.
-
-        outer = QVBoxLayout(panel)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
-
-        header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(8)
-        self._detached_answers_title = PixelSectionTitle("ANSWERS")
-        header.addWidget(self._detached_answers_title)
-        header.addStretch(1)
-
-        self._live_qa_settings_button = PixelToolButton(compact=True)
-        self._live_qa_settings_button.setText("⚙")
-        self._live_qa_settings_button.setToolTip("Detection settings")
-        self._live_qa_settings_button.setProperty("quietDisabled", True)
-        self._live_qa_settings_button.clicked.connect(self._show_live_qa_menu)
-        header.addWidget(self._live_qa_settings_button, 0)
-
-        # Same control as the main window's sidebar toggle: collapses the
-        # column to a rail holding only this button.
-        # Compact, like the settings button beside it.
-        self._detached_answers_toggle = PixelToolButton(compact=True)
-        self._detached_answers_toggle.setIcon(self._make_icon("icon_menu.svg"))
-        self._detached_answers_toggle.setText("☰")
-        self._detached_answers_toggle.setToolTip("Collapse answers")
-        self._detached_answers_toggle.clicked.connect(self._toggle_detached_answers)
-        set_accent(self._detached_answers_toggle, "menu")
-        header.addWidget(self._detached_answers_toggle, 0)
-        self._detached_answers_header = header
-        outer.addLayout(header)
-
-        # Everything below the header, so collapsing hides it in one go.
-        self._detached_answers_body = QWidget()
-        body = QVBoxLayout(self._detached_answers_body)
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(8)
-        outer.addWidget(self._detached_answers_body, 1)
-        self._detached_answers_panel = panel
-        self._detached_answers_outer = outer
-        self._detached_answers_collapsed = False
-
-        # One chip per mode, so what the app will do is readable off the
-        # header instead of hidden one level down in a menu. On their own row,
-        # labelled like the ANSWER row under it: sharing a row with the title
-        # made the header alone wider than the whole compact window.
-        detect_row = QHBoxLayout()
-        detect_row.setContentsMargins(0, 0, 0, 0)
-        detect_row.setSpacing(6)
-        detect_row.addWidget(pixel_group_label("DETECT"), 0)
-        self._live_qa_mode_chips = {}
-        for mode, label, tip in (
-            ('manual', "Manual",
-             "No detection. Select chunks and right-click to ask."),
-            ('suggest', "Suggest",
-             "Detect questions and offer them as cards. Nothing is answered "
-             "until you click."),
-            ('auto', "Auto",
-             "Detect questions and answer them immediately. Costs a detector "
-             "call and an answer call per question."),
-        ):
-            chip = pixel_filter_chip(label, compact=True)
-            chip.setMinimumHeight(28)
-            chip.setToolTip(tip)
-            chip.clicked.connect(lambda _checked=False, m=mode: self._set_live_qa_mode(m))
-            detect_row.addWidget(chip, 0)
-            self._live_qa_mode_chips[mode] = chip
-        detect_row.addStretch(1)
-        self._sync_live_qa_mode_chips()
-        body.addLayout(detect_row)
-
-        # BU116: the answer modes get their own row under their own label. On
-        # one row with the detection chips they would read as a five-way
-        # control, and they answer a different question - not whether to
-        # answer, but how.
-        answer_row = QHBoxLayout()
-        answer_row.setContentsMargins(0, 0, 0, 0)
-        answer_row.setSpacing(6)
-        answer_row.addWidget(pixel_group_label("ANSWER"), 0)
-
-        self._live_qa_answer_mode_chips = {}
-        self._live_qa_answer_row = answer_row  # BU228: rebuilt by _reload_answer_mode_chips
-        self._add_answer_mode_chips(answer_row)
-        answer_row.addStretch(1)
-        self._sync_live_qa_answer_mode_chips()
-        body.addLayout(answer_row)
-
-        status_row = QHBoxLayout()
-        status_row.setContentsMargins(0, 0, 0, 0)
-        status_row.setSpacing(8)
-        self._live_qa_spend_chip = pixel_spend_chip("")
-        status_row.addWidget(self._live_qa_spend_chip, 0)
-        status_row.addStretch(1)
-
-        # BU151: "N documents" for the displayed session, hidden when it has
-        # none so the header looks as it did before documents existed.
-        self._detached_documents_chip = PixelDocumentsChip()
-        self._detached_documents_chip.clicked.connect(self._open_detached_documents)
-        status_row.addWidget(self._detached_documents_chip, 0)
-        body.addLayout(status_row)
-
-        self._refresh_live_qa_spend_chip()
-        self._update_detached_documents_chip()
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.verticalScrollBar().setSingleStep(DETACHED_SCROLL_PIXELS_PER_STEP)
-        scroll.setStyleSheet("background-color: #071D52; border: none;")
-        self._detached_answers_scroll_area = scroll
-
-        container = QWidget()
-        container.setStyleSheet("background-color: #071D52;")
-        scroll.setWidget(container)
-
-        self._detached_answers_layout = QVBoxLayout(container)
-        self._detached_answers_layout.setSpacing(10)
-        self._detached_answers_layout.setContentsMargins(2, 2, 2, 2)
-
-        self._detached_answers_empty = pixel_empty_hint(self.DETACHED_ANSWERS_HINT)
-        self._detached_answers_layout.addWidget(self._detached_answers_empty)
-        self._detached_answers_layout.addStretch()
-
-        body.addWidget(scroll, 1)
-
-        self._detached_answers_rail_spacer = QWidget()
-        self._detached_answers_rail_spacer.setSizePolicy(
-            QSizePolicy.Minimum, QSizePolicy.Expanding
-        )
-        self._detached_answers_rail_spacer.setVisible(False)
-        outer.addWidget(self._detached_answers_rail_spacer, 1)
-        return panel
-
-    def _toggle_detached_answers(self):
-        self._set_detached_answers_collapsed(not self._detached_answers_collapsed)
-
-    # Side margin of the collapsed answers rail around its toggle button.
-    DETACHED_RAIL_MARGIN = 6
-
-    def _set_detached_answers_collapsed(self, collapsed: bool):
-        """Collapse the answers column to a rail holding only its toggle.
-
-        The window keeps its position on screen and only its width changes by
-        what the column gains or loses, so the transcript column keeps its
-        size. Collapsed, the window's minimum drops to the transcript column
-        plus the rail, so it can be squeezed down to just the transcripts.
-        """
-        window = self._detached_window
-        panel = self._detached_answers_panel
-        if not window or panel is None or collapsed == self._detached_answers_collapsed:
-            return
-        self._detached_answers_collapsed = collapsed
-        old_width = panel.width()
-        # Read before anything changes: showing the column lets Qt grow the
-        # window on its own.
-        position = window.pos()
-        window_width = window.width()
-        window_min = window.minimumWidth()
-
-        self._detached_answers_title.setVisible(not collapsed)
-        self._live_qa_settings_button.setVisible(not collapsed)
-        self._detached_answers_body.setVisible(not collapsed)
-        self._detached_answers_rail_spacer.setVisible(collapsed)
-
-        button = self._detached_answers_toggle
-        if collapsed:
-            button.setToolTip("Expand answers")
-            margin = self.DETACHED_RAIL_MARGIN
-            self._detached_answers_outer.setContentsMargins(margin, 10, margin, 10)
-            # Exactly the button plus its margins, so it sits centred.
-            panel.setFixedWidth(button.width() + 2 * margin)
-        else:
-            button.setToolTip("Collapse answers")
-            self._detached_answers_outer.setContentsMargins(10, 10, 10, 10)
-            panel.setMinimumWidth(0)
-            panel.setMaximumWidth(16777215)
-
-        window.layout().activate()
-        new_width = panel.width() if collapsed else panel.minimumSizeHint().width()
-        transcript_width = self._detached_splitter.widget(1).width()
-        delta = new_width - old_width
-        # The splitter's size hints lag behind the column's, so the minimum
-        # moves by exactly what the column gains or loses.
-        window.setMinimumWidth(max(window_min + delta, 0))
-        window.resize(max(window_width + delta,
-                          window.minimumWidth()), window.height())
-        window.move(position)
-        self._detached_splitter.setSizes([new_width, max(transcript_width, 1)])
-
-    def _build_detached_transcript_column(self) -> QWidget:
-        """Right column of the detached window: the transcript stream itself.
-
-        The filter control lives in this column's header rather than the
-        window's, now that the window holds two columns and the filter only
-        governs one of them.
-        """
-        panel = PixelPanel(inner=True)
-        panel.setObjectName("TranscriptViewport")
-        panel.setMinimumWidth(320)
-
-        outer = QVBoxLayout(panel)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
-
-        header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(10)
-        header.addWidget(PixelSectionTitle("TRANSCRIPTS"))
-        header.addStretch(1)
-
-        self._detached_filter_button = PixelToolButton(compact=True)
-        self._detached_filter_button.setIcon(self._make_icon("icon_filter_smooth.svg"))
-        self._detached_filter_button.setToolTip("Filter transcripts")
-        self._detached_filter_button.setProperty("quietDisabled", True)
-        self._detached_filter_button.clicked.connect(self._show_detached_filter_menu)
-        header.addWidget(self._detached_filter_button)
-
-        self._detached_pin_button = PixelToolButton(compact=True)
-        self._detached_pin_button.setCheckable(True)
-        self._detached_pin_button.clicked.connect(self._toggle_detached_on_top)
-        header.addWidget(self._detached_pin_button)
-        self._sync_detached_pin_button()
-        outer.addLayout(header)
-
-        # BU139: shown only while an inserted transcript is displayed.
-        self._detached_inserted_caption = self._make_inserted_caption(
-            Qt.AlignLeft | Qt.AlignVCenter)
-        outer.addWidget(self._detached_inserted_caption)
-
-        # Hidden filter combo for state management
-        self._detached_filter_combo = QComboBox()
-        for value, label in self._transcript_filter_options():
-            self._detached_filter_combo.addItem(label, value)
-        self._detached_filter_combo.currentIndexChanged.connect(self._on_detached_filter_changed)
-        self._detached_filter_combo.setVisible(False)
-        outer.addWidget(self._detached_filter_combo)
-
-        self._detached_scroll_area = QScrollArea()
-        self._detached_scroll_area.setWidgetResizable(True)
-        self._detached_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        # A QScrollArea already scrolls per pixel (setVerticalScrollMode is
-        # item-view API and does not exist here), so what actually decides how
-        # far a wheel notch travels is the scrollbar's single step - Qt
-        # multiplies it by the system's wheel-scroll-lines. Pinning it to a
-        # fixed pixel value is what makes a notch cover the same distance
-        # whatever the height of the bubble under the cursor (BU112).
-        self._detached_scroll_area.verticalScrollBar().setSingleStep(
-            DETACHED_SCROLL_PIXELS_PER_STEP
-        )
-        # Scoped selectors: an unscoped background here would cascade onto
-        # every bubble row and paint bands behind them.
-        page_bg = NAVY_INNER.name()
-        self._detached_scroll_area.setStyleSheet(
-            f"QScrollArea {{ background-color: {page_bg}; border: none; }}"
-            f" QScrollBar {{ background-color: {page_bg}; }}"
-        )
-        if not theme.is_pixel():
-            # A partial QScrollBar rule makes Qt fall back to its own
-            # (checkered) drawing; give the bar the theme's full look (BU158).
-            self._detached_scroll_area.setStyleSheet(
-                f"QScrollArea {{ background-color: {page_bg}; border: none; }}"
-                + theme.scrollbar_qss())
-        # Same stick-to-bottom behaviour as the main transcript panel: follow
-        # new content only while the user is at the bottom, and re-pin on every
-        # real range change so a bubble that grows after insertion still lands
-        # in view.
-        self._detached_autoscroll = True
-        self._detached_bubble_width = DETACHED_BUBBLE_MAX_WIDTH
-        self._detached_scroll_area.verticalScrollBar().valueChanged.connect(
-            self._on_detached_scroll_changed
-        )
-        self._detached_scroll_area.verticalScrollBar().rangeChanged.connect(
-            self._on_detached_range_changed
-        )
-        # Bubbles widen with the window (e.g. maximised) instead of staying at
-        # a fixed width.
-        self._detached_scroll_area.viewport().installEventFilter(self)
-
-        self._detached_container = QWidget()
-        # Same fill as the surrounding inner panel so the stream blends in.
-        self._detached_container.setObjectName("DetachedTranscriptContainer")
-        self._detached_container.setStyleSheet(
-            f"QWidget#DetachedTranscriptContainer {{ background-color: {page_bg}; }}"
-        )
-        self._detached_scroll_area.setWidget(self._detached_container)
-
-        self._detached_layout = QVBoxLayout(self._detached_container)
-        self._detached_layout.setSpacing(18)
-        self._detached_layout.setContentsMargins(12, 14, 12, 14)
-        self._detached_layout.addStretch()
-
-        # A press that reaches the container fell between bubbles, so it
-        # clears the selection (BU113); presses on a bubble are handled by that
-        # row's own filter and never get here.
-        self._detached_container.installEventFilter(
-            BubbleClickFilter(None, self._on_transcript_background_press,
-                              parent=self._detached_container)
-        )
-
-        self._detached_notes_tabs = self._add_transcript_tabs(outer, self._detached_scroll_area)
-        self._dock_notepad()
-        return panel
-
-    def _on_transcript_background_press(self, _row, _obj, event) -> bool:
-        if event.type() != QEvent.MouseButtonPress:
-            # Move / release on empty space only matter while a drag that
-            # started on a bubble is still running.
-            if event.type() == QEvent.MouseButtonRelease:
-                self._detached_drag_active = False
-            return False
-        if event.button() == Qt.RightButton:
-            self._show_detached_transcript_menu(event.globalPosition().toPoint())
-            return True
-        if event.button() == Qt.LeftButton:
-            self._clear_detached_selection()
-        return False
-
-    def _detached_window_on_top(self) -> bool:
-        """Whether the detached transcripts window is pinned above others.
-
-        Read lazily so the flag survives paths that reach the detached window
-        without going through __init__.
-        """
-        if not hasattr(self, '_detached_on_top'):
-            self._detached_on_top = bool(
-                self._read_preferences().get('detached_window_on_top', False)
-            )
-        return self._detached_on_top
-
-    def _sync_detached_pin_button(self):
-        button = getattr(self, '_detached_pin_button', None)
-        if button is None:
-            return
-        on_top = self._detached_window_on_top()
-        button.setChecked(on_top)
-        button.setText("◆" if on_top else "◇")
-        button.setToolTip(
-            "Unpin: let other windows cover this one"
-            if on_top else
-            "Pin: keep this window above other windows"
-        )
-
-    def _apply_detached_on_top(self, on_top: bool, reshow: bool = True):
-        """Set the detached window's stay-on-top flag.
-
-        Changing window flags on an already-shown window hides it on Windows,
-        so a visible window has to be shown again afterwards; during creation
-        (``reshow=False``) the caller shows it itself.
-        """
-        if not self._detached_window:
-            return
-        flags = (
-            Qt.Window |
-            Qt.WindowCloseButtonHint |
-            Qt.WindowMinimizeButtonHint |
-            Qt.WindowMaximizeButtonHint |
-            Qt.FramelessWindowHint  # keep the pixel chrome across re-flagging
-        )
-        if on_top:
-            flags |= Qt.WindowStaysOnTopHint
-        self._detached_window.setWindowFlags(flags)
-        if reshow:
-            self._detached_window.show()
-
-    def _toggle_detached_on_top(self):
-        self._detached_on_top = not self._detached_window_on_top()
-        self._apply_detached_on_top(self._detached_on_top)
-        self._sync_detached_pin_button()
-        self._update_preferences({'detached_window_on_top': self._detached_on_top})
-
-    def _place_detached_compact(self):
-        """Show the detached window at its narrowest, bottom-right (BU120).
-
-        The width is the sum of what the two columns' layouts need to show
-        every control whole, so it follows the real font metrics instead of a
-        hard-coded size. The transcript column takes whatever the splitter
-        does not give the answers column.
-        """
-        window = self._detached_window
-        window.layout().activate()
-        hint = window.minimumSizeHint()
-        width = hint.width()
-        height = max(hint.height(), self.DETACHED_MIN_HEIGHT)
-        window.setMinimumWidth(width)
-        window.resize(width, height)
-
-        answers_width = self._detached_splitter.widget(0).minimumSizeHint().width()
-        self._detached_splitter.setSizes([answers_width, max(width - answers_width, 1)])
-
-        window.show()
-        # The frame (title bar, borders) is only known once shown; place the
-        # frame, not the client area, flush with the corner.
-        screen = (self.screen() if self.isVisible() else None) or QApplication.primaryScreen()
-        if screen is not None:
-            area = screen.availableGeometry()
-            frame = window.frameGeometry()
-            # Clamped so a window wider or taller than the screen keeps its
-            # title bar on screen, where it can still be dragged.
-            left = max(area.left(), area.right() - frame.width() + 1)
-            top = max(area.top(), area.bottom() - frame.height() + 1)
-            window.move(window.pos() + QPoint(left, top) - frame.topLeft())
-
-    # --- auto mode and detected questions (BU115) ----------------------
-
-    def _set_live_qa_mode(self, mode: str):
-        """Switch between Manual, Suggest and Auto. Manual spends nothing."""
-        self._live_qa_mode = normalize_live_qa_mode(mode)
-        self._sync_live_qa_mode_chips()
-
-        if self._detection_enabled:
-            self._ensure_question_detector()
-        else:
-            self._teardown_question_detector()
-        self._save_live_qa_preferences()
-        self._refresh_live_qa_spend_chip()
-
-    def _sync_live_qa_mode_chips(self):
-        for mode, chip in getattr(self, '_live_qa_mode_chips', {}).items():
-            chip.setChecked(
-                not self._displaying_inserted_transcript and mode == self._live_qa_mode)
-
-    def _set_live_qa_answer_mode(self, mode: str):
-        """Switch between Transcripts and General Knowledge (BU116).
-
-        Takes effect on the next answer; answers already on screen keep the
-        mode they were asked under.
-        """
-        self._live_qa_answer_mode = normalize_live_qa_answer_mode(
-            mode, self._live_qa_answer_mode_chips)
-        self._sync_live_qa_answer_mode_chips()
-        self._save_live_qa_preferences()
-
-    def _add_answer_mode_chips(self, row, at=None):
-        """BU228: one chip per answer mode, from Settings > AI > Answer modes."""
-        from ..assistant.answer_modes import chip_list
-        position = row.count() if at is None else at
-        for mode_id, label, tip in chip_list(self._read_preferences()):
-            chip = pixel_filter_chip(label, compact=True)
-            chip.setMinimumHeight(26)
-            chip.setToolTip(tip)
-            chip.clicked.connect(
-                lambda _checked=False, m=mode_id: self._set_live_qa_answer_mode(m))
-            row.insertWidget(position, chip, 0)
-            position += 1
-            self._live_qa_answer_mode_chips[mode_id] = chip
-
-    def _reload_answer_mode_chips(self):
-        """BU228: Settings changed the answer modes; rebuild both chip rows."""
-        row = getattr(self, '_live_qa_answer_row', None)
-        if row is not None:
-            chips = getattr(self, '_live_qa_answer_mode_chips', {})
-            first = min((row.indexOf(c) for c in chips.values()), default=1)
-            for chip in chips.values():
-                row.removeWidget(chip)
-                chip.deleteLater()
-            self._live_qa_answer_mode_chips = {}
-            self._add_answer_mode_chips(row, max(first, 0))
-            if self._live_qa_answer_mode not in self._live_qa_answer_mode_chips:
-                from ..assistant.answer_modes import default_mode_id
-                self._live_qa_answer_mode = default_mode_id(self._read_preferences())
-            self._sync_live_qa_answer_mode_chips()
-        companion = getattr(self, '_companion_window', None)
-        chat = companion.view("chat") if companion is not None else None
-        if chat is not None and hasattr(chat, "reload_modes"):
-            chat.reload_modes()
-
-    def _answer_mode_kwargs(self, has_documents=False) -> dict:
-        """BU228: the chosen mode's instruction, context, sources, length, model."""
-        from ..assistant.answer_modes import build_instructions, get_mode
-        mode = get_mode(self._read_preferences(), self._live_qa_answer_mode)
-        return build_instructions(mode, has_documents)
-
-    def _sync_live_qa_answer_mode_chips(self):
-        for mode, chip in getattr(self, '_live_qa_answer_mode_chips', {}).items():
-            chip.setChecked(
-                not self._displaying_inserted_transcript and mode == self._live_qa_answer_mode)
-
-    # --- session documents in the detached window (BU151) ------------------
-
-    def _detached_drop_gate(self) -> Optional[str]:
-        """Why a drop on the detached window cannot be taken right now."""
-        if self._current_display_session_id() is None:
-            return "No session is displayed - open a session to add documents"
-        return None
-
-    def _add_documents_to_displayed_session(self, paths):
-        """Add dropped files to the session on display, one background job each.
-
-        The same flow as the Documents pop-up: extract, then store. Limit,
-        duplicate and extraction errors come back through the status bar, and
-        one bad file never stops the others.
-        """
-        session_id = self._current_display_session_id()
-        if session_id is None:
-            self._on_status_update(self._detached_drop_gate(), is_error=True)
-            return
-        db = self.session_manager.db
-        for path in paths:
-            name = os.path.basename(path)
-
-            def work(path=path):
-                doc = extract_attachment(path)
-                return db.add_session_document(
-                    session_id, doc.name, doc.file_type, doc.file_bytes, doc.text)
-
-            self._on_status_update(f"Reading {name}…")
-            self._run_document_job(
-                work,
-                lambda _result, error, name=name: self._document_added(session_id, name, error))
-
-    def _document_added(self, session_id: int, name: str, error):
-        if error is not None:
-            logger.warning(f"Could not add {name}: {error}")
-            self._on_status_update(str(error) or f"Could not add {name}", is_error=True)
-            return
-        self._on_status_update(f"Added {name} to this session")
-        self.documents_changed.emit(session_id)
-
-    def _displayed_document_count(self) -> int:
-        session_id = self._current_display_session_id()
-        if session_id is None:
-            return 0
-        try:
-            return self.session_manager.db.count_session_documents(session_id)
-        except Exception as e:
-            logger.error(f"Failed to count session documents: {e}")
-            return 0
-
-    def _update_detached_documents_chip(self, *_args):
-        chip = getattr(self, '_detached_documents_chip', None)
-        if chip is not None:
-            chip.set_count(self._displayed_document_count())
-
-    def _open_detached_documents(self):
-        session_id = self._current_display_session_id()
-        if session_id is not None:
-            self._open_session_documents(
-                session_id, self._session_name_for_id(session_id) or "Session",
-                self._detached_window or self)
-
-    @property
-    def _detection_enabled(self) -> bool:
-        """Whether the detector should be running and spending."""
-        return self._live_qa_mode in ('suggest', 'auto')
-
-    @property
-    def _live_qa_auto_answer(self) -> bool:
-        """Whether a confident candidate answers itself. That is what Auto is."""
-        return self._live_qa_mode == 'auto'
-
-    def _show_live_qa_menu(self):
-        """Detection settings: context window, detector model, auto-answer."""
-        menu = QMenu(self._live_qa_settings_button)
-        menu.setStyleSheet(DETACHED_MENU_QSS)
-
-        low, high = LIVE_QA.get('window_chunks_range', (1, 5))
-        chunk_seconds = ChunkedAudioRecorder.CHUNK_DURATION
-        window_menu = menu.addMenu("Detection window")
-        for size in range(low, high + 1):
-            # Labelled in time as well as chunks: "3" means nothing, "~15 s of
-            # context" is the thing the user is actually choosing.
-            action = window_menu.addAction(
-                f"{size} chunk{'s' if size > 1 else ''} (~{int(size * chunk_seconds)} s)"
-            )
-            action.setCheckable(True)
-            action.setChecked(size == self._live_qa_window_chunks)
-            action.triggered.connect(
-                lambda _checked=False, v=size: self._set_live_qa_window_chunks(v)
-            )
-
-        model_menu = menu.addMenu("Detector model")
-        for entry in LIVE_QA.get('detector_models', []):
-            action = model_menu.addAction(f"{entry['label']} - {entry['note']}")
-            action.setCheckable(True)
-            action.setChecked(entry['id'] == self._live_qa_detector_model)
-            action.triggered.connect(
-                lambda _checked=False, v=entry['id']: self._set_live_qa_detector_model(v)
-            )
-
-        answer_menu = menu.addMenu("Answer model")
-        for entry in LIVE_QA.get('answer_models', []):
-            action = answer_menu.addAction(f"{entry['label']} - {entry['note']}")
-            action.setCheckable(True)
-            action.setChecked(entry['id'] == self._live_qa_answer_model)
-            action.triggered.connect(
-                lambda _checked=False, v=entry['id']: self._set_live_qa_answer_model(v)
-            )
-
-        menu.addSeparator()
-
-        # No "Answer automatically" here any more: that is the Auto chip in the
-        # header, so the choice sits in one place instead of two.
-        directed_action = menu.addAction("Only questions aimed at me")
-        directed_action.setCheckable(True)
-        directed_action.setChecked(self._live_qa_directed_only)
-        directed_action.toggled.connect(self._set_live_qa_directed_only)
-
-        menu.exec(self._live_qa_settings_button.mapToGlobal(
-            QPoint(0, self._live_qa_settings_button.height())))
-
-    def _set_live_qa_window_chunks(self, value: int):
-        self._live_qa_window_chunks = value
-        LIVE_QA['window_chunks'] = value
-        if self._question_detector is not None:
-            # Takes effect on the next detection; no session restart.
-            self._question_detector.set_window_chunks(value)
-        self._save_live_qa_preferences()
-
-    def _set_live_qa_detector_model(self, model_id: str):
-        self._live_qa_detector_model = model_id
-        if self._question_detector is not None:
-            self._question_detector.set_detector_model(model_id)
-        self._save_live_qa_preferences()
-
-    def _set_live_qa_answer_model(self, model_id: str):
-        # Read when an answer starts, so it applies to the next answer.
-        self._live_qa_answer_model = model_id
-        self._save_live_qa_preferences()
-
-    def _set_live_qa_directed_only(self, enabled: bool):
-        self._live_qa_directed_only = bool(enabled)
-        self._save_live_qa_preferences()
-
-    # --- detector lifecycle ---------------------------------------------
-
-    def _ensure_question_detector(self):
-        """Stand the detector up, if Auto mode is on and it is not running."""
-        if self._question_detector is not None:
-            return self._question_detector
-        try:
-            from ..assistant.openrouter_client import OpenRouterClient
-            from .. import config as _config
-            client = OpenRouterClient(model=self._live_qa_detector_model, temperature=0,
-                                      task="live_detector")
-            # BU186: a model chosen in Settings > AI wins over the menu's.
-            detector_model = _config.TASK_MODELS.get('live_detector') or self._live_qa_detector_model
-        except Exception as e:  # noqa: BLE001 - missing key, bad config
-            logger.error(f"Question detector unavailable: {e}")
-            self._on_status_update(f"Detection unavailable: {e}", is_error=True)
-            self._live_qa_mode = 'manual'
-            self._sync_live_qa_mode_chips()
-            return None
-
-        detector = QuestionDetector(
-            client,
-            self._detected_ready.emit,  # hops to the UI thread, queued
-            config={
-                'detector_model': detector_model,
-                'window_chunks': self._live_qa_window_chunks,
-            },
-        )
-        detector.start()
-        self._question_detector = detector
-        self._live_qa_hidden = []
-        return detector
-
-    def _teardown_question_detector(self):
-        """Stop detecting and release the worker thread."""
-        detector = self._question_detector
-        self._question_detector = None
-        if detector is not None:
-            detector.stop()
-
-    def _feed_question_detector(self, record, index: int):
-        """Hand one live chunk to the detector, if Auto mode is on.
-
-        Called from the transcription path, so it swallows everything: a broken
-        detector must not be able to interrupt recording.
-        """
-        if (not self._detection_enabled or not self._detached_window
-                or self._displaying_inserted_transcript):
-            return
-        try:
-            detector = self._ensure_question_detector()
-            if detector is not None:
-                detector.feed(record, index=index)
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Feeding the question detector failed: {e}")
-
-    # --- candidates -------------------------------------------------------
-
-    @Slot(object)
-    def _on_candidates_detected(self, candidates):
-        """Surface detected questions in the answers rail (UI thread)."""
-        if not getattr(self, '_detached_answers_layout', None):
-            return
-        for candidate in candidates or []:
-            reason = mode_policy_reason(candidate, self._live_qa_directed_only)
-            if reason is not None:
-                logger.info(f"Detected question hidden ({reason}): {candidate.text!r}")
-                self._live_qa_hidden.append((candidate.text, reason))
-                continue
-            self._post_candidate_card(candidate)
-
-        self._refresh_live_qa_spend_chip()
-        detector = self._question_detector
-        if detector is not None and detector.cap_reached:
-            self._show_detection_cap_notice()
-
-    def _post_candidate_card(self, candidate):
-        self._detached_answer_seq += 1
-        card_id = self._detached_answer_seq
-
-        time_text = (candidate.detected_at.strftime('%H:%M:%S')
-                     if candidate.detected_at else '--:--:--')
-        card = PixelCandidateCard(
-            candidate.text, time_text,
-            "Mic" if candidate.asker == 'mic' else "System",
-            candidate.kind,
-        )
-        indices = tuple(candidate.record_indices or ())
-        card.timestamp_clicked.connect(
-            lambda idx=indices: self._scroll_detached_to_records(idx))
-        card.dismiss_requested.connect(
-            lambda cid=card_id: self._dismiss_candidate_card(cid))
-        card.answer_requested.connect(
-            lambda cid=card_id: self._answer_candidate(cid))
-
-        self._detached_answers_layout.insertWidget(0, card)
-        if getattr(self, '_detached_answers_empty', None):
-            self._detached_answers_empty.hide()
-        self._detached_candidate_cards[card_id] = (card, candidate)
-
-        if self._live_qa_auto_answer and candidate.confidence >= LIVE_QA.get(
-                'min_confidence', 0.8):
-            self._answer_candidate(card_id)
-        return card
-
-    def _dismiss_candidate_card(self, card_id: int):
-        entry = self._detached_candidate_cards.pop(card_id, None)
-        if entry is not None:
-            entry[0].setParent(None)
-            entry[0].deleteLater()
-        self._restore_answers_empty_state()
-
-    def _answer_candidate(self, card_id: int):
-        """Replace a candidate card with a real answer card, in place.
-
-        Runs the *same* path a manual selection runs: the chat panel's agent
-        and get_selected_model(), never the detector model.
-        """
-        entry = self._detached_candidate_cards.pop(card_id, None)
-        if entry is None:
-            return
-        card, candidate = entry
-        if self.assistant_service is None:
-            self._on_status_update("Assistant is not available", is_error=True)
-            self._detached_candidate_cards[card_id] = entry
-            return
-
-        indices = [i for i in (candidate.record_indices or [])
-                   if 0 <= i < len(self._transcript_records)]
-        records = [self._transcript_records[i] for i in indices]
-        # BU116: the detected question is stated, and the transcript up to it
-        # follows as evidence - the answer was usually said before the
-        # question, not inside the detection window.
-        history = ([] if self._live_qa_answer_mode == 'general'
-                   else self._transcript_records[:max(indices) + 1] if indices else [])
-        question = build_question_for_candidate(candidate, history)
-
-        position = self._detached_answers_layout.indexOf(card)
-        card.setParent(None)
-        card.deleteLater()
-
-        answer_card = PixelAnswerCard(candidate.text, timestamp_range(records)
-                                      or card.time_text)
-        answer_card.dismiss_requested.connect(
-            lambda cid=card_id: self._dismiss_detached_card(cid))
-        answer_card.timestamp_clicked.connect(
-            lambda idx=tuple(indices): self._scroll_detached_to_records(idx))
-        self._detached_answers_layout.insertWidget(max(position, 0), answer_card)
-        self._detached_answer_cards[card_id] = answer_card
-
-        self._start_detached_answer(card_id, question)
-
-    def _restore_answers_empty_state(self):
-        if (not self._detached_answer_cards
-                and not self._detached_candidate_cards
-                and getattr(self, '_detached_answers_empty', None)):
-            self._detached_answers_empty.show()
-
-    def _show_detection_cap_notice(self):
-        """Say the cap was hit rather than going quiet (BU115)."""
-        if self._detached_cap_notice is not None:
-            return
-        if not getattr(self, '_detached_answers_layout', None):
-            return
-        self._detached_cap_notice = pixel_rail_notice(
-            f"Detection limit reached ({LIVE_QA.get('max_detections_per_session', 40)} "
-            "this session). Select bubbles and right-click to keep asking."
-        )
-        self._detached_answers_layout.insertWidget(0, self._detached_cap_notice)
-
-    def _refresh_live_qa_spend_chip(self):
-        chip = getattr(self, '_live_qa_spend_chip', None)
-        if chip is None:
-            return
-        if not self._detection_enabled:
-            chip.setText("Manual - no detector calls")
-            chip.setToolTip("Auto mode is off; nothing is being spent on detection")
-            return
-        detector = self._question_detector
-        summary = detector.spend_summary() if detector else {
-            'calls': 0, 'detections': 0, 'estimated_cost': 0.0}
-        hidden = self._live_qa_hidden
-        text = (f"{summary['calls']} calls  ~${summary['estimated_cost']:.3f}  "
-                f"{summary['detections']} found")
-        tip = "Detector calls this session; cost is an estimate"
-        if hidden:
-            text += f", {len(hidden)} hidden"
-            tip += "\n\nHidden questions:\n" + "\n".join(
-                f"- {question} ({reason})" for question, reason in hidden[-10:])
-        chip.setText(text)
-        chip.setToolTip(tip)
-
-    # --- preferences ------------------------------------------------------
-
-    def _save_live_qa_preferences(self):
-        self._update_preferences({
-            'live_qa_mode': self._live_qa_mode,
-            'live_qa_answer_mode': self._live_qa_answer_mode,
-            # Written for anything still reading the pre-split shape; the mode
-            # is what this app loads.
-            'live_qa_auto_answer': self._live_qa_auto_answer,
-            'live_qa_window_chunks': self._live_qa_window_chunks,
-            'live_qa_detector_model': self._live_qa_detector_model,
-            'live_qa_answer_model': self._live_qa_answer_model,
-            'live_qa_directed_only': self._live_qa_directed_only,
-        })
-
-    def _load_live_qa_preferences(self):
-        """Restore the stored live-Q&A settings, ignoring anything unrecognised."""
+        from ..assistant.answer_modes import agent_registry
+        service.set_answer_modes(agent_registry(self._read_preferences()))
+
+    def _fill_answer_mode_combo(self, combo):
+        """Fill an answer box's dropdown with the answer modes, the chosen one selected."""
+        from ..assistant.answer_modes import default_mode_id, load_modes
         prefs = self._read_preferences()
-
-        self._live_qa_mode = normalize_live_qa_mode(
-            prefs.get('live_qa_mode'), prefs.get('live_qa_auto_answer'))
-        from ..assistant.answer_modes import load_modes
-        self._live_qa_answer_mode = normalize_live_qa_answer_mode(
-            prefs.get('live_qa_answer_mode'), [m.id for m in load_modes(prefs)])
-
-        low, high = LIVE_QA.get('window_chunks_range', (1, 5))
-        try:
-            size = int(prefs.get('live_qa_window_chunks',
-                                 LIVE_QA.get('window_chunks', 3)))
-        except (TypeError, ValueError):
-            size = LIVE_QA.get('window_chunks', 3)
-        self._live_qa_window_chunks = max(low, min(high, size))
-        LIVE_QA['window_chunks'] = self._live_qa_window_chunks
-
-        offered = [m['id'] for m in LIVE_QA.get('detector_models', [])]
-        model = prefs.get('live_qa_detector_model')
-        self._live_qa_detector_model = (
-            model if model in offered else LIVE_QA.get('detector_model'))
-
-        offered_answer = [m['id'] for m in LIVE_QA.get('answer_models', [])]
-        answer_model = prefs.get('live_qa_answer_model')
-        self._live_qa_answer_model = (
-            answer_model if answer_model in offered_answer
-            else LIVE_QA.get('answer_model'))
-
-        self._live_qa_directed_only = bool(prefs.get('live_qa_directed_only', False))
-
-    # --- bubble selection and answering (BU113) ------------------------
-
-    def _install_bubble_selection(self, row: QWidget):
-        """Make ``row`` respond to selection clicks, drags and right-clicks.
-
-        Safe to call again as the bubble grows, and it has to be: a grouped
-        bubble gains a label per chunk through ``append_text`` long after the
-        row was built, and a label with no filter on it never reports the drag
-        it is holding. (A press still reached the window by propagating up to
-        the bubble, which is why a click appeared to work and a drag did not.)
-        Re-installing on a widget that already has this filter just moves it to
-        the front of that widget's list.
-        """
-        click_filter = row.property('_click_filter')
-        if click_filter is None:
-            click_filter = BubbleClickFilter(row, self._on_bubble_mouse_event, parent=row)
-            # Held on the row so it lives exactly as long as what it filters.
-            row.setProperty('_click_filter', click_filter)
-            row.installEventFilter(click_filter)
-        # The row itself plus everything inside it: an event lands on the label
-        # holding the text, never on the row.
-        for child in row.findChildren(QWidget):
-            child.installEventFilter(click_filter)
-
-    # --- mapping between chunks, rows and segments ----------------------
-
-    def _visible_chunk_order(self) -> list:
-        """Record indices of every visible chunk, in display order.
-
-        This is what a selection ranges over. Gap separators and filter-hidden
-        rows contribute nothing, so a drag never picks up something the user
-        cannot see.
-        """
-        order = []
-        for row in self._detached_find_rows():
-            indices = row.property('record_indices')
-            if indices and not row.isHidden():
-                order.extend(indices)
-        return order
-
-    def _chunk_at_event(self, row, obj, event):
-        """The record index the pointer is over, or None.
-
-        ``obj`` is the widget the event landed on - usually one of the chunk
-        labels inside a grouped bubble. Falls back to hit-testing the bubble by
-        position, which is what makes a *drag* work: during a drag every move
-        event is delivered to the widget the press started on, so the object is
-        no longer a reliable indication of where the cursor actually is.
-        """
-        indices = row.property('record_indices') or []
-        if not indices:
-            return None
-        bubble = self._safe_bubble(row)
-        if bubble is None or not getattr(bubble, 'segment_count', 0):
-            return indices[0]
-
-        segment = bubble.segment_index_of(obj)
-        if segment < 0:
-            segment = bubble.segment_at(
-                bubble.mapFromGlobal(event.globalPosition().toPoint())
-            )
-        if segment < 0:
-            return indices[0]
-        return indices[min(segment, len(indices) - 1)]
-
-    def _chunk_under_cursor(self, global_pos):
-        """The record index under a global point, across every visible row."""
-        for row in self._detached_find_rows():
-            indices = row.property('record_indices')
-            if not indices or row.isHidden():
-                continue
-            local = row.mapFromGlobal(global_pos)
-            if not row.rect().contains(local):
-                continue
-            bubble = self._safe_bubble(row)
-            if bubble is None or not getattr(bubble, 'segment_count', 0):
-                return indices[0]
-            segment = bubble.segment_at(bubble.mapFromGlobal(global_pos))
-            if segment < 0:
-                return indices[0]
-            return indices[min(segment, len(indices) - 1)]
-        return None
-
-    # --- the gesture ------------------------------------------------------
-
-    def _on_bubble_mouse_event(self, row, obj, event) -> bool:
-        """Press / move / release on a transcript bubble. True consumes it."""
-        if event.type() == QEvent.MouseButtonPress:
-            return self._on_bubble_press(row, obj, event)
-        if event.type() == QEvent.MouseMove:
-            return self._on_bubble_drag(event)
-        if event.type() == QEvent.MouseButtonRelease:
-            if self._detached_drag_active:
-                self._detached_drag_active = False
-                return True
-        return False
-
-    def _on_bubble_press(self, row, obj, event) -> bool:
-        chunk = self._chunk_at_event(row, obj, event)
-
-        if event.button() == Qt.RightButton:
-            if chunk is not None and chunk not in self._detached_selected_chunks:
-                # Matches normal list behaviour: right-clicking outside the
-                # selection moves the selection to what was clicked.
-                self._set_detached_selection([chunk], anchor=chunk)
-            self._show_detached_transcript_menu(event.globalPosition().toPoint())
-            return True
-
-        if event.button() != Qt.LeftButton or chunk is None:
-            return False
-
-        selection, anchor = resolve_chunk_selection(
-            self._visible_chunk_order(),
-            self._detached_selected_chunks,
-            self._detached_selection_anchor,
-            chunk,
-            event.modifiers(),
-        )
-        self._set_detached_selection(selection, anchor=anchor)
-
-        # A sustained click extends from here; the modifiers in force at press
-        # decide whether the run replaces the selection or joins it.
-        self._detached_drag_active = True
-        self._detached_drag_modifiers = event.modifiers()
-        self._detached_drag_base = list(selection)
-
-        # Consumed: dragging inside a bubble now selects chunks, so it must not
-        # also start the label's own text selection. "Copy text" in the context
-        # menu is what copies a selection.
-        return True
-
-    def _on_bubble_drag(self, event) -> bool:
-        if not self._detached_drag_active:
-            return False
-        chunk = self._chunk_under_cursor(event.globalPosition().toPoint())
-        if chunk is None:
-            return True
-        selection, anchor = resolve_chunk_selection(
-            self._visible_chunk_order(),
-            self._detached_drag_base,
-            self._detached_selection_anchor,
-            chunk,
-            self._detached_drag_modifiers,
-            extending=True,
-        )
-        self._set_detached_selection(selection, anchor=anchor)
-        return True
-
-    # --- applying a selection --------------------------------------------
-
-    def _set_detached_selection(self, chunks, anchor=None):
-        """Paint ``chunks`` as the selection and drop whatever was selected."""
-        wanted = set(chunks)
-        previous = set(self._detached_selected_chunks)
-        for index in previous | wanted:
-            self._paint_chunk_selected(index, index in wanted)
-        self._detached_selected_chunks = list(chunks)
-        self._detached_selection_anchor = anchor if chunks else None
-
-    def _paint_chunk_selected(self, record_index: int, selected: bool):
-        for row in self._detached_find_rows():
-            indices = row.property('record_indices') or []
-            if record_index not in indices:
-                continue
-            bubble = self._safe_bubble(row)
-            if bubble is None:
-                return
-            if getattr(bubble, 'segment_count', 0):
-                bubble.set_segment_selected(indices.index(record_index), selected)
-            else:
-                bubble.set_selected(selected)
-            return
-
-    def _safe_bubble(self, row):
-        """``bubble_of_row`` that tolerates a row Qt has already deleted."""
-        try:
-            return bubble_of_row(row)
-        except RuntimeError:
-            return None
-
-    def _prune_detached_selection(self):
-        order = self._visible_chunk_order()
-        kept = [i for i in self._detached_selected_chunks if i in order]
-        if len(kept) != len(self._detached_selected_chunks):
-            self._set_detached_selection(
-                kept,
-                anchor=self._detached_selection_anchor
-                if self._detached_selection_anchor in kept else None,
-            )
-
-    def _clear_detached_selection(self):
-        self._set_detached_selection([])
-
-    def _selected_detached_records(self) -> list:
-        """The TranscriptRecords behind the current selection, de-duplicated.
-
-        Returned in record order (the order they were captured in), not sorted
-        by timestamp - ``build_question_from_records`` owns the time ordering,
-        so doing it twice would just be two places to get it wrong.
-        """
-        return [
-            self._transcript_records[i]
-            for i in sorted(set(self._detached_selected_chunks))
-            if 0 <= i < len(self._transcript_records)
-        ]
-
-    def _show_detached_transcript_menu(self, global_pos: QPoint):
-        """Right-click menu over the transcript column."""
-        menu = QMenu(self._detached_window)
-        menu.setStyleSheet(DETACHED_MENU_QSS)
-
-        has_selection = bool(self._detached_selected_chunks)
-
-        answer_action = menu.addAction("Answer question")
-        answer_action.setEnabled(has_selection)
-        copy_action = menu.addAction("Copy text")
-        copy_action.setEnabled(has_selection)
-        menu.addSeparator()
-        clear_action = menu.addAction("Clear selection")
-        clear_action.setEnabled(has_selection)
-
-        answer_action.triggered.connect(self._on_answer_selected_chunks)
-        copy_action.triggered.connect(self._on_copy_selected_chunks)
-        clear_action.triggered.connect(self._clear_detached_selection)
-
-        menu.exec(global_pos)
-
-    def _on_copy_selected_chunks(self):
-        records = self._selected_detached_records()
-        if not records:
-            return
-        QApplication.clipboard().setText(
-            "\n".join(r.display_text for r in records)
-        )
-        self._on_status_update(f"Copied {len(records)} transcript chunks")
-
-    def _on_answer_selected_chunks(self):
-        """Ask the chat panel's agent about the selected chunks (BU113)."""
-        records = self._selected_detached_records()
-        selected = sorted(set(self._detached_selected_chunks))
-        earlier = ([] if self._live_qa_answer_mode == 'general'
-                   else self._transcript_records[:selected[0]] if selected else [])
-        question = build_question_from_records(records, earlier)
-        if not question:
-            self._on_status_update("Nothing selected to ask about")
-            return
-        if self.assistant_service is None:
-            self._on_status_update("Assistant is not available", is_error=True)
-            return
-
-        self._detached_answer_seq += 1
-        card_id = self._detached_answer_seq
-        card = self._post_detached_answer_card(
-            card_id,
-            question_preview=records[0].text if len(records) == 1
-            else f"{len(records)} chunks selected",
-            time_range=timestamp_range(records),
-            row_indices=sorted(set(self._detached_selected_chunks)),
-        )
-        if card is None:
-            return
-        self._start_detached_answer(card_id, question)
-
-    def _post_detached_answer_card(self, card_id: int, question_preview: str,
-                                   time_range: str, row_indices: list):
-        """Insert a pending answer card at the top of the answers rail."""
-        if not getattr(self, '_detached_answers_layout', None):
-            return None
-
-        card = PixelAnswerCard(question_preview, time_range)
-        card.dismiss_requested.connect(lambda cid=card_id: self._dismiss_detached_card(cid))
-        card.timestamp_clicked.connect(
-            lambda idx=tuple(row_indices): self._scroll_detached_to_records(idx)
-        )
-        # Newest first, above the empty-state hint.
-        self._detached_answers_layout.insertWidget(0, card)
-        if getattr(self, '_detached_answers_empty', None):
-            self._detached_answers_empty.hide()
-        self._detached_answer_cards[card_id] = card
-        return card
-
-    def _start_detached_answer(self, card_id: int, question: str):
-        """Run one answer on its own thread, keyed to its card.
-
-        Deliberately not the chat panel's single ``_assistant_thread`` slot:
-        several detached answers may be in flight at once, and none of them
-        should disable the chat panel's Ask button.
-        """
-        # BU228: the chosen answer mode (Settings > AI > Answer modes).
-        mode_kwargs = self._answer_mode_kwargs(self._displayed_document_count() > 0)
-        thread = AssistantQueryThread(
-            assistant_service=self.assistant_service,
-            question=question,
-            agent_id=self.agent_combo.currentData(),
-            explicit_scope="current_session",
-            active_session_id=self._current_display_session_id(),
-            selected_session_id=self._current_display_session_id(),
-            conversation_id=None,
-            # BU116: the answer mode's instruction, not the chat agent's. The
-            # agent and get_selected_model() still decide which model runs.
-            # BU151: a session with documents earns the middle tier. The
-            # documents themselves reach the prompt through the service.
-            system_instruction=mode_kwargs['system_instruction'],
-            # Live answers live on their cards only; they are not chat
-            # history and must not show up in the past-conversations list.
-            persist=False,
-            # General mode answers without the session: no transcript, summary
-            # or screenshots are fetched or sent.
-            use_context=mode_kwargs['use_context'],
-            sources=mode_kwargs['sources'],
-            model=mode_kwargs['model'] or self._live_qa_answer_model,
-            stream=True,
-            reasoning_effort=LIVE_QA.get('answer_reasoning_effort'),
-            max_tokens=mode_kwargs['max_tokens'] or LIVE_QA.get('answer_max_tokens'),
-            task="live_answer",
-        )
-        self._detached_answer_threads[card_id] = thread
-        # card_id is bound into every handler, so a late response can only ever
-        # reach the card it was asked for.
-        thread.finished_signal.connect(
-            lambda response, cid=card_id: self._on_detached_answer_finished(cid, response)
-        )
-        thread.error_signal.connect(
-            lambda message, cid=card_id: self._on_detached_answer_error(cid, message)
-        )
-        thread.delta_signal.connect(
-            lambda text, cid=card_id: self._on_detached_answer_delta(cid, text)
-        )
-        thread.finished.connect(
-            lambda cid=card_id: self._detached_answer_threads.pop(cid, None)
-        )
-        # Retry re-asks the same question on a fresh thread for the same card.
-        card = self._detached_answer_cards.get(card_id)
-        if card is not None:
-            try:
-                card.retry_requested.disconnect()
-            except RuntimeError:
-                pass
-            card.retry_requested.connect(
-                lambda cid=card_id, q=question: self._retry_detached_answer(cid, q)
-            )
-        thread.start()
-
-    def _retry_detached_answer(self, card_id: int, question: str):
-        card = self._detached_answer_cards.get(card_id)
-        if card is None or card_id in self._detached_answer_threads:
-            return
-        card.set_answer("Thinking...")
-        self._start_detached_answer(card_id, question)
-
-    def _on_detached_answer_delta(self, card_id: int, text: str):
-        """Show the answer as it streams; the finished response replaces it."""
-        card = self._detached_answer_cards.get(card_id)
-        if card is not None:
-            # The "Documents used:" line is for the badge, not the card text.
-            card.set_answer(format_answer_html(parse_document_refs(text, None)[0]))
-
-    def _on_detached_answer_finished(self, card_id: int, response):
-        card = self._detached_answer_cards.get(card_id)
-        if card is None:
-            return  # dismissed while in flight
-        if getattr(response, 'success', False):
-            card.set_answer(format_answer_html(response.answer or ""))
-            card.set_document_badge(
-                [ref['name'] for ref in (getattr(response, 'document_refs', None) or [])])
-            self._on_status_update("Answer received")
-        else:
-            card.set_error(getattr(response, 'error', None) or "No answer returned")
-
-    def _on_detached_answer_error(self, card_id: int, message: str):
-        logger.error(f"Detached answer failed: {message}")
-        card = self._detached_answer_cards.get(card_id)
-        if card is not None:
-            card.set_error(message)
-
-    def _dismiss_detached_card(self, card_id: int):
-        card = self._detached_answer_cards.pop(card_id, None)
-        if card is not None:
-            card.setParent(None)
-            card.deleteLater()
-        self._restore_answers_empty_state()
-
-    def _scroll_detached_to_records(self, indices) -> bool:
-        """Scroll the transcript column to the bubble holding ``indices``."""
-        wanted = set(indices or ())
-        if not wanted or not getattr(self, '_detached_scroll_area', None):
-            return False
-        for row in self._detached_find_rows():
-            row_indices = row.property('record_indices')
-            if row_indices and wanted & set(row_indices):
-                self._detached_scroll_area.ensureWidgetVisible(row, 0, 40)
-                self._flash_detached_row(row)
-                return True
-        return False
-
-    def _flash_detached_row(self, row: QWidget):
-        """Briefly highlight a bubble the user was sent to."""
-        bubble = self._safe_bubble(row)
-        if bubble is None:
-            return
-        bubble.set_highlighted(True)
-        QTimer.singleShot(1200, lambda: self._unflash_detached_row(bubble))
-
-    def _unflash_detached_row(self, bubble):
-        try:
-            bubble.set_highlighted(False)
-        except RuntimeError:
-            pass
-
-    # --- find bar, detached window -----------------------------------
-
-    def _wire_detached_find_bar(self, host: QWidget):
-        """Give the detached window its own Ctrl+F over its transcript stream.
-
-        A separate bar and controller from the main window's (BU099): the two
-        can be open at once over different content, and the detached stream has
-        its own row order once a filter is applied.
-        """
-        self._detached_find_bar = PixelFindBar(host)
-        self._detached_find_bar.hide()
-        self._detached_find_host = host
-        self._detached_find_highlighted_row = None
-        self._detached_find = FindController(
-            lambda terms: [],
-            lambda: [],
-            self._detached_find_texts,
-        )
-        self._detached_find.set_mode("right")
-
-        self._detached_find_bar.query_changed.connect(self._on_detached_find_query_changed)
-        self._detached_find_bar.next_match.connect(lambda: self._detached_find_step("next"))
-        self._detached_find_bar.prev_match.connect(lambda: self._detached_find_step("prev"))
-        self._detached_find_bar.return_pressed.connect(lambda: self._detached_find_step("next"))
-        self._detached_find_bar.closed.connect(self._close_detached_find_bar)
-
-        self._detached_find_shortcut = QShortcut(
-            QKeySequence.Find, self._detached_window
-        )
-        self._detached_find_shortcut.activated.connect(self._open_detached_find_bar)
-
-        # Keep the bar pinned to the transcript column as the window and the
-        # splitter are dragged around.
-        host.installEventFilter(self)
-
-    def _detached_find_rows(self) -> list:
-        """Bubble rows of the detached stream, in display order."""
-        if not getattr(self, '_detached_layout', None):
-            return []
-        return [
-            self._detached_layout.itemAt(i).widget()
-            for i in range(self._detached_layout.count())
-            if self._detached_layout.itemAt(i).widget() is not None
-        ]
-
-    def _detached_find_texts(self) -> list:
-        """Searchable text per row, aligned index-for-index with the rows.
-
-        A hidden row (filtered out) and a gap separator both contribute an
-        empty string rather than being dropped, so a match index always lands
-        on the row it was computed from.
-        """
-        texts = []
-        for row in self._detached_find_rows():
-            if row.isHidden() or row.property('record_indices') is None:
-                texts.append("")
-                continue
-            text = row.property('find_text')
-            if not text:
-                bubble = bubble_of_row(row)
-                text = bubble.label.text() if bubble is not None else ""
-            texts.append(text or "")
-        return texts
-
-    def _open_detached_find_bar(self):
-        if not getattr(self, '_detached_find_bar', None):
-            return
-        if self._detached_find_bar.isVisible():
-            self._detached_find_bar.focus_field()
-            return
-        self._clear_detached_find_highlight()
-        self._detached_find_bar.show()
-        self._detached_find_bar.raise_()
-        self._position_detached_find_bar()
-        self._detached_find_bar.focus_field()
-        self._on_detached_find_query_changed(self._detached_find_bar.query_text())
-
-    def _position_detached_find_bar(self):
-        bar = getattr(self, '_detached_find_bar', None)
-        if not bar or not bar.isVisible():
-            return
-        host = self._detached_find_host
-        margin = 10  # clears the panel's pixel-cut border + corner
-        avail = host.width() - 2 * margin
-        width = max(150, min(bar.preferred_width, avail))
-        bar.setFixedWidth(width)
-        bar.move(max(margin, host.width() - width - margin), margin)
-
-    def _close_detached_find_bar(self):
-        self._clear_detached_find_highlight()
-        if getattr(self, '_detached_find_bar', None):
-            self._detached_find_bar.hide()
-
-    def _clear_detached_find_highlight(self):
-        row = getattr(self, '_detached_find_highlighted_row', None)
-        if row is None:
-            return
-        try:
-            bubble = bubble_of_row(row)
-        except RuntimeError:
-            # The row was deleted under us (session reload while the bar is open).
-            self._detached_find_highlighted_row = None
-            return
-        if bubble is not None:
-            bubble.set_highlighted(False)
-            bubble.set_match_terms([])
-        self._detached_find_highlighted_row = None
-
-    def _on_detached_find_query_changed(self, query):
-        self._clear_detached_find_highlight()
-        self._detached_find.set_query(query)
-        self._apply_detached_find_current()
-        self._detached_find_bar.set_match_count(*self._detached_find.match_label())
-
-    def _detached_find_step(self, direction):
-        self._clear_detached_find_highlight()
-        step = self._detached_find.next if direction == "next" else self._detached_find.prev
-        step()
-        self._apply_detached_find_current()
-        self._detached_find_bar.set_match_count(*self._detached_find.match_label())
-
-    def _apply_detached_find_current(self):
-        match = self._detached_find.current()
-        if match is None:
-            return
-        rows = self._detached_find_rows()
-        if not (0 <= match < len(rows)):
-            return
-        row = rows[match]
-        bubble = bubble_of_row(row)
-        if bubble is not None:
-            bubble.set_highlighted(True)
-            bubble.set_match_terms(FindController.parse_terms(self._detached_find.query))
-        self._detached_find_highlighted_row = row
-        self._detached_scroll_area.ensureWidgetVisible(row, 0, 40)
-
-    def _show_detached_filter_menu(self):
-        """Show dropdown menu for filter options in detached window."""
-        if not hasattr(self, '_detached_filter_combo'):
-            return
-        
-        menu = QMenu(self._detached_filter_button)
-        menu.setStyleSheet(DETACHED_MENU_QSS)
-        
-        self._add_filter_actions(menu, self._detached_filter_combo,
-                                 self._detached_filter_combo.currentData())
-
-        menu.exec(self._detached_filter_button.mapToGlobal(
-            QPoint(0, self._detached_filter_button.height())))
-    
-    def _on_detached_filter_changed(self, index: int):
-        """Handle the filter selection change in the detached window.
-        
-        Args:
-            index: The index of the selected filter option
-        """
-        self._update_detached_filter()
-    
-    def _update_detached_filter(self):
-        """Update the visibility of transcriptions in the detached window based on current filter."""
-        if not hasattr(self, '_detached_layout') or not self._detached_layout:
-            return
-        
-        filter_value = self._detached_filter_combo.currentData()
-        
-        # Iterate through all transcription bubble widgets. Gap separators
-        # (BU112) carry no source and so drop out under a source filter: the
-        # break they mark is a break in the full stream, and showing it over a
-        # filtered subset would claim a silence that wasn't there.
-        for i in range(self._detached_layout.count() - 1):
-            item = self._detached_layout.itemAt(i)
-            if item and item.widget():
-                bubble_frame = item.widget()
-                # Get the source stored in the bubble
-                source = bubble_frame.property('source')
-
-                # Show or hide based on filter
-                if filter_value == 'all' or source == filter_value:
-                    bubble_frame.show()
-                else:
-                    bubble_frame.hide()
-
-        # A hidden row cannot stay selected - the user can no longer see what
-        # they would be asking about (BU113).
-        self._prune_detached_selection()
-    
-    def _add_transcription_to_detached(self, record: "TranscriptRecord", index: int):
-        """Add one transcript chunk to the detached window's bubble stream.
-
-        Applies the same grouping rule as the main panel (BU111), so a
-        continuous stretch of talk from one source reads as a single growing
-        bubble in both places. The group state is this panel's own
-        (``_detached_transcript_groups``): the two panels can be filtered
-        differently, so they must not share an open bubble.
-
-        Args:
-            record: The chunk to render.
-            index: Its position in ``_transcript_records``, stored on the row
-                so a bubble can be mapped back to the chunks it contains.
-        """
-        if not getattr(self, '_detached_layout', None):
-            return
-
-        if record.source == 'inserted':
-            # BU139: text only - a cream, timeless bubble per paragraph, no
-            # grouping and no selection filter, so nothing can be asked.
-            width = getattr(self, '_detached_bubble_width', DETACHED_BUBBLE_MAX_WIDTH)
-            row = aligned_bubble_with_time(
-                record.text, variant='cream', align='left', max_width=width, time_text='')
-            row.setProperty('source', 'inserted')
-            row.setProperty('find_text', record.text)
-            row.setProperty('record_indices', [index])
-            bubble_of_row(row).set_max_width(width)
-            self._detached_layout.insertWidget(self._detached_layout.count() - 1, row)
-            return
-
-        source = record.source if record.source in ('mic', 'system') else 'mic'
-        key = f'speaker:{record.speaker}' if record.speaker else source
-        display_source, align, variant, tag = bubble_look(source, record.speaker,
-                                                        self._speaker_layout)
-        group = self._detached_transcript_groups.get(key)
-
-        # Sticking to the bottom (or not) is handled by _on_detached_range_changed
-        # once the content has actually resized, as in the main panel.
-        if should_extend_group(group, record.start_dt, record.end_dt):
-            row = group['row']
-            group['bubble'].append_text(record.text)
-            # The append just created a label for this chunk; it needs the
-            # row's filter or the chunk cannot be clicked or dragged over.
-            self._install_bubble_selection(row)
-            row.setProperty(
-                'find_text', f"{row.property('find_text')} {record.text}"
-            )
-            row.setProperty('record_indices', list(row.property('record_indices') or []) + [index])
-            group['last_end'] = record.end_dt
-        else:
-            # A long silence before this chunk gets its own row, so the jump in
-            # timestamps reads as a break rather than as missing transcript
-            # (BU112). Measured against the stream as a whole, not this
-            # source's group, since the pause is a pause in the room.
-            separator = gap_separator_label(self._detached_last_end, record.start_dt)
-            if separator is not None:
-                self._detached_layout.insertWidget(
-                    self._detached_layout.count() - 1,
-                    transcript_gap_separator(separator),
-                )
-                # A separator ends every open bubble: the next chunk from
-                # either source starts below the break, not above it.
-                self._detached_transcript_groups.clear()
-
-            bubble_time = record.start_dt.strftime('%H:%M') if record.start_dt else ''
-
-            editable_speaker = tag is not None and record.speaker_session_id is not None
-            row = aligned_bubble_with_time(
-                record.text if tag else f"{display_source}: {record.text}",
-                tag=None if editable_speaker else tag,
-                variant=variant,
-                align=align,
-                max_width=getattr(self, '_detached_bubble_width', DETACHED_BUBBLE_MAX_WIDTH),
-                time_text=bubble_time,
-                # Each chunk stays its own label inside the bubble, so a
-                # minute-long group can still be selected one chunk at a time.
-                segmented=True,
-            )
-            row.setProperty('source', key)
-            row.setProperty('find_text', f"{display_source}: {record.text}")
-            row.setProperty('record_indices', [index])
-
-            if editable_speaker:
-                self._add_speaker_label(row, record.speaker_session_id, record.speaker, tag[0], align)
-
-            # Check if this bubble should be visible based on current filter
-            filter_value = (
-                self._detached_filter_combo.currentData()
-                if getattr(self, '_detached_filter_combo', None) else 'all'
-            )
-            if filter_value not in ('all', key):
-                row.hide()
-
-            bubble_of_row(row).set_max_width(
-                getattr(self, '_detached_bubble_width', DETACHED_BUBBLE_MAX_WIDTH)
-            )
-            self._install_bubble_selection(row)
-            self._detached_layout.insertWidget(self._detached_layout.count() - 1, row)
-
-            if record.speaker:
-                self._detached_transcript_groups.clear()  # the next speaker closes this bubble
-            self._detached_transcript_groups[key] = {
-                'row': row,
-                'bubble': bubble_of_row(row),
-                'start_dt': record.start_dt or datetime.now(),
-                'last_end': record.end_dt or datetime.now(),
-            }
-
-        if record.end_dt is not None:
-            self._detached_last_end = record.end_dt
-
-    def _on_detached_scroll_changed(self, value: int):
-        """Track whether the detached transcript stream is at the bottom."""
-        scroll_bar = self._detached_scroll_area.verticalScrollBar()
-        self._detached_autoscroll = (scroll_bar.maximum() - value) <= 40
-
-    def _on_detached_range_changed(self, minimum: int, maximum: int):
-        """Keep the detached stream pinned to the bottom while auto-follow is on."""
-        if getattr(self, '_detached_autoscroll', True) and self._detached_scroll_area:
-            self._detached_scroll_area.verticalScrollBar().setValue(maximum)
-
-    def _apply_detached_bubble_width(self):
-        """Size detached transcript bubbles to the transcript column's width.
-
-        Bubbles take up to ~70% of the viewport, so a maximised window gets
-        wider bubbles. The floor stays small: long text now actually fills
-        this width, so a large floor would overflow a narrow window.
-        """
-        scroll_area = getattr(self, '_detached_scroll_area', None)
-        if scroll_area is None:
-            return
-        width = max(240, int(scroll_area.viewport().width() * 0.7))
-        if width == getattr(self, '_detached_bubble_width', None):
-            return
-        self._detached_bubble_width = width
-        layout = self._detached_layout
-        for i in range(layout.count()):
-            item = layout.itemAt(i)
-            row = item.widget() if item else None
-            bubble = bubble_of_row(row) if row is not None else None
-            if bubble is not None:
-                bubble.set_max_width(width)
-
-    def _on_close_detached_window(self):
-        """Close the detached transcription window."""
-        # Restore the transcripts panel in the main UI - subject to the same
-        # full-size rule as every other show of the wing.
-        self._right_wing_user_hidden = False
-        self._sync_right_wing()
-        
-        if self._detached_window:
-            # Disconnect the signal to prevent re-entrancy
-            try:
-                self._detached_window.finished.disconnect(self._on_close_detached_window)
-            except RuntimeError:
-                pass  # Signal was already disconnected
-            self._detached_notes_tabs = None
-            self._dock_notepad()
-            self._detached_window.close()
-            self._detached_window = None
-            self._detached_scroll_area = None
-            self._detached_container = None
-            self._detached_layout = None
-            self._detached_filter_combo = None
-            self._detached_splitter = None
-            self._detached_answers_scroll_area = None
-            self._detached_answers_layout = None
-            self._detached_answers_empty = None
-            self._detached_answers_panel = None
-            self._detached_answers_collapsed = False
-            self._detached_transcript_groups = {}
-            self._detached_last_end = None
-            self._detached_find_bar = None
-            self._detached_find_host = None
-            self._detached_find_highlighted_row = None
-            self._detached_find_shortcut = None
-            self._detached_transcript_column = None
-            self._detached_clear_selection_shortcut = None
-            self._detached_selected_chunks = []
-            self._detached_selection_anchor = None
-            self._detached_drag_active = False
-            self._detached_answer_cards = {}
-            # In-flight answers outlive the window: their threads are left to
-            # finish and drop themselves, and their handlers find no card and
-            # do nothing.
-            self._detached_answer_threads = {}
-            # Closing the window ends detection: nothing would be shown, so
-            # nothing should be spent (BU115).
-            self._teardown_question_detector()
-            self._detached_candidate_cards = {}
-            self._detached_cap_notice = None
-            self._live_qa_spend_chip = None
-            self._live_qa_mode_chips = {}
-            self._live_qa_answer_mode_chips = {}
-            self._detached_documents_chip = None
+        with QSignalBlocker(combo):
+            combo.clear()
+            for mode in load_modes(prefs):
+                combo.addItem(mode.name, mode.id)
+                combo.setItemData(combo.count() - 1, mode.tooltip, Qt.ToolTipRole)
+            combo.setCurrentIndex(max(0, combo.findData(default_mode_id(prefs))))
+
+    def _on_agent_combo_changed(self, _index=None):
+        mode_id = self.agent_combo.currentData()
+        if mode_id:
+            from ..assistant.answer_modes import DEFAULT_PREF
+            self._update_preferences({DEFAULT_PREF: mode_id})
 
     def _update_cloud_transcription_indicator(self):
         providers = self.session_manager.cloud_transcription_providers()
@@ -7299,10 +5156,6 @@ class MainWindow(QMainWindow):
         that already has a transcript row.
         """
         try:
-            # Nothing more will arrive to detect on, so release the thread and
-            # stop spending (BU115).
-            self._teardown_question_detector()
-
             session = self.session_manager.stop_session(auto_transcribe=True, background=True)
 
             # Update UI via icon buttons
@@ -7333,14 +5186,9 @@ class MainWindow(QMainWindow):
             
             if active_session.status == Session.STATUS_ACTIVE:
                 self.session_manager.pause_session()
-                # Detection resumes with the session; a paused session has no
-                # chunks to detect on (BU115).
-                self._teardown_question_detector()
                 self._on_status_update('Session Paused')
             elif active_session.status == Session.STATUS_PAUSED:
                 self.session_manager.resume_session()
-                if self._detection_enabled and self._detached_window:
-                    self._ensure_question_detector()
                 self._on_status_update('Session Resumed')
             
             # Update UI state
@@ -8664,7 +6512,6 @@ class MainWindow(QMainWindow):
         except Exception as e:
             logger.error(f"Failed to update documents indicator: {e}")
         chip.set_count(count)
-        self._update_detached_documents_chip()
 
     def _open_scoped_session_documents(self):
         session_id = self._scoped_session_id()
@@ -8715,8 +6562,6 @@ class MainWindow(QMainWindow):
         Moves the scope combo to Specific Session for this session (selecting
         a session always scopes to it) via `_switch_scope_to_specific`.
         """
-        if hasattr(self, '_detached_window') and self._detached_window:
-            self._on_close_detached_window()
         self._switch_scope_to_specific(session_id, display_name=display_name)
         logger.info(f"Selected session for assistant: {session_id}")
     
@@ -10373,8 +8218,6 @@ class MainWindow(QMainWindow):
             self._update_scope_label()
             # Clear previous transcripts and load new ones
             self._clear_transcription_view()
-            if hasattr(self, '_detached_window') and self._detached_window:
-                self._on_close_detached_window()
             self._load_transcripts_for_session(session_id)
             logger.info(f"Selected session for assistant: {session_id}")
         else:
@@ -10445,8 +8288,6 @@ class MainWindow(QMainWindow):
                 self._update_scope_label()
                 # Clear previous transcripts and load new ones
                 self._clear_transcription_view()
-                if hasattr(self, '_detached_window') and self._detached_window:
-                    self._on_close_detached_window()
                 self._load_transcripts_for_session(session_id)
                 # Also update the input text
                 self.session_search_input.setText(item.text())
@@ -11331,11 +9172,7 @@ class MainWindow(QMainWindow):
         
         # Create agent combo for detached window (copies main window's agents)
         self._detached_agent_combo = QComboBox()
-        for i in range(self.agent_combo.count()):
-            self._detached_agent_combo.addItem(
-                self.agent_combo.itemText(i),
-                self.agent_combo.itemData(i)
-            )
+        self._fill_answer_mode_combo(self._detached_agent_combo)
         self._detached_agent_combo.setMinimumHeight(50)
         self._detached_agent_combo.setMinimumWidth(200)
         self._detached_agent_combo.setMaximumWidth(220)

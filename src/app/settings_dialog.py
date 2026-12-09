@@ -19,12 +19,12 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QCoreApplication, QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF,
+    QCoreApplication, QEasingCurve, QEvent, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF,
     QSignalBlocker, Qt, QThread, QTimer, QVariantAnimation, Signal, Slot,
 )
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
+    QAbstractItemView, QAbstractScrollArea, QAbstractSpinBox, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
     QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget,
@@ -75,10 +75,22 @@ AI_SERVICE_HINTS = {
     "custom": "Any OpenAI-compatible server (vLLM, llama.cpp, a company gateway...).",
 }
 LOCAL_AI_SERVICES = ("ollama", "lmstudio")
-# The features a user can give their own model (Advanced). The live question
-# detector follows "live_answer" on every service but OpenRouter.
-AI_FEATURES = (("summary", "Summaries"), ("assistant", "Assistant"),
-               ("live_answer", "Live answers"), ("vision", "Screenshot descriptions"))
+# The jobs a user can give their own model: (task, title, one-line explanation).
+# "live_answer" covers both the live answers and the question detector.
+# Summaries always use the main model.
+AI_FEATURES = (
+    ("assistant", "Answer chat",
+     "Answers to questions you type. An answer mode with its own model uses that."),
+    ("live_answer", "Live answers",
+     "Spots questions during a session and answers them."),
+    ("vision", "Image context", "Describes screenshots and attached images."),
+)
+# The task each feature choice drives (the detector follows live answers).
+AI_FEATURE_OF_TASK = {"assistant": "assistant", "live_answer": "live_answer",
+                      "live_detector": "live_answer", "vision": "vision"}
+AI_FEATURE_MODEL_SERVICES = config.AI_TASK_MODEL_PROVIDERS
+# "Default" is the main model (3. Model); image context keeps its built-in
+# vision model, since the main model may not read images.
 AI_TEMPERATURES = ((None, "Automatic (recommended)"), (0.0, "0.0 - precise"), (0.2, "0.2"),
                    (0.4, "0.4"), (0.7, "0.7"), (1.0, "1.0 - creative"))
 INSTRUCTIONS_SAVE_DELAY_MS = 600
@@ -107,6 +119,11 @@ def ai_is_offline(name: str, url: str = "") -> bool:
     return name in LOCAL_AI_SERVICES or (name == "custom" and is_local_url(url))
 
 
+def ai_allows_feature_models(name: str) -> bool:
+    """Can each job get its own model on this service?"""
+    return config.ai_allows_task_models(name)
+
+
 def apply_ai_preferences(prefs: dict) -> None:
     """Put the Settings > AI choices from ``prefs`` in force (startup and
     every change). Missing keys mean the defaults, so a preferences.json from
@@ -120,12 +137,11 @@ def apply_ai_preferences(prefs: dict) -> None:
                                 if k in config.AI_PROVIDERS and isinstance(v, str) and v.strip()})
     # OpenRouter's main model is selected_model; other services keep their own.
     main = None if provider == "openrouter" else (prefs.get("ai_models") or {}).get(provider)
-    chosen = (prefs.get("ai_task_models") or {}).get(provider) or {}
+    chosen = ((prefs.get("ai_task_models") or {}).get(provider) or {}) \
+        if ai_allows_feature_models(provider) else {}
     for task in config.AI_TASKS:
-        if task == "live_detector":
-            model = None if provider == "openrouter" else (chosen.get("live_answer") or main)
-        else:
-            model = chosen.get(task) or main
+        feature = AI_FEATURE_OF_TASK.get(task)
+        model = (chosen.get(feature) if feature else None) or main
         config.set_task_model(task, model or None)
     temperature = prefs.get("ai_temperature")
     config.AI_TEMPERATURE = float(temperature) if isinstance(temperature, (int, float)) else None
@@ -1223,6 +1239,21 @@ class SettingsDialog(QDialog):
         self._vad_timer.timeout.connect(self._apply_vad)
 
         self.select_page("General")
+        # Scrolling the page must not change a select box, number box or slider under the
+        # pointer: they change only by clicking. Wheel events on them scroll the page instead.
+        QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if (event.type() == QEvent.Wheel
+                and isinstance(obj, (QComboBox, QAbstractSpinBox, QSlider))
+                and self.isAncestorOf(obj)):
+            area = obj.parentWidget()
+            while area is not None and not isinstance(area, QAbstractScrollArea):
+                area = area.parentWidget()
+            if area is not None and self.isAncestorOf(area):
+                QApplication.sendEvent(area.verticalScrollBar(), event)
+            return True
+        return super().eventFilter(obj, event)
 
     # -- structure ------------------------------------------------------------
 
@@ -1372,9 +1403,20 @@ class SettingsDialog(QDialog):
         toggle = PixelToggle(bool(window._get_preference("companion_auto_answer", True)))
         toggle.setAccessibleName("Companion auto-answers")
         toggle.toggled.connect(lambda on: window._set_preference("companion_auto_answer", bool(on)))
-        return _SettingCard("Companion auto-answers",
+        card = _SettingCard("Companion auto-answers",
                             "Questions heard in a meeting are answered in the companion's Chat. "
                             "Each detected question uses AI credits.", toggle)
+        # BU237: was only in the old transcripts window's menu.
+        directed = PixelToggle(bool(window._get_preference("live_qa_directed_only", False)))
+        directed.setAccessibleName("Only questions aimed at me")
+        directed.toggled.connect(
+            lambda on: window._set_preference("live_qa_directed_only", bool(on)))
+        self.directed_only_toggle = directed
+        card.body.addWidget(_SettingCard(
+            "Only questions aimed at me",
+            "Answer only questions addressed to you, not every question said in the meeting.",
+            directed))
+        return card
 
     def _build_action_items_card(self):
         """BU198: automatic extraction, "assigned to me" name and default due time."""
@@ -2253,6 +2295,26 @@ class SettingsDialog(QDialog):
                             self.ai_refresh_button)
         card.body.addWidget(self.model_combo)
         layout.addWidget(card)
+
+        # Step 4: a model per job (services with a model list only).
+        card = _SettingCard("4. Model per job",
+                            "Give a job its own model, e.g. a cheaper one for images.")
+        self.ai_feature_lock_label = _label("", MUTED, 9.5, wrap=True)
+        card.body.addWidget(self.ai_feature_lock_label)
+        self.ai_feature_combos = {}
+        for task, title, detail in AI_FEATURES:
+            line = QHBoxLayout()
+            text = QVBoxLayout()
+            text.setSpacing(2)
+            text.addWidget(_label(title, CREAM, 10))
+            text.addWidget(_label(detail, MUTED, 9, wrap=True))
+            line.addLayout(text, 1)
+            combo = self._combo(240)
+            combo.currentIndexChanged.connect(lambda _i, t=task: self._on_ai_feature_model_changed(t))
+            self.ai_feature_combos[task] = combo
+            line.addWidget(combo)
+            card.body.addLayout(line)
+        layout.addWidget(card)
         layout.addWidget(self._build_companion_auto_answer_card())  # BU225
 
         self.answer_modes_card = _AnswerModesCard(self._window)  # BU228
@@ -2269,19 +2331,6 @@ class SettingsDialog(QDialog):
         advanced = QVBoxLayout(self.ai_advanced)
         advanced.setContentsMargins(0, 0, 0, 0)
         advanced.setSpacing(10)
-        card = _SettingCard("Model per feature",
-                            "Give a feature its own model, e.g. a cheaper one for "
-                            "screenshot descriptions.")
-        self.ai_feature_combos = {}
-        for task, title in AI_FEATURES:
-            line = QHBoxLayout()
-            line.addWidget(_label(title, CREAM, 10), 1)
-            combo = self._combo(220)
-            combo.currentIndexChanged.connect(lambda _i, t=task: self._on_ai_feature_model_changed(t))
-            self.ai_feature_combos[task] = combo
-            line.addWidget(combo)
-            card.body.addLayout(line)
-        advanced.addWidget(card)
         self.ai_temperature_combo = self._combo(200)
         for value, text in AI_TEMPERATURES:
             self.ai_temperature_combo.addItem(text, value)
@@ -2396,7 +2445,8 @@ class SettingsDialog(QDialog):
             current = get_selected_model()
         else:
             current = self._ai["ai_models"].get(name) or ""
-        chosen = self._ai["ai_task_models"].get(name) or {}
+        allowed = ai_allows_feature_models(name)
+        chosen = (self._ai["ai_task_models"].get(name) or {}) if allowed else {}
         for model in [current, *chosen.values()]:
             if model and model not in models:
                 models.append(model)  # keep a saved model visible before the list loads
@@ -2410,12 +2460,21 @@ class SettingsDialog(QDialog):
             self.model_combo.setCurrentIndex(max(0, self.model_combo.findData(current)))
             for task, combo in self.ai_feature_combos.items():
                 combo.clear()
-                combo.addItem("Same as main model", "")
-                for model in models:
-                    combo.addItem(model, model)
+                combo.addItem("Default", "")
+                if allowed:
+                    for model in models:
+                        combo.addItem(model, model)
                 combo.setCurrentIndex(max(0, combo.findData(chosen.get(task, ""))))
+                combo.setEnabled(allowed)
         finally:
             self._ai_filling = False
+        label = config.AI_PROVIDERS[name]["label"]
+        self.ai_feature_lock_label.setText(
+            "" if allowed else f"{label} uses the main model for every job. "
+            "Choose it under 3. Model.")
+        self.ai_feature_lock_label.setVisible(not allowed)
+        self.answer_modes_card.set_model_choices(
+            models if name != "openrouter" else list(ALLOWED_MODELS), allowed)
 
     def _on_ai_service_changed(self, _index):
         name = self._ai_service()
@@ -2454,6 +2513,8 @@ class SettingsDialog(QDialog):
         if self._ai_filling:
             return
         name = self._ai_service()
+        if not ai_allows_feature_models(name):
+            return
         model_id = self.ai_feature_combos[task].currentData()
         chosen = self._ai["ai_task_models"].setdefault(name, {})
         if model_id:
@@ -3070,8 +3131,8 @@ class _AnswerModesCard(_SettingCard):
 
     def __init__(self, window):
         super().__init__("Answer modes",
-                         "How questions are answered. The companion shows the first four as "
-                         "chips; drag to reorder.")
+                         "The assistants in the answer box's list, in the main window and the "
+                         "companion. Edit their instructions, add your own, delete or drag to reorder.")
         from PySide6.QtWidgets import QListWidget
 
         from ..assistant import answer_modes as am
@@ -3086,7 +3147,7 @@ class _AnswerModesCard(_SettingCard):
         self.list = QListWidget()
         self.list.setDragDropMode(QAbstractItemView.InternalMove)
         self.list.setFixedHeight(130)
-        self.list.setToolTip("Drag a mode to change the order of the chips.")
+        self.list.setToolTip("Drag a mode to change its place in the answer box's list.")
         self.list.model().rowsMoved.connect(self._on_reordered)
         self.list.currentRowChanged.connect(self._show_current)
         self.body.addWidget(self.list)
@@ -3097,7 +3158,7 @@ class _AnswerModesCard(_SettingCard):
         self.duplicate_button = _centered_button("Duplicate", 110)
         self.delete_button = _centered_button("Delete", 90)
         self.reset_button = _centered_button("Reset", 80)
-        self.reset_button.setToolTip("Put a built-in mode back to how it shipped.")
+        self.reset_button.setToolTip("Put a built-in assistant back to how it shipped.")
         self.auto_button = _centered_button("Use for auto-answers", 190)
         self.auto_button.setToolTip("Questions heard in the meeting are answered with this mode.")
         for button, slot in ((self.add_button, self.add_mode), (self.duplicate_button, self.duplicate_mode),
@@ -3108,13 +3169,13 @@ class _AnswerModesCard(_SettingCard):
         buttons.addStretch(1)
         self.body.addLayout(buttons)
 
-        self.body.addWidget(_label("Name - shown on the chip, keep it short", MUTED, 9.5))
+        self.body.addWidget(_label("Name - shown in the answer box's list, keep it short", MUTED, 9.5))
         self.name_input = QLineEdit()
         self.name_input.setMaxLength(am.MAX_NAME)
         self.body.addWidget(self.name_input)
         self.body.addWidget(_label("Instructions - how to answer, in your own words", MUTED, 9.5))
         self.instructions_input = QPlainTextEdit()
-        self.instructions_input.setFixedHeight(90)
+        self.instructions_input.setFixedHeight(140)
         self.body.addWidget(self.instructions_input)
         self.body.addWidget(_label("Sources - what the answer may use", MUTED, 9.5))
         row = QHBoxLayout()
@@ -3125,20 +3186,12 @@ class _AnswerModesCard(_SettingCard):
             row.addWidget(box)
         row.addStretch(1)
         self.body.addLayout(row)
+        self.body.addWidget(_label("Model - for this mode only; another choice overrides the "
+                                   "default model for its answers", MUTED, 9.5))
         row = QHBoxLayout()
-        row.addWidget(_label("Length", CREAM, 10))
-        self.length_combo = SettingsDialog._combo(140)
-        self.length_combo.setToolTip("Short answers fit a glance; Detailed explains more.")
-        for key in am.LENGTHS:
-            self.length_combo.addItem(am.LENGTH_LABELS[key], key)
-        row.addWidget(self.length_combo)
-        row.addWidget(_label("Model", CREAM, 10))
         self.model_combo = SettingsDialog._combo(240)
-        self.model_combo.setToolTip("Leave on the AI page's model unless this mode needs another.")
-        self.model_combo.addItem("AI page's model", None)
-        for model in ALLOWED_MODELS:
-            model_id = model.get("id") if isinstance(model, dict) else model
-            self.model_combo.addItem(str(model_id), model_id)
+        self.model_combo.setToolTip("Leave on the default model unless this mode needs another.")
+        self.model_combo.addItem("Default model", None)
         row.addWidget(self.model_combo)
         row.addStretch(1)
         self.body.addLayout(row)
@@ -3179,6 +3232,28 @@ class _AnswerModesCard(_SettingCard):
             self.list.setCurrentRow(max(0, min(row, len(self.modes) - 1)))
         self._show_current()
 
+    def set_model_choices(self, models, allowed: bool) -> None:
+        """The AI page's service decides the list. A single-vendor key (OpenAI,
+        Anthropic) keeps every mode on the AI page's model."""
+        self.model_combo.setEnabled(allowed)
+        self.model_combo.setToolTip(
+            "Leave on the default model unless this mode needs another." if allowed
+            else "This AI service uses the default model for every answer.")
+        with QSignalBlocker(self.model_combo):
+            self.model_combo.clear()
+            self.model_combo.addItem("Default model", None)
+            if allowed:
+                for model in models:
+                    model_id = model.get("id") if isinstance(model, dict) else model
+                    self.model_combo.addItem(str(model_id), model_id)
+            mode = self.current()
+            saved = mode.model if mode is not None and allowed else None
+            index = self.model_combo.findData(saved) if saved else 0
+            if index < 0:
+                self.model_combo.addItem(saved, saved)
+                index = self.model_combo.count() - 1
+            self.model_combo.setCurrentIndex(index)
+
     def current(self):
         row = self.list.currentRow()
         return self.modes[row] if 0 <= row < len(self.modes) else None
@@ -3191,12 +3266,11 @@ class _AnswerModesCard(_SettingCard):
         self.instructions_input.setPlainText(mode.instructions)
         for key, box in self.source_boxes.items():
             box.setChecked(key in mode.sources)
-        self.length_combo.setCurrentIndex(max(0, self.length_combo.findData(mode.length)))
         index = self.model_combo.findData(mode.model) if mode.model else 0
-        if index < 0:
+        if index < 0 and self.model_combo.isEnabled():
             self.model_combo.addItem(mode.model, mode.model)
             index = self.model_combo.count() - 1
-        self.model_combo.setCurrentIndex(index)
+        self.model_combo.setCurrentIndex(max(0, index))
         self.reset_button.setEnabled(self._am.builtin(mode.id) is not None)
         self.delete_button.setEnabled(self._am.can_delete(self.modes))
 
@@ -3284,7 +3358,7 @@ class _AnswerModesCard(_SettingCard):
             return
         name = self.name_input.text().strip()
         if not name:
-            self.status_label.setText("Give the mode a name; it is shown on the chip.")
+            self.status_label.setText("Give the mode a name; it is shown in the answer box's list.")
             return
         sources = [k for k in self._am.SOURCES if self.source_boxes[k].isChecked()]
         if not sources:
@@ -3293,8 +3367,8 @@ class _AnswerModesCard(_SettingCard):
         mode.name = name
         mode.instructions = self.instructions_input.toPlainText().strip()
         mode.sources = sources
-        mode.length = self.length_combo.currentData()
-        mode.model = self.model_combo.currentData()
+        if self.model_combo.isEnabled():  # a locked service keeps the saved model
+            mode.model = self.model_combo.currentData()
         row = self.list.currentRow()
         self._persist("Saved.")
         self._fill_list(row)

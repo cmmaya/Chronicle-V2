@@ -4213,7 +4213,7 @@ class PixelWindowChrome(QObject):
             # the window, so the window only ever hears about its own margin.
             # Tracking every widget's moves is what lets the resize cursor go
             # back off once the pointer leaves the edge.
-            win = obj.window()
+            win = QWidget.window(obj)  # some widgets shadow window() with an attribute
             if win is not None and win.property("pixelChrome") is not None:
                 sync_resize_cursor(win, self.GRIP)
 

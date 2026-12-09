@@ -8,8 +8,12 @@ live in preferences, never in the database:
 - ``answer_mode_default``: the id chosen in the companion's chat and main window
 - ``answer_mode_auto``: the id auto-answers use
 
-The built-ins "Transcripts" and "General" are editable presets. Anything
-malformed falls back to them, so a broken preference never stops startup.
+The built-ins are the assistants (Research Helper, Concise Helper, Chronicle
+Assistant - ``config.ASSISTANT_AGENTS``), editable and deletable. They are
+what the answer box's dropdown lists, in the main window and the companion.
+The old "Transcripts" and "General" modes are dropped when read. Anything
+malformed falls back to the built-ins, so a broken preference never stops
+startup.
 
 Entry points:
 
@@ -18,6 +22,8 @@ Entry points:
 - :func:`auto_answer_mode(prefs_getter)`: the mode for auto-answers
 - :func:`build_instructions(mode, has_documents=False)`: the keyword arguments
   for ``AssistantQueryThread`` / ``ask_async``.
+- :func:`agent_registry(prefs)`: every mode as an assistant agent, keyed by
+  its id, for ``AssistantService.set_answer_modes``.
 """
 from __future__ import annotations
 
@@ -25,7 +31,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Callable, List, Optional
 
-from ..config import LIVE_QA
+from ..config import ASSISTANT_AGENTS, ai_allows_task_models
 
 SOURCE_TRANSCRIPT = "transcript"
 SOURCE_DOCUMENTS = "documents"
@@ -36,15 +42,6 @@ SOURCE_LABELS = {
     SOURCE_DOCUMENTS: "Session documents & notes",
     SOURCE_GENERAL: "General knowledge",
 }
-
-LENGTHS = ("short", "normal", "detailed")
-LENGTH_LABELS = {"short": "Short", "normal": "Normal", "detailed": "Detailed"}
-_LENGTH_RULES = {
-    "short": "Keep the answer very short: one or two sentences.",
-    "normal": "",
-    "detailed": "Give a thorough, detailed answer; use a short list when it helps.",
-}
-_LENGTH_TOKENS = {"short": 250, "normal": None, "detailed": 1500}
 
 MODES_PREF = "answer_modes"
 DEFAULT_PREF = "answer_mode_default"
@@ -60,29 +57,36 @@ class AnswerMode:
     name: str
     instructions: str = ""
     sources: List[str] = field(default_factory=lambda: list(SOURCES))
-    length: str = "normal"
     model: Optional[str] = None
     builtin: bool = False
 
     @property
     def tooltip(self) -> str:
         used = ", ".join(SOURCE_LABELS[s].lower() for s in self.sources) or "no sources"
-        return f"{self.name}: {LENGTH_LABELS[self.length].lower()} answers from {used}"
+        return f"{self.name}: answers from {used}"
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
+# The pre-assistant modes; dropped when stored modes are read.
+LEGACY_IDS = ("transcripts", "general")
+# Assistants that answer only from the session (the evidence-only rules).
+_SESSION_ONLY = (SOURCE_TRANSCRIPT, SOURCE_DOCUMENTS)
+
+
 def builtin_modes() -> List[AnswerMode]:
-    """Fresh copies of the two presets (the pre-BU228 answer modes)."""
-    texts = LIVE_QA.get("answer_instructions", {})
-    notes = {m["id"]: m for m in LIVE_QA.get("answer_modes", [])}
-    return [
-        AnswerMode("transcripts", notes.get("transcripts", {}).get("label", "Transcripts"),
-                   texts.get("transcripts", ""), list(SOURCES), "normal", None, True),
-        AnswerMode("general", notes.get("general", {}).get("label", "General"),
-                   texts.get("general", ""), [SOURCE_GENERAL], "normal", None, True),
-    ]
+    """Fresh copies of the assistants, the default one first."""
+    agents = ASSISTANT_AGENTS.get("agents", {})
+    default = ASSISTANT_AGENTS.get("default")
+    order = sorted(agents, key=lambda key: key != default)
+    modes = []
+    for key in order:
+        info = agents[key]
+        sources = list(SOURCES) if key == "research_helper" else list(_SESSION_ONLY)
+        modes.append(AnswerMode(key, str(info.get("label", key))[:MAX_NAME],
+                                info.get("system_instruction", ""), sources, None, True))
+    return modes
 
 
 def builtin(mode_id: str) -> Optional[AnswerMode]:
@@ -102,23 +106,29 @@ def _clean(raw) -> Optional[AnswerMode]:
     if not isinstance(sources, (list, tuple)):
         sources = list(SOURCES)
     sources = [s for s in SOURCES if s in sources]
-    length = raw.get("length") if raw.get("length") in LENGTHS else "normal"
     model = raw.get("model") if isinstance(raw.get("model"), str) and raw.get("model") else None
     instructions = raw.get("instructions") if isinstance(raw.get("instructions"), str) else ""
-    return AnswerMode(mode_id.strip(), name.strip()[:MAX_NAME], instructions, sources, length,
-                      model, mode_id.strip() in ("transcripts", "general"))
+    return AnswerMode(mode_id.strip(), name.strip()[:MAX_NAME], instructions, sources,
+                      model, mode_id.strip() in ASSISTANT_AGENTS.get("agents", {}))
 
 
 def load_modes(prefs) -> List[AnswerMode]:
     """The ordered modes; the built-ins when the pref is missing or malformed."""
     raw = (prefs or {}).get(MODES_PREF) if isinstance(prefs, dict) else None
-    modes, seen = [], set()
+    modes, seen, legacy = [], set(), False
     if isinstance(raw, list):
         for item in raw:
             mode = _clean(item)
-            if mode is not None and mode.id not in seen:
-                seen.add(mode.id)
-                modes.append(mode)
+            if mode is None or mode.id in seen:
+                continue
+            seen.add(mode.id)
+            if mode.id in LEGACY_IDS:
+                legacy = True
+                continue
+            modes.append(mode)
+    if legacy:
+        # Saved before the assistants were modes: add them, keep the user's own.
+        modes = [m for m in builtin_modes() if m.id not in seen] + modes
     return modes or builtin_modes()
 
 
@@ -138,7 +148,12 @@ def default_mode_id(prefs) -> str:
 
 
 def auto_mode_id(prefs) -> str:
-    return _pick(prefs, load_modes(prefs), AUTO_PREF, OLD_LIVE_PREF)
+    modes = load_modes(prefs)
+    picked = _pick(prefs, modes, AUTO_PREF, OLD_LIVE_PREF)
+    stored = prefs.get(AUTO_PREF) if isinstance(prefs, dict) else None
+    if stored != picked and any(m.id == "concise_helper" for m in modes):
+        return "concise_helper"  # short answers suit questions heard in a meeting
+    return picked
 
 
 def get_mode(prefs, mode_id) -> AnswerMode:
@@ -210,10 +225,6 @@ def build_instructions(mode: AnswerMode, has_documents: bool = False) -> dict:
     session context is fetched at all.
     """
     instruction = (mode.instructions or "").strip()
-    preset = builtin(mode.id)
-    if (mode.id == "transcripts" and preset is not None and instruction == preset.instructions.strip()
-            and has_documents and SOURCE_DOCUMENTS in mode.sources):
-        instruction = LIVE_QA.get("answer_instruction_with_documents") or instruction
     if not instruction:
         instruction = "Answer the question clearly and accurately."
     rules = []
@@ -221,19 +232,36 @@ def build_instructions(mode: AnswerMode, has_documents: bool = False) -> dict:
     if session and SOURCE_GENERAL not in mode.sources:
         rules.append("Answer only from the session material you were given. If it does not "
                      "contain the answer, say so plainly instead of guessing.")
-    if _LENGTH_RULES.get(mode.length):
-        rules.append(_LENGTH_RULES[mode.length])
     if rules:
         instruction = instruction + "\n\n" + "\n".join(rules)
     return {
         "system_instruction": instruction,
         "use_context": bool(session),
         "sources": tuple(mode.sources),
-        "max_tokens": _LENGTH_TOKENS.get(mode.length),
-        "model": mode.model,
+        "max_tokens": None,  # how long to answer belongs in the instructions
+        # A mode's model applies only where the service offers a model list.
+        "model": mode.model if ai_allows_task_models() else None,
     }
 
 
 def chip_list(prefs) -> list:
     """``[(id, name, tooltip)]`` in list order (what chips show)."""
     return [(m.id, m.name, m.tooltip) for m in load_modes(prefs)]
+
+
+def agent_registry(prefs) -> dict:
+    """Every mode as an assistant agent: ``{id: {label, system_instruction,
+    sources, use_context, max_tokens, answer_model}}``. The answer box's
+    dropdown sends a mode id as its agent id; the service answers with this."""
+    registry = {}
+    for mode in load_modes(prefs):
+        kwargs = build_instructions(mode)
+        registry[mode.id] = {
+            "label": mode.name,
+            "system_instruction": kwargs["system_instruction"],
+            "sources": kwargs["sources"],
+            "use_context": kwargs["use_context"],
+            "max_tokens": kwargs["max_tokens"],
+            "answer_model": kwargs["model"],
+        }
+    return registry

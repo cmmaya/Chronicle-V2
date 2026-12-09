@@ -240,7 +240,6 @@ def test_records_feed_the_detector_and_show_as_bubbles(app, window, bridge, mana
 
 
 def test_detected_question_gets_one_streamed_answer_in_the_deck(app, window, bridge, manager):
-    bridge.set_pref("companion_chat_mode", "transcripts")
     bridge.start_session()
     feed(app, bridge, manager, ["We ship soon.", "When do we ship?"])
     chat, view = window.view("chat"), window.view("transcript")
@@ -264,7 +263,7 @@ def test_detected_question_gets_one_streamed_answer_in_the_deck(app, window, bri
     assert entry.question == "When do we ship?"
     assert entry.label.text() == "Heard in meeting · 14:05"
     assert entry.text == "Friday at noon." and entry.response is not None
-    assert FakeThread.made[0].mode == "transcripts"
+    assert FakeThread.made[0].mode == "concise_helper"  # the default auto-answer mode
     assert view.chunks[1].property("question") is True
     window.show_view("notes")
     assert view.open_answer(1) and view.deck.current is entry
