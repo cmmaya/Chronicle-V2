@@ -1134,7 +1134,7 @@ class SettingsDialog(QDialog):
     """The Settings pop-up. ``window`` is the ``MainWindow`` whose state it edits."""
 
     PAGES = ("General", "Appearance", "Audio", "Storage & Performance", "AI", "Calendar",
-             "Maintenance", "Privacy", "Templates", "Integrations", "About")
+             "Maintenance", "Privacy", "Summary", "Integrations", "About")
 
     def __init__(self, window):
         super().__init__(window)
@@ -1174,7 +1174,7 @@ class SettingsDialog(QDialog):
         self.nav_buttons = []
         builders = (self._build_general, self._build_appearance, self._build_audio,
                     self._build_storage, self._build_ai, self._build_calendar,
-                    self._build_maintenance, self._build_privacy, self._build_templates, self._build_integrations,
+                    self._build_maintenance, self._build_privacy, self._build_summary, self._build_integrations,
                     self._build_about)
         for index, (name, build) in enumerate(zip(self.PAGES, builders)):
             button = QPushButton()
@@ -2756,14 +2756,20 @@ class SettingsDialog(QDialog):
             self._window._on_status_update("Google account disconnected")
         self._refresh_calendar()
 
-    def _build_templates(self, layout) -> str:
+    def _build_summary(self, layout) -> str:
+        """Settings → Summary (BU233): templates, defaults and auto-summary."""
         from .templates_dialog import TemplatesPage
 
         manager = getattr(self._window, "session_manager", None)
         if getattr(manager, "db", None) is None:
-            return "Open your local session library to manage templates."
-        layout.addWidget(TemplatesPage(self._window))
-        return "Create and share summary formats. Folder defaults take priority over the global default."
+            return "Open your local session library to manage summary templates."
+        page = TemplatesPage(self._window)
+        layout.addWidget(page)
+        if page.auto_summary is not None and getattr(self, "summary_toggle", None) is not None:
+            # Keep Settings → General's switch in step with this page's.
+            self._window.auto_summary_action.toggled.connect(self.summary_toggle.setChecked)
+        return ("What summaries contain (templates made of sections) and when they are made. "
+                "A folder's own template comes before the default.")
 
     def _build_integrations(self, layout) -> str:
         from ..mcp_server.server import ALL_TOOLS, PREF_ENABLED, PREF_TOOLS, PREF_TRANSCRIPTS

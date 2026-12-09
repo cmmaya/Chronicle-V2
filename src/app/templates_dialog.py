@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QScrollArea, QToolButton, QVBoxLayout, QWidget,
 )
 from shiboken6 import isValid
@@ -455,53 +455,118 @@ def show_template_error(parent, error):
 
 
 class TemplatesPage(QWidget):
+    """Settings → Summary (BU233): default template, folder defaults, the
+    template list and the auto-summary switch."""
+
     def __init__(self, window):
         super().__init__()
+        from .settings_dialog import PixelToggle, _SettingCard
+
         self.window = window
         self.db = window.session_manager.db
         layout = QVBoxLayout(self)
-        form = QFormLayout()
-        layout.addLayout(form)
-        self.library = QComboBox()
-        form.addRow("&Template", self.library)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
         self.global_default = QComboBox()
-        self.global_default.setToolTip("Use this template unless the session's folder has its own default.")
-        form.addRow("&Global default", self.global_default)
+        self.global_default.setToolTip("Used for new summaries unless the session's folder has its own.")
+        card = _SettingCard("Default template",
+                            "Used for new summaries unless the session's folder has its own.",
+                            self.global_default)
+        layout.addWidget(card)
+
         self.folder = QComboBox()
         self.folder.setToolTip("Choose the folder whose default template you want to change.")
-        form.addRow("&Folder", self.folder)
         self.folder_default = QComboBox()
-        self.folder_default.setToolTip("Use this template for summaries in the selected folder.")
-        form.addRow("Folder &default", self.folder_default)
-        for actions in (
-            (("New", self.new), ("View / Edit", self.edit), ("Duplicate", self.duplicate),
-             ("Delete", self.delete)),
-            (("Import JSON", self.import_file), ("Export JSON", self.export_file)),
+        self.folder_default.setToolTip("Use this template for summaries of sessions in the selected folder.")
+        card = _SettingCard("Folder defaults",
+                            "A folder can use its own template, for example one for each course.")
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(self.folder, 1)
+        folder_row.addWidget(self.folder_default, 1)
+        card.body.addLayout(folder_row)
+        layout.addWidget(card)
+
+        card = _SettingCard("Templates", "What each summary contains, as a list of sections. "
+                                         "Double-click a template to edit it.")
+        self.library = QListWidget()
+        self.library.setMinimumHeight(150)
+        self.library.itemDoubleClicked.connect(lambda _item: self.edit())
+        card.body.addWidget(self.library)
+        actions = QHBoxLayout()
+        self.buttons = {}
+        for label, handler, tip in (
+            ("Create template", self.new, "Make a new template from sections."),
+            ("Edit", self.edit, "Edit the selected template. Built-in templates open read-only."),
+            ("Duplicate", self.duplicate, "Make an editable copy of the selected template."),
+            ("Delete", self.delete, "Delete the selected template. Saved summaries are kept."),
+            ("Import…", self.import_file, "Add a template from a JSON file."),
+            ("Export…", self.export_file, "Save the selected template as a JSON file to share."),
         ):
-            row = QHBoxLayout()
-            for label, handler in actions:
-                button = QPushButton(label)
-                button.clicked.connect(handler)
-                row.addWidget(button)
-                if label == "Delete":
-                    self.delete_button = button
-            row.addStretch()
-            layout.addLayout(row)
+            button = QPushButton(label)
+            button.setToolTip(tip)
+            button.clicked.connect(handler)
+            actions.addWidget(button)
+            self.buttons[label] = button
+        actions.addStretch(1)
+        self.delete_button = self.buttons["Delete"]
+        card.body.addLayout(actions)
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        self.notice.hide()
+        card.body.addWidget(self.notice)
+        layout.addWidget(card)
+
+        self.auto_summary = None
+        action = getattr(window, "auto_summary_action", None)
+        if action is not None:
+            def set_auto_summary(value):
+                if action.isChecked() != value:
+                    action.trigger()  # the window saves the preference
+
+            self.auto_summary = PixelToggle(action.isChecked())
+            # Same preference as Settings → General; each follows the other.
+            self.auto_summary.toggled.connect(set_auto_summary)
+            action.toggled.connect(self.auto_summary.setChecked)
+            layout.addWidget(_SettingCard("Summarize after a session ends",
+                                          "Make a summary as soon as transcription finishes.",
+                                          self.auto_summary))
+
         self.refresh()
-        self.library.currentIndexChanged.connect(self.update_actions)
+        self.library.currentRowChanged.connect(lambda _row: self.update_actions())
         self.folder.currentIndexChanged.connect(self.refresh_folder_default)
         self.global_default.activated.connect(lambda: self.save_default())
         self.folder_default.activated.connect(lambda: self.save_default(self.folder.currentData()))
 
     def refresh(self, selected=None):
+        if selected is None:
+            selected = self.selected_id()
         self.templates = self.db.list_templates()
-        fill_template_combo(self.library, self.templates, selected)
-        fill_template_combo(self.global_default, self.templates, self.db.get_default_template_id())
+        self.library.clear()
+        for record in self.templates:
+            count = len(record["sections"])
+            text = f"{record['icon']} {record['name']}".strip()
+            text += f"   ·   {count} section{'s' if count != 1 else ''}"
+            if record["builtin"]:
+                text += "   ·   Built-in"
+            item = QListWidgetItem(text)
+            item.setData(Qt.UserRole, record["id"])
+            self.library.addItem(item)
+            if record["id"] == selected:
+                self.library.setCurrentItem(item)
+        if self.library.currentRow() < 0 and self.library.count():
+            self.library.setCurrentRow(0)
+        default_id = self.db.get_default_template_id()
+        if default_id is None:
+            default_id = next((r["id"] for r in self.templates if r["builtin"] == "full"), None)
+        fill_template_combo(self.global_default, self.templates, default_id)
         folder_id = self.folder.currentData()
         self.folder.blockSignals(True)
         self.folder.clear()
         for folder in self.db.list_folders():
             self.folder.addItem(folder["name"], folder["id"])
+        if not self.folder.count():
+            self.folder.addItem("No folders yet", None)
         self.folder.setCurrentIndex(max(0, self.folder.findData(folder_id)))
         self.folder.blockSignals(False)
         self.refresh_folder_default()
@@ -512,8 +577,9 @@ class TemplatesPage(QWidget):
         folder = self.db.get_folder(folder_id) if folder_id is not None else None
         fill_template_combo(self.folder_default, self.templates,
                             folder["default_template_id"] if folder else None,
-                            "Use global default")
+                            "Use default template")
         self.folder_default.setEnabled(folder is not None)
+        self.folder.setEnabled(folder is not None)
 
     def save_default(self, folder_id=None):
         combo = self.global_default if folder_id is None else self.folder_default
@@ -521,14 +587,25 @@ class TemplatesPage(QWidget):
             self.db.set_default_template(combo.currentData(), folder_id)
         except Exception as error:
             show_template_error(self, error)
-            self.refresh(self.library.currentData())
+            self.refresh()
+
+    def selected_id(self):
+        item = self.library.currentItem()
+        return item.data(Qt.UserRole) if item is not None else None
 
     def selected(self):
-        return self.db.get_template(self.library.currentData())
+        template_id = self.selected_id()
+        return self.db.get_template(template_id) if template_id is not None else None
 
     def update_actions(self):
         record = self.selected()
+        for label in ("Edit", "Duplicate", "Export…"):
+            self.buttons[label].setEnabled(record is not None)
         self.delete_button.setEnabled(bool(record and not record["builtin"]))
+
+    def show_notice(self, text):
+        self.notice.setText(text)
+        self.notice.setVisible(bool(text))
 
     def open_editor(self, record):
         editor = TemplateEditor(self.window, record, self)
@@ -537,16 +614,19 @@ class TemplatesPage(QWidget):
         editor.deleteLater()
 
     def new(self):
+        self.show_notice("")
         self.open_editor({})
 
     def edit(self):
         record = self.selected()
         if record:
+            self.show_notice("")
             self.open_editor(record)
 
     def duplicate(self):
         record = self.selected()
         if record:
+            self.show_notice("")
             self.open_editor({**record, "id": None, "builtin": None,
                               "instructions": "" if record["builtin"] else record["instructions"],
                               "name": f"{record['name']} copy"})
@@ -559,18 +639,26 @@ class TemplatesPage(QWidget):
             self, "Delete template", f"Delete {record['name']}? Saved summaries will be kept.",
         ) != QMessageBox.Yes:
             return
+        uses = ["the default template"] if self.db.get_default_template_id() == record["id"] else []
+        uses += [f"the {folder['name']} folder" for folder in self.db.list_folders()
+                 if folder.get("default_template_id") == record["id"]]
         try:
             self.db.delete_template(record["id"])
-            self.refresh()
         except Exception as error:
             show_template_error(self, error)
+            return
+        self.refresh()
+        self.show_notice(f"{record['name']} was deleted. It was used by {' and '.join(uses)}; "
+                         "those now use Chronicle default." if uses else f"{record['name']} was deleted.")
 
     def import_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import template", "", "Template JSON (*.json)")
         if path:
             try:
                 self.refresh(self.db.save_template(import_template(Path(path))))
-            except (OSError, ValueError):
+            except ValueError as error:
+                QMessageBox.warning(self, "Templates", f"Could not import the template. {error}")
+            except OSError:
                 QMessageBox.warning(self, "Templates", "Could not load the template. Choose a valid template JSON file.")
             except Exception as error:
                 show_template_error(self, error)
