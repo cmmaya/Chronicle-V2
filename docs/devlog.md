@@ -2111,3 +2111,27 @@ Checked with two real calls on the owner's answer model.
   that file and pass without it).
 - Owner check: Settings shows the card name; record a session and confirm the log says "on gpu"; set Off and
   confirm it reloads on the CPU.
+
+## 2026-12-08 — BU231 Templates Made Of Sections (Lane B)
+- `src/summarization/templates.py`: section library (today's FULL blocks 1–5 moved verbatim into
+  `_BUILTIN_SECTIONS`; the system prompt split into intro / due-date paragraph / outro), `build_prompt` /
+  `build_template`; `TemplateRegistry.FULL` now comes from `build_prompt(default_sections())` (sha256 baseline in
+  tests/test_bu231.py). The FULL block 5 heading stays "Open Questions or Unclear Points" in the prompt while the
+  section's title is "Open Questions" (heading used only while the title is unchanged; the parser knows both).
+  Section headings in prompts keep the numbered "N. Title" form the default always used (not `## Title`), so every
+  template shares one format; the parser accepts numbering, `#` levels, bold and a trailing colon.
+- Limits: name and section title ≤ 4 words / 32 chars, instruction ≤ 50 words / 300 chars, 1–10 sections, unique
+  titles, extra guidance ≤ 100 words / 600 chars (guidance limit not given in the spec; chosen so BU232 can show
+  "Shorten this to save"). Built-in sections' instructions are exempt and always come from the library (an
+  imported file cannot change them).
+- Old templates' `example_output` is kept and still sent after the sections (no data dropped); export v2 includes it
+  only when set.
+- Schema v15 migration (`_migrate_template_sections`): old heading strings -> text sections, built-ins get their
+  section lists, "Full" -> "Chronicle default"; unchanged rows are not rewritten (keeps the BU213 sync log clean).
+  Nothing is truncated; over-limit templates still run and only fail validation when saved again.
+- `window.py`: custom summaries parse with `parse_template_summary`; `build_summary_section(kind=)`.
+  `templates_dialog.py`: old editor maps title lines to sections (BU232 replaces it).
+- Tests: tests/test_bu231.py (24); test_bu193 updated for the stored format (guidance now in the user message);
+  test_bu213 checks `SCHEMA_VERSION` instead of 14 and gives its templates a section. Full suite: 1798 passed
+  (test_summary.py ignored).
+

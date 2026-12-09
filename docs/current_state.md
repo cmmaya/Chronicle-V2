@@ -7,7 +7,17 @@
 - **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
-  (BU234), screenshot context before auto summaries (BU235). Start with BU231.
+  (BU234), screenshot context before auto summaries (BU235). BU231 done; next BU232 (then BU234, BU233, BU235).
+- BU231 done. `src/summarization/templates.py`: `Section(title, instruction, kind)` (kind `text` or a built-in kind:
+  overview/key_points/due_dates/decisions/open_questions), `builtin_sections()` / `default_sections()`,
+  `build_prompt(sections, guidance, example_output)` / `build_template(...)` (default list = FULL prompt byte for
+  byte; due-date system paragraph only with a due_dates section; user sections get "Nothing mentioned." rule;
+  braces escaped), limits constants + `template_problems(data)` (all problems) / `validate_template(data)`
+  (first problem), `load_sections(value)` (never raises; malformed -> one "Summary" text section),
+  `parse_template_summary(text, sections)` -> `(title, body, kind)`, export v2 (`version`, `guidance`),
+  import v2 + pre-BU231 format. Schema **v15**: `templates.sections` holds `{"title","instruction","kind"}`
+  objects; `instructions` column = template-wide extra guidance; built-in "Full" renamed "Chronicle default".
+  `build_summary_section(..., kind=)` makes due-date cards by kind (title only for legacy summaries).
 - **PRIORITY (owner, 2026-12-07): Phase P — companion window and new UI, BU223–BU230** (roadmap Phase P).
   Start with BU223 (shell), then BU224/BU225/BU226/BU227 in parallel, BU228 after BU227. BU229/BU230 are 🔴:
   ask the owner for reference images first. Already available to reuse: detached transcript window with
