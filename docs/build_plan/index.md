@@ -248,6 +248,6 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU231 | Templates Made Of Sections | Done | BU193 | BU232 |
 | BU232 | Template Editor With Section Rows | Done (owner check pending) | BU231 | BU233 |
 | BU233 | Settings → Summary Page | Pending | BU232 | BU235 |
-| BU234 | Switch Template And Regenerate In The Summary | In Progress (Lane B) | BU231 | None |
+| BU234 | Switch Template And Regenerate In The Summary | Done (owner check pending) | BU231 | None |
 | BU235 | Describe Screenshots Before The Summary | Pending | BU231, BU233 | None |
 | BU236 | One-Click Enhance: Polish Notes Without Changing Them | Done (owner check pending) | BU192, BU226 | None |

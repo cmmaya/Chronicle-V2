@@ -8,7 +8,15 @@
 - **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
-  (BU234), screenshot context before auto summaries (BU235). BU231, BU232 done; next BU234 (then BU233, BU235).
+  (BU234), screenshot context before auto summaries (BU235). BU231, BU232, BU234 done; next BU233, then BU235.
+- BU234 done (owner check pending). Schema **v16**: `summaries.template_name`, `template_sections` (JSON of a
+  non-built-in template's sections, so a deleted template still renders by kind) and `is_previous`.
+  `get_summaries` hides the previous row; `current_summary(session_id)` is the shown summary;
+  `store_template_summary` demotes the shown one to previous (replacing an older previous) in one transaction;
+  `get_previous_summary`, `swap_previous_summary` (the two rows exchange contents, so the shown one stays the
+  newest row). Summary window (`_open_summary_window`): `render()` rebuilds sections in place;
+  `_add_summary_template_controls(layout, dialog, session_id, made_with, refresh)` has the status line and the
+  Previous version link; `_summary_view_data(db, summary)`; `regenerate_error_text(error)`.
 - BU232 done (owner check pending). `TemplateEditor` (templates_dialog.py) is the section-row dialog: `SectionRow`
   (title | instruction or "Chronicle's rules" for built-in kinds | ↑ ↓ ✕, Alt+↑/↓), `+` with a "Reuse a section"
   menu (`BUILTIN_SECTION_HELP` + other templates' sections), live limits via `template_problems` (Save disabled,

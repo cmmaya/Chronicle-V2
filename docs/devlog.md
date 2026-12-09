@@ -2171,3 +2171,21 @@ Checked with two real calls on the owner's answer model.
   baseline tests in bu128/145/149/159 fail; they pass with a clean data folder.
 - Owner check: rough notes + an in-note instruction + a screenshot in a real meeting → Enhance in the companion and
   in the main Notes; same meaning and tone, instruction answered, image titled; Undo restores the original.
+
+## 2026-12-08 — BU234 Switch Template And Regenerate In The Summary (Lane B, built by the Phase S session)
+- Schema v16 (own commit): `summaries.template_name`, `template_sections`, `is_previous`. The previous version is a
+  summaries row hidden from `get_summaries` (so search, export, the assistant and MCP keep seeing one summary).
+  Swapping exchanges the two rows' contents instead of flipping flags, so "shown = newest row" holds whatever
+  older legacy rows a session has. A second regenerate deletes only the kept previous row, as the spec says.
+- Any template summary stored through `store_template_summary` (also an automatic one when a summary already
+  exists) keeps the replaced summary as the previous version.
+- Summary window: Regenerate keeps the summary readable ("Generating… the summary below stays…"), re-renders in
+  place on success, shows one line on failure (`regenerate_error_text`), and the combo follows the template of
+  the shown summary. Previous version re-indexes the session in the background. "Type:" in the meta line is now
+  "Made with:"; legacy "full" summaries show "Chronicle default"; a deleted template shows "<name> (deleted)".
+- test_bu193: two assertions follow the new behaviour (one visible summary + a previous version; controls take a
+  refresh callback instead of closing and reopening the window).
+- Tests: tests/test_bu234.py (6). Full suite: 1811 passed (test_summary.py ignored).
+- Owner check: open a session's summary, switch template, Regenerate, then Previous version and back; check Due
+  Dates cards in a custom template with a renamed Due Dates section.
+
