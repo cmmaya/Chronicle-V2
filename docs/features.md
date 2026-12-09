@@ -198,7 +198,7 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 | Audio | Devices, speech threshold, noise filter |
 | Storage & Performance | Disk usage, audio compression and retention, screenshots format, transcription engine, processing mode, background work, GPU (BU171–BU183) |
 | AI | Service, keys/URL, model per feature, advanced instructions (BU186; replaces Model + API Key) |
-| Summary | Default template, folder defaults, the template list (create, edit, duplicate, delete, JSON import and export) and the auto-summary switch (BU193, BU233). Folder defaults take priority. |
+| Summary | Default template, folder defaults, the template list (create, edit, duplicate, delete, JSON import and export), the auto-summary switch and Describe screenshots before the summary (BU193, BU233, BU235). Folder defaults take priority. |
 | Calendar | Google account, target calendar, reading and folder rules (BU200) |
 | Integrations | AI coding tools (MCP), Notion (BU188, BU195) |
 | Account | Sign-in, plan, usage, sync, data controls (BU207–BU215) |
