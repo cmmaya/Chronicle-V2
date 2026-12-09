@@ -1,4 +1,4 @@
-# Roadmap Execution Order (BU171–BU236)
+# Roadmap Execution Order (BU171–BU237)
 
 This file decides **what to build next and who builds it**. BU numbers are identifiers, not the order.
 Two AIs can work at once: one on **Lane A**, one on **Lane B**. Inside a lane, go top to bottom.
@@ -35,6 +35,7 @@ the owner asks for them and gives reference images.
 | 5 | BU227 | Companion Chat View | B | 🟡 | Ask about the live meeting; switch answer mode |
 | 6 | BU228 | Custom Answer Modes | B | 🟡 | Create a mode and use it in the companion |
 | 6b | BU236 | One-Click Enhance: Polish Notes Without Changing Them | B | 🟡 | Rough notes + an in-note instruction + a screenshot → Enhance; same meaning and tone; Undo restores |
+| 6c | BU237 | Remove The Old Transcripts Window | B | 🟡 | A companion session with Auto answers; Notes from a small main window never opens "Transcriptions" |
 | 7 | BU229 | Corporate Design System And Companion Restyle | Solo | 🔴 | **Reference images** + approve the design skill/system |
 | 8 | BU230 | Corporate Restyle Of Main Window, Settings And Dialogs | Solo | 🔴 | Review screenshots of each restyled screen |
 
