@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 _SYNC_TABLES = (
     'sessions', 'transcripts', 'diarized_transcripts', 'session_speakers',
@@ -763,6 +763,14 @@ class Database:
                 cursor.execute('BEGIN IMMEDIATE')
                 self._migrate_template_sections(cursor)
 
+        if from_version < 16:
+            # BU234: which template made a summary (its name and sections, kept
+            # when the template is deleted) and one previous version per session.
+            self._add_column(cursor, 'summaries', 'template_name TEXT')
+            self._add_column(cursor, 'summaries', 'template_sections TEXT')
+            self._add_column(cursor, 'summaries', 'is_previous INTEGER NOT NULL DEFAULT 0')
+            conn.commit()
+
     @staticmethod
     def _migrate_template_sections(cursor: sqlite3.Cursor) -> None:
         """BU231: templates become lists of sections.
@@ -1503,17 +1511,72 @@ class Database:
         return self._template_record(row)
 
     def store_template_summary(self, session_id, template_id, content, model_used):
-        """Append a generated summary and mark its session summarized together."""
+        """Store a generated summary as the session's shown summary and mark
+        the session summarized, together.
+
+        The summary shown until now becomes the previous version (BU234),
+        replacing an older previous version. The template's name, and its
+        sections when it is not built in, are kept with the summary.
+        """
         with self.connection as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = self.current_summary(session_id)
+            template = conn.execute("SELECT name, sections, builtin FROM templates WHERE id = ?",
+                                    (template_id,)).fetchone()
+            name = template["name"] if template else None
+            sections = template["sections"] if template and not template["builtin"] else None
             result = conn.execute("""
-                INSERT INTO summaries (session_id, summary_type, content, model_used, created_at)
-                SELECT id, ?, ?, ?, ? FROM sessions WHERE id = ?
+                INSERT INTO summaries (session_id, summary_type, content, model_used, created_at,
+                                       template_name, template_sections)
+                SELECT id, ?, ?, ?, ?, ?, ? FROM sessions WHERE id = ?
             """, (f"template:{template_id}", content, model_used,
-                  int(datetime.now().timestamp()), session_id))
+                  int(datetime.now().timestamp()), name, sections, session_id))
             if not result.rowcount:
                 raise ValueError("The session was deleted while the summary was generating.")
+            if current is not None:
+                conn.execute("DELETE FROM summaries WHERE session_id = ? AND is_previous = 1", (session_id,))
+                conn.execute("UPDATE summaries SET is_previous = 1 WHERE id = ?", (current["id"],))
             conn.execute("UPDATE sessions SET summary_status = 'summarized' WHERE id = ?", (session_id,))
             return result.lastrowid
+
+    def current_summary(self, session_id):
+        """The summary the summary window shows, or None.
+
+        After a regenerate (BU234) it is the newest summary row. Before, the
+        newest template run, else the first summary, as always.
+        """
+        rows = self.get_summaries(session_id)
+        if not rows:
+            return None
+        if self.get_previous_summary(session_id) is not None:
+            return max(rows, key=lambda row: row["id"])
+        runs = [row for row in rows if row["summary_type"].startswith("template:")]
+        return max(runs, key=lambda row: row["id"]) if runs else rows[0]
+
+    def get_previous_summary(self, session_id):
+        row = self.connection.execute(
+            "SELECT * FROM summaries WHERE session_id = ? AND is_previous = 1", (session_id,)
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def swap_previous_summary(self, session_id):
+        """Show the previous version and keep the shown one as previous.
+
+        The two rows exchange their contents, so the shown summary stays the
+        newest row. Returns False when there is no previous version.
+        """
+        fields = ("summary_type", "content", "model_used", "created_at", "template_name", "template_sections")
+        with self.connection as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = self.get_previous_summary(session_id)
+            current = self.current_summary(session_id)
+            if previous is None or current is None:
+                return False
+            assignments = ", ".join(f"{field} = ?" for field in fields)
+            for target, source in ((current, previous), (previous, current)):
+                conn.execute(f"UPDATE summaries SET {assignments} WHERE id = ?",
+                             (*(source[field] for field in fields), target["id"]))
+        return True
 
     def create_folder(self, name: str, color: Optional[str] = None,
                       icon: Optional[str] = None, kind: str = 'other') -> int:
@@ -2158,8 +2221,8 @@ class Database:
         try:
             cursor = self.connection.cursor()
             cursor.execute('''
-                SELECT * FROM summaries 
-                WHERE session_id = ?
+                SELECT * FROM summaries
+                WHERE session_id = ? AND is_previous = 0
                 ORDER BY created_at ASC
             ''', (session_id,))
             return [dict(row) for row in cursor.fetchall()]

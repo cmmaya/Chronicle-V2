@@ -117,7 +117,7 @@ def test_folder_default_applied_by_generation_and_cleared_on_delete(db, monkeypa
 
     manager.summarize_with_template(session_id, global_id)
     assert "Cover general points." in calls[-1][1].user_template
-    assert len(db.get_summaries(session_id)) == 2
+    assert len(db.get_summaries(session_id)) == 1 and db.get_previous_summary(session_id)  # BU234
 
     db.delete_template(folder_template_id)
     assert db.get_folder(folder_id)["default_template_id"] is None
@@ -125,7 +125,7 @@ def test_folder_default_applied_by_generation_and_cleared_on_delete(db, monkeypa
     db.delete_template(global_id)
     assert db.get_default_template_id() is None
     assert db.resolve_summary_template(session_id)["builtin"] == "full"
-    assert len(db.get_summaries(session_id)) == 2
+    assert len(db.get_summaries(session_id)) == 1 and db.get_previous_summary(session_id)  # BU234
 
 
 def test_default_full_uses_existing_generation_path(db, monkeypatch):
