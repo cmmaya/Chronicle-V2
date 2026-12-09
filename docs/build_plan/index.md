@@ -6,6 +6,7 @@ One row per Builder Unit. Status is read from each BU file; for older BUs whose 
 - **Track C — Chronicle Cloud** (BU206–BU218): **archived for the next phase** (owner decision, 2026-12-07). Files in `docs/build_plan/next_phase/`. BU213 (sync data model) was already Done and stays here.
 - **Track D — Mobile** (BU219–BU222): **archived for the next phase**. Files in `docs/build_plan/next_phase/`.
 - **Companion window and new UI** (BU223–BU230): **current priority** (owner, 2026-12-07) — roadmap Phase P.
+- **One-click Enhance** (BU236): Enhance polishes notes (grammar, gaps, in-note instructions, image titles) with Undo; Enhance settings removed (owner, 2026-12-08) — roadmap Phase P, startable now.
 - **Summary templates** (BU231–BU235): section-based templates, Settings → Summary, regenerate in the summary, screenshot context before the summary (owner, 2026-12-08) — roadmap Phase S.
 
 **Execution order, parallel lanes and what needs the owner:** `docs/build_plan/roadmap.md`.
@@ -249,3 +250,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU233 | Settings → Summary Page | Pending | BU232 | BU235 |
 | BU234 | Switch Template And Regenerate In The Summary | Pending | BU231 | None |
 | BU235 | Describe Screenshots Before The Summary | Pending | BU231, BU233 | None |
+| BU236 | One-Click Enhance: Polish Notes Without Changing Them | Pending | BU192, BU226 | None |

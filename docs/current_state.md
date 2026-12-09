@@ -1,6 +1,9 @@
 # Current State
 
 ## Execution Status
+- **BU236 — One-click Enhance (owner, 2026-12-08)**: startable now (Lane B, Phase P). Enhance polishes
+  notes without changing their essence (grammar, gaps from the transcript, in-note instructions, image
+  titles), applies directly with Undo, and the three Enhance settings are removed. Replaces BU192's review flow.
 - **Phase S — Summary templates, BU231–BU235 (owner, 2026-12-08)**: next after Phase P's startable BUs.
   Section-based templates with word limits and reusable Chronicle sections (BU231), section-row editor
   (BU232), Settings → Summary page (BU233), template switch + regenerate with one-step undo in the summary
