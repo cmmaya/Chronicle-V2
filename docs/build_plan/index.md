@@ -244,7 +244,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU228 | Custom Answer Modes | Done (owner check pending) | BU227 | BU229 |
 | BU229 | Corporate Design System And Companion Restyle | Pending (🔴 needs reference images) | BU223–BU227 | BU230 |
 | BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |
-| BU231 | Templates Made Of Sections | Pending | BU193 | BU232 |
+| BU231 | Templates Made Of Sections | In Progress (Lane B) | BU193 | BU232 |
 | BU232 | Template Editor With Section Rows | Pending | BU231 | BU233 |
 | BU233 | Settings → Summary Page | Pending | BU232 | BU235 |
 | BU234 | Switch Template And Regenerate In The Summary | Pending | BU231 | None |
