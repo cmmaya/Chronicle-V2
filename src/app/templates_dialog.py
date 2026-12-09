@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QScrollArea, QToolButton, QVBoxLayout, QWidget,
 )
@@ -16,7 +16,7 @@ from ..rag.indexer import index_session_content
 from ..summarization.templates import (
     GUIDANCE_MAX_CHARS, GUIDANCE_MAX_WORDS, INSTRUCTION_MAX_CHARS, INSTRUCTION_MAX_WORDS, MAX_SECTIONS,
     SECTION_TITLE_MAX_CHARS, SECTION_TITLE_MAX_WORDS, TEMPLATE_NAME_MAX_CHARS, TEMPLATE_NAME_MAX_WORDS,
-    Section, builtin_sections, export_template, generate_template_summary, import_template, load_sections,
+    SOURCES, Section, builtin_sections, export_template, generate_template_summary, import_template, load_sections,
     template_problems, validate_template,
 )
 from .session_manager import SessionManager
@@ -34,22 +34,18 @@ class TemplateSessionManager(SessionManager):
             for summary in self.db.get_summaries(session_id)
         ):
             return super()._summarize(session_id)
-        return self._store_summary_with_template(session_id, record, self._screenshot_context_enabled())
+        return self._store_summary_with_template(session_id, record)
 
     def summarize_with_template(self, session_id, template_id):
-        """Regenerate (BU234). Stored screenshot descriptions are always used;
-        missing ones are described first only when the switch is on (BU235)."""
+        """Regenerate (BU234). Never describes screenshots: sections that ask
+        for screenshots use the descriptions already stored (BU238)."""
         record = self.db.get_template(template_id)
         if record is None:
             raise ValueError("This template was deleted. Reopen the summary and choose another template.")
-        if self._screenshot_context_enabled():
-            note = self._describe_screenshots(session_id)
-            if note:
-                self._update_status(note, is_error=True)
-        return self._store_summary_with_template(session_id, record, screenshots=True)
+        return self._store_summary_with_template(session_id, record)
 
-    def _store_summary_with_template(self, session_id, record, screenshots=False):
-        result = generate_template_summary(self.db, session_id, record, screenshots=screenshots)
+    def _store_summary_with_template(self, session_id, record):
+        result = generate_template_summary(self.db, session_id, record)
         result["summary_id"] = self.db.store_template_summary(
             session_id, record["id"], result["content"], result["model_used"],
         )
@@ -106,8 +102,11 @@ class SectionRow(QWidget):
     def __init__(self, section, readonly=False, parent=None):
         super().__init__(parent)
         self.kind = section.kind
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 4)
+        outer.setSpacing(2)
+        layout = QHBoxLayout()
+        outer.addLayout(layout)
         self.title = QLineEdit(section.title)
         self.title.setPlaceholderText("Section title")
         self.title.setToolTip(f"Up to {SECTION_TITLE_MAX_WORDS} words.")
@@ -149,6 +148,20 @@ class SectionRow(QWidget):
             button.setFocusPolicy(Qt.NoFocus)  # Tab goes title -> instruction -> next row
             button.setEnabled(not readonly)
             layout.addWidget(button)
+        # What this section draws on (BU238).
+        sources_row = QHBoxLayout()
+        sources_row.addWidget(QLabel("Uses:"))
+        self.sources = {}
+        for source, label, _name in SOURCES:
+            box = QCheckBox(label)
+            box.setChecked(source in section.sources)
+            box.setEnabled(not readonly)
+            box.setToolTip(f"Let this section use {_name}.")
+            box.toggled.connect(self.changed)
+            sources_row.addWidget(box)
+            self.sources[source] = box
+        sources_row.addStretch(1)
+        outer.addLayout(sources_row)
         if not readonly:
             for key, step in (("Alt+Up", -1), ("Alt+Down", 1)):
                 shortcut = QShortcut(QKeySequence(key), self)
@@ -160,7 +173,8 @@ class SectionRow(QWidget):
 
     def section(self):
         instruction = self.instruction.text().strip() if self.instruction else ""
-        return Section(self.title.text().strip(), instruction, self.kind)
+        sources = tuple(source for source, box in self.sources.items() if box.isChecked())
+        return Section(self.title.text().strip(), instruction, self.kind, sources)
 
     def is_empty(self):
         return self.instruction is not None and not self.title.text().strip() and not self.instruction.text().strip()
@@ -337,8 +351,10 @@ class TemplateEditor(QDialog):
     def _fill_reuse_menu(self):
         self.reuse_menu.clear()
         self.reuse_menu.addSection("Chronicle sections")
+        self.reuse_menu.setToolTipsVisible(True)
         for section in builtin_sections():
-            action = self.reuse_menu.addAction(f"{section.title} — {BUILTIN_SECTION_HELP[section.kind]}")
+            action = self.reuse_menu.addAction(section.title)
+            action.setToolTip(BUILTIN_SECTION_HELP[section.kind])
             action.triggered.connect(lambda _=False, section=section: self.add_row(section))
         others = [record for record in self.db.list_templates()
                   if not record["builtin"] and record["id"] != self.record.get("id")]
@@ -461,8 +477,9 @@ def show_template_error(parent, error):
 
 
 class TemplatesPage(QWidget):
-    """Settings → Summary (BU233): default template, folder defaults, the
-    template list and the auto-summary switch."""
+    """Settings → Summary (BU233): the auto-summary and describe-screenshots
+    switches (at the top, BU238), default template, folder defaults and the
+    template list."""
 
     def __init__(self, window):
         super().__init__()
@@ -473,6 +490,46 @@ class TemplatesPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
+
+        self.auto_summary = None
+        action = getattr(window, "auto_summary_action", None)
+        if action is not None:
+            def set_auto_summary(value):
+                if action.isChecked() != value:
+                    action.trigger()  # the window saves the preference
+
+            self.auto_summary = PixelToggle(action.isChecked())
+            # Same preference as Settings → General; each follows the other.
+            self.auto_summary.toggled.connect(set_auto_summary)
+            action.toggled.connect(self.auto_summary.setChecked)
+            layout.addWidget(_SettingCard("Summarize after a session ends",
+                                          "Make a summary as soon as transcription finishes.",
+                                          self.auto_summary))
+
+        # Shown whenever the page is: the real window has both preference
+        # helpers; a window without them gets the default and no saving.
+        get_preference = getattr(window, "_get_preference", lambda key, default=None: default)
+        set_preference = getattr(window, "_set_preference", None)
+        from .. import config
+        from ..screenshots.context_generator import (
+            DESCRIBE_BEFORE_SUMMARY, ai_service_is_local, describe_before_summary,
+        )
+
+        self.describe_screenshots = PixelToggle(
+            describe_before_summary(get_preference(DESCRIBE_BEFORE_SUMMARY, None)))
+        if set_preference is not None:
+            self.describe_screenshots.toggled.connect(
+                lambda value: set_preference(DESCRIBE_BEFORE_SUMMARY, bool(value)))
+        else:
+            self.describe_screenshots.setEnabled(False)
+        service = config.AI_PROVIDERS[config.get_ai_provider()]["label"]
+        where = ("Your AI service runs on this computer, so nothing leaves it." if ai_service_is_local()
+                 else f"Screenshots go to {service} over the internet.")
+        layout.addWidget(_SettingCard(
+            "Describe screenshots before the summary",
+            "When a session ends, sends each screenshot to your AI service so summary sections "
+            f"that use Screenshots can include what was on screen. {where}",
+            self.describe_screenshots))
 
         self.global_default = QComboBox()
         self.global_default.setToolTip("Used for new summaries unless the session's folder has its own.")
@@ -500,6 +557,7 @@ class TemplatesPage(QWidget):
         self.library.itemDoubleClicked.connect(lambda _item: self.edit())
         card.body.addWidget(self.library)
         actions = QHBoxLayout()
+        files = QHBoxLayout()  # second row, so the page fits the dialog's width
         self.buttons = {}
         for label, handler, tip in (
             ("Create template", self.new, "Make a new template from sections."),
@@ -512,51 +570,18 @@ class TemplatesPage(QWidget):
             button = QPushButton(label)
             button.setToolTip(tip)
             button.clicked.connect(handler)
-            actions.addWidget(button)
+            (files if label.endswith("…") else actions).addWidget(button)
             self.buttons[label] = button
         actions.addStretch(1)
+        files.addStretch(1)
         self.delete_button = self.buttons["Delete"]
         card.body.addLayout(actions)
+        card.body.addLayout(files)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.notice.hide()
         card.body.addWidget(self.notice)
         layout.addWidget(card)
-
-        self.auto_summary = None
-        action = getattr(window, "auto_summary_action", None)
-        if action is not None:
-            def set_auto_summary(value):
-                if action.isChecked() != value:
-                    action.trigger()  # the window saves the preference
-
-            self.auto_summary = PixelToggle(action.isChecked())
-            # Same preference as Settings → General; each follows the other.
-            self.auto_summary.toggled.connect(set_auto_summary)
-            action.toggled.connect(self.auto_summary.setChecked)
-            layout.addWidget(_SettingCard("Summarize after a session ends",
-                                          "Make a summary as soon as transcription finishes.",
-                                          self.auto_summary))
-
-        self.describe_screenshots = None
-        if hasattr(window, "_get_preference") and hasattr(window, "_set_preference"):
-            from .. import config
-            from ..screenshots.context_generator import (
-                DESCRIBE_BEFORE_SUMMARY, ai_service_is_local, describe_before_summary,
-            )
-
-            self.describe_screenshots = PixelToggle(
-                describe_before_summary(window._get_preference(DESCRIBE_BEFORE_SUMMARY)))
-            self.describe_screenshots.toggled.connect(
-                lambda value: window._set_preference(DESCRIBE_BEFORE_SUMMARY, bool(value)))
-            service = config.AI_PROVIDERS[config.get_ai_provider()]["label"]
-            where = ("Your AI service runs on this computer, so nothing leaves it." if ai_service_is_local()
-                     else f"Screenshots go to {service} over the internet.")
-            layout.addWidget(_SettingCard(
-                "Describe screenshots before the summary",
-                "Sends each screenshot to your AI service so the summary can include what was on "
-                f"screen. {where}",
-                self.describe_screenshots))
 
         self.refresh()
         self.library.currentRowChanged.connect(lambda _row: self.update_actions())

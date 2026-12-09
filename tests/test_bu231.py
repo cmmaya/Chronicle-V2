@@ -141,8 +141,8 @@ def test_migration_from_v14_keeps_all_text(db, tmp_path):
         assert custom["instructions"] == long_instructions
         assert custom["example_output"] == "Concept: Gravity"
         assert custom["sections"] == [
-            {"title": "Key Points", "instruction": "", "kind": "text"},
-            {"title": "Review Questions", "instruction": "", "kind": "text"},
+            {"title": "Key Points", "instruction": "", "kind": "text", "sources": ["transcripts"]},
+            {"title": "Review Questions", "instruction": "", "kind": "text", "sources": ["transcripts"]},
         ]
         full = migrated.resolve_summary_template(migrated.create_session("S", datetime(2026, 10, 1)))
         assert full["name"] == "Chronicle default"
@@ -163,7 +163,7 @@ def test_import_old_format_and_v2_and_round_trip(db, tmp_path):
                                "sections": ["Key Points"], "example_output": ""}))
     fields = import_template(old)
     assert fields["instructions"] == "Be brief."
-    assert fields["sections"] == [{"title": "Key Points", "instruction": "", "kind": "text"}]
+    assert fields["sections"] == [{"title": "Key Points", "instruction": "", "kind": "text", "sources": ["transcripts"]}]
 
     template_id = db.save_template({"name": "Standup", "icon": "", "guidance": "Short.",
                                     "sections": [{"title": "Blockers", "instruction": "List blockers."},
@@ -189,7 +189,7 @@ def test_import_old_format_and_v2_and_round_trip(db, tmp_path):
 def test_import_old_format_without_headings(tmp_path):
     path = tmp_path / "plain.json"
     path.write_text(json.dumps({"name": "Plain", "instructions": "Summarize it."}))
-    assert import_template(path)["sections"] == [{"title": "Summary", "instruction": "", "kind": "text"}]
+    assert import_template(path)["sections"] == [{"title": "Summary", "instruction": "", "kind": "text", "sources": ["transcripts"]}]
 
 
 def test_rendering_uses_the_section_kind():

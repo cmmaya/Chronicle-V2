@@ -1447,18 +1447,14 @@ class SessionManager:
             return "Screenshots could not be described; the summary uses the transcript only."
 
     def _summarize(self, session_id: int) -> Dict[str, Any]:
-        from ..summarization.templates import session_screenshots_block
         transcripts = self.db.get_transcripts(session_id)
         full_transcript = ' '.join(t.get('text', '') for t in transcripts if t.get('text'))
         if not full_transcript.strip():
             raise ValueError('No transcript text to summarize')
-        screenshots = (session_screenshots_block(self.db, session_id)
-                       if self._screenshot_context_enabled() else '')
         summary = SummaryGenerator(db=self.db).generate_and_store(
             transcript=full_transcript,
             session_id=session_id,
-            summary_type='full',
-            screenshots=screenshots,
+            summary_type='full'
         )
         self.db.update_session(session_id, summary_status='summarized')
         try:

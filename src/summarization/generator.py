@@ -409,8 +409,7 @@ class SummaryGenerator:
                           transcript: str,
                           session_id: int,
                           summary_type: str = "full",
-                          context: Optional[Dict[str, Any]] = None,
-                          screenshots: str = "") -> Dict[str, Any]:
+                          context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Generate summary and store in database.
         
         Args:
@@ -418,12 +417,11 @@ class SummaryGenerator:
             session_id: Session ID for storage
             summary_type: Type of summary to generate
             context: Optional context
-            screenshots: Screenshots block (BU235) to add after the transcript
             
         Returns:
             Summary dictionary including stored ID
         """
-        from .templates import TemplateRegistry, TemplateType, with_screenshots
+        from .templates import TemplateRegistry, TemplateType
         
         type_map = {
             "key_points": TemplateType.KEY_POINTS,
@@ -433,7 +431,7 @@ class SummaryGenerator:
         }
         
         template_type = type_map.get(summary_type, TemplateType.FULL)
-        template = with_screenshots(TemplateRegistry.get_template(template_type), screenshots)
+        template = TemplateRegistry.get_template(template_type)
 
         # The recording date lets the model resolve relative deadlines
         # ("next Friday") into calendar dates in the Due Dates section.

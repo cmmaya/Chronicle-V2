@@ -28,6 +28,8 @@ class SummaryTemplate:
     system_prompt: str
     user_template: str
     fields: List[str] = field(default_factory=list)
+    # Session sources besides the transcript that some section asks for (BU238).
+    sources: tuple = ()
     
     def format_user_message(self, transcript: str, context: Optional[Dict[str, Any]] = None) -> str:
         """Format user message with transcript and context.
@@ -71,6 +73,32 @@ MAX_SECTIONS = 10
 TEXT_SECTION_RULE = ("Use only information in the transcript. If there is nothing for this section, "
                      "write: Nothing mentioned.")
 
+# What a section may draw on (BU238), in prompt order: (id, label in the editor,
+# how the prompt names it).
+SOURCES = (
+    ("transcripts", "Transcripts", "the transcript"),
+    ("documents", "Documents", "the session documents"),
+    ("notes", "Notes", "the session notes"),
+    ("screenshots", "Screenshots", "the screenshots"),
+)
+SOURCE_IDS = tuple(source for source, _label, _name in SOURCES)
+DEFAULT_SOURCES = ("transcripts",)
+
+
+def normalize_sources(value) -> tuple:
+    """Known source ids from stored or imported data, in canonical order.
+    Missing -> Transcripts only (templates from before BU238)."""
+    if value is None:
+        return DEFAULT_SOURCES
+    if not isinstance(value, (list, tuple)):
+        raise ValueError
+    return tuple(source for source in SOURCE_IDS if source in value)
+
+
+def _sources_phrase(sources) -> str:
+    names = [name for source, _label, name in SOURCES if source in sources]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
 
 @dataclass(frozen=True)
 class Section:
@@ -79,13 +107,15 @@ class Section:
     title: str
     instruction: str = ""
     kind: str = TEXT_SECTION
+    sources: tuple = DEFAULT_SOURCES
 
     @property
     def builtin(self) -> bool:
         return self.kind != TEXT_SECTION
 
     def to_dict(self) -> Dict[str, str]:
-        return {"title": self.title, "instruction": self.instruction, "kind": self.kind}
+        return {"title": self.title, "instruction": self.instruction, "kind": self.kind,
+                "sources": list(self.sources)}
 
 
 # kind -> (title, heading in the prompt, fixed instruction)
@@ -238,10 +268,17 @@ def build_prompt(sections, guidance: str = "", example_output: str = ""):
 
     blocks = []
     for number, section in enumerate(sections, 1):
+        # Transcripts-only sections keep the wording Chronicle always used.
+        sources = tuple(section.sources) or DEFAULT_SOURCES
         if section.builtin:
             body = _BUILTIN_SECTIONS[section.kind][2]
+            if sources != DEFAULT_SOURCES:
+                body += f"\nFor this section, use only {_sources_phrase(sources)}."
         else:
-            body = "\n".join(part for part in (section.instruction.strip(), TEXT_SECTION_RULE) if part)
+            rule = TEXT_SECTION_RULE if sources == DEFAULT_SOURCES else (
+                f"Use only {_sources_phrase(sources)}. If there is nothing for this section, "
+                "write: Nothing mentioned.")
+            body = "\n".join(part for part in (section.instruction.strip(), rule) if part)
         blocks.append(f"{number}. {_escape(_section_heading(section))}\n{_escape(body)}")
     user = _USER_INTRO + "\n\n".join(blocks)
     if guidance and guidance.strip():
@@ -256,9 +293,11 @@ def build_template(sections, guidance: str = "", example_output: str = "",
                    template_type: "TemplateType" = None) -> "SummaryTemplate":
     sections = list(sections)
     system_prompt, user_template = build_prompt(sections, guidance, example_output)
+    wanted = {source for section in sections for source in section.sources}
     return SummaryTemplate(
         template_type or TemplateType.CUSTOM, system_prompt, user_template,
         [section.kind if section.builtin else section.title for section in sections],
+        tuple(source for source in SOURCE_IDS[1:] if source in wanted),
     )
 
 
@@ -423,10 +462,11 @@ def _section_from_data(item) -> Section:
     kind = item.get("kind") or TEXT_SECTION
     if not isinstance(title, str) or not isinstance(instruction, str) or not isinstance(kind, str):
         raise ValueError
+    sources = normalize_sources(item.get("sources"))
     if kind in _BUILTIN_SECTIONS:
         # Chronicle's rules always come from the library, never from the file.
-        return Section(title.strip() or _BUILTIN_SECTIONS[kind][0], _BUILTIN_SECTIONS[kind][2], kind)
-    return Section(title.strip(), instruction.strip())
+        return Section(title.strip() or _BUILTIN_SECTIONS[kind][0], _BUILTIN_SECTIONS[kind][2], kind, sources)
+    return Section(title.strip(), instruction.strip(), TEXT_SECTION, sources)
 
 
 def load_sections(value) -> List[Section]:
@@ -494,6 +534,8 @@ def template_problems(data) -> List[str]:
                                SECTION_TITLE_MAX_WORDS, SECTION_TITLE_MAX_CHARS)
         if problem:
             problems.append(problem)
+        if not section.sources:
+            problems.append(f"Tick at least one source for section {number}.")
         if title.casefold() in seen:
             problems.append(f"Give section {number} a different title. \"{title}\" is already used.")
         seen.add(title.casefold())
@@ -588,10 +630,14 @@ def import_template(path):
 SCREENSHOT_LINE_CHARS = 300
 SCREENSHOTS_BLOCK_CHARS = 4000
 SCREENSHOTS_HEADING = (
-    "Screenshots taken during the session, with the time into the recording and what was on screen. "
-    "Use them only as supporting context for the transcript, for example to name a slide or a formula "
-    "that was shown but not read aloud:"
+    "Screenshots taken during the session, with the time into the recording and what was on screen "
+    "(only for the sections that ask for the screenshots), for example a slide or a formula that was "
+    "shown but not read aloud:"
 )
+NOTES_HEADING = "Notes the user wrote during the session (only for the sections that ask for the session notes):"
+DOCUMENTS_HEADING = "Documents added to the session (only for the sections that ask for the session documents):"
+NOTES_BLOCK_CHARS = 4000
+DOCUMENTS_BLOCK_CHARS = 8000
 
 
 def _screenshot_text(row) -> str:
@@ -633,16 +679,43 @@ def session_screenshots_block(db, session_id) -> str:
     return screenshots_block(db.get_screenshots(session_id), session.get("start_time"))
 
 
-def with_screenshots(template, block):
-    """``template`` with the screenshots block right after the transcript;
-    unchanged when there is no block."""
+def _clipped(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def session_source_blocks(db, session_id, sources) -> Dict[str, str]:
+    """Text for each requested source besides the transcript (BU238). A
+    source with nothing stored (no notes, no described screenshots) is left
+    out: its sections then get nothing, without an error."""
+    blocks = {}
+    if "documents" in sources:
+        parts = [f"--- {row.get('name') or 'Document'} ---\n{(row.get('text') or '').strip()}"
+                 for row in db.get_session_documents(session_id) if (row.get("text") or "").strip()]
+        if parts:
+            blocks["documents"] = DOCUMENTS_HEADING + "\n" + _clipped("\n\n".join(parts), DOCUMENTS_BLOCK_CHARS)
+    if "notes" in sources:
+        notes = "\n".join((row.get("text") or "").strip() for row in db.get_session_notes(session_id)
+                          if (row.get("text") or "").strip())
+        if notes:
+            blocks["notes"] = NOTES_HEADING + "\n" + _clipped(notes, NOTES_BLOCK_CHARS)
+    if "screenshots" in sources:
+        block = session_screenshots_block(db, session_id)
+        if block:
+            blocks["screenshots"] = block
+    return blocks
+
+
+def with_sources(template, blocks):
+    """``template`` with the source blocks right after the transcript, in
+    canonical order; unchanged when there are none."""
     import dataclasses
 
     marker = "{transcript}{context}"
-    if not block or marker not in template.user_template:
+    text = "\n\n".join(blocks[source] for source in SOURCE_IDS if blocks.get(source))
+    if not text or marker not in template.user_template:
         return template
     return dataclasses.replace(
-        template, user_template=template.user_template.replace(marker, marker + "\n\n" + _escape(block), 1))
+        template, user_template=template.user_template.replace(marker, marker + "\n\n" + _escape(text), 1))
 
 
 def make_summary_template(record):
@@ -652,9 +725,10 @@ def make_summary_template(record):
                           record.get("instructions") or "", record.get("example_output") or "")
 
 
-def generate_template_summary(db, session_id, record, screenshots=False):
-    """Run a template on a transcript without saving any output. With
-    ``screenshots``, the stored screenshot descriptions go in too (BU235)."""
+def generate_template_summary(db, session_id, record):
+    """Run a template on a transcript without saving any output. The
+    documents, notes and stored screenshot descriptions that its sections ask
+    for go in too (BU238); screenshots are never described here."""
     from .generator import SummaryGenerator
 
     transcript = " ".join(row["text"] for row in db.get_transcripts(session_id) if row.get("text"))
@@ -664,8 +738,7 @@ def generate_template_summary(db, session_id, record, screenshots=False):
     recording_date = generator._recording_date(session_id)
     context = {"Recording date": recording_date} if recording_date else None
     template = make_summary_template(record)
-    if screenshots:
-        template = with_screenshots(template, session_screenshots_block(db, session_id))
+    template = with_sources(template, session_source_blocks(db, session_id, template.sources))
     return generator.generate(transcript, template, context)
 
 

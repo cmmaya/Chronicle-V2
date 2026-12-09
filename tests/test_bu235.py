@@ -134,34 +134,32 @@ def manager_with(db, monkeypatch, switch):
     return manager
 
 
-def test_summary_prompt_has_screenshots_only_when_switch_on(db, session, monkeypatch):
+def test_screenshots_go_only_to_templates_whose_sections_ask(db, session, monkeypatch):
+    """BU238: the switch only controls describing; sections decide what is sent."""
     calls = calls_to_generate(monkeypatch)
-    manager_with(db, monkeypatch, False)._summarize(session)
-    assert calls[-1] == TemplateRegistry.FULL  # switch off: prompt unchanged
+    for switch in (False, True):
+        manager_with(db, monkeypatch, switch)._summarize(session)
+        assert calls[-1] == TemplateRegistry.FULL  # Chronicle default: transcripts only
 
-    manager_with(db, monkeypatch, True)._summarize(session)
+    plain = db.get_template(db.save_template({"name": "Standup", "sections": [{"title": "Notes"}]}))
+    generate_template_summary(db, session, plain)
+    assert SCREENSHOTS_HEADING not in calls[-1].user_template
+    slides = db.get_template(db.save_template({"name": "Slides", "sections": [
+        {"title": "Slides", "sources": ["transcripts", "screenshots"]}]}))
+    generate_template_summary(db, session, slides)
     user = calls[-1].user_template
-    assert user.index("{transcript}{context}") < user.index(SCREENSHOTS_HEADING) < user.index("1. Overview")
+    assert user.index("{transcript}{context}") < user.index(SCREENSHOTS_HEADING) < user.index("1. Slides")
     assert "[03:20] Already described: Gantt chart" in user
-    assert calls[-1].system_prompt == TemplateRegistry.FULL.system_prompt
-
-    template_id = db.save_template({"name": "Standup", "sections": [{"title": "Notes"}]})
-    record = db.get_template(template_id)
-    assert SCREENSHOTS_HEADING not in generate_template_summary(db, session, record) and \
-        SCREENSHOTS_HEADING not in calls[-1].user_template
-    generate_template_summary(db, session, record, screenshots=True)
-    assert "[03:20] Already described: Gantt chart" in calls[-1].user_template
 
 
-def test_regenerate_uses_stored_descriptions_and_describes_only_when_on(db, session, monkeypatch):
-    calls = calls_to_generate(monkeypatch)
+def test_regenerate_never_describes_screenshots(db, session, monkeypatch):
+    calls_to_generate(monkeypatch)
     described = []
     monkeypatch.setattr(cg, "describe_missing_screenshots", lambda *a, **k: described.append(a) or None)
     template_id = db.list_templates()[0]["id"]
-    manager_with(db, monkeypatch, False).summarize_with_template(session, template_id)
-    assert not described and "Gantt chart" in calls[-1].user_template
-    manager_with(db, monkeypatch, True).summarize_with_template(session, template_id)
-    assert len(described) == 1
+    for switch in (False, True):
+        manager_with(db, monkeypatch, switch).summarize_with_template(session, template_id)
+    assert not described
 
 
 def test_vision_failure_still_stores_summary_with_message(db, session, monkeypatch):
