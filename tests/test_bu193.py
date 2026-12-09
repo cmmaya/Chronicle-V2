@@ -13,6 +13,7 @@ from src.storage.database import SCHEMA_VERSION, Database
 from src.summarization.generator import SummaryGenerator
 from src.summarization.templates import (
     TemplateRegistry, export_template, generate_template_summary, import_template, parse_custom_summary,
+    validate_template,
 )
 
 
@@ -74,7 +75,7 @@ def test_crud_and_builtin_protection(db):
     template_id = db.save_template(draft())
     edited = draft(name="Study notes", sections=["Concepts"])
     db.save_template(edited, template_id)
-    assert db.get_template(template_id) == {**edited, "id": template_id, "builtin": None}
+    assert db.get_template(template_id) == {**validate_template(edited), "id": template_id, "builtin": None}
     db.delete_template(template_id)
     assert db.get_template(template_id) is None
 
@@ -106,16 +107,16 @@ def test_folder_default_applied_by_generation_and_cleared_on_delete(db, monkeypa
     manager._summarize(session_id)
     transcript, template, context = calls[-1]
     assert transcript == "Slope at a point"
-    assert "Explain each concept briefly." in template.system_prompt
-    assert "Review Questions" in template.system_prompt
-    assert "Concept: Gravity" in template.system_prompt
+    assert "Explain each concept briefly." in template.user_template
+    assert "Review Questions" in template.user_template
+    assert "Concept: Gravity" in template.user_template
     assert context["Recording date"] == "2026-10-01 (Thursday)"
     stored = db.get_summaries(session_id)
     assert stored[0]["summary_type"] == f"template:{folder_template_id}"
     assert db.get_session(session_id)["summary_status"] == "summarized"
 
     manager.summarize_with_template(session_id, global_id)
-    assert "Cover general points." in calls[-1][1].system_prompt
+    assert "Cover general points." in calls[-1][1].user_template
     assert len(db.get_summaries(session_id)) == 2
 
     db.delete_template(folder_template_id)
@@ -149,7 +150,7 @@ def test_json_round_trip(db, tmp_path):
     path = tmp_path / "lecture.json"
     template_id = db.save_template(draft())
     export_template(path, db.get_template(template_id))
-    assert import_template(path) == draft()
+    assert import_template(path) == validate_template(draft())
     imported_id = db.save_template(import_template(path))
     assert imported_id != template_id
     assert db.get_template(imported_id)["example_output"] == draft()["example_output"]

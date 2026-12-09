@@ -54,7 +54,7 @@ from ..transcription.text_import import SUPPORTED_EXTENSIONS as UPLOAD_TRANSCRIP
 from .session import Session
 from .session_manager import PROCESSING_LIGHT, default_processing_mode, live_engine_preferences
 from ..summarization import SummaryGenerator
-from ..summarization.templates import parse_custom_summary
+from ..summarization.templates import load_sections, parse_custom_summary, parse_template_summary
 from ..config import (ASSISTANT_AGENTS, SESSION, SCREENSHOT, ALLOWED_MODELS,
                       LIVE_QA, SESSION_DOCUMENTS, get_selected_model,
                       set_selected_model)
@@ -125,15 +125,19 @@ TRANSCRIPT_PAUSE_GAP_SECONDS = ChunkedAudioRecorder.CHUNK_DURATION * 1.5
 TRANSCRIPT_MAX_GROUP_SECONDS = 60
 
 
-def build_summary_section(title: str, body: str, link_for=None):
+def build_summary_section(title: str, body: str, link_for=None, kind=None):
     """One summary section and its due-date cards (BU133).
 
-    A "Due Dates" section with parsed entries gets a card per entry, each with
+    A due-dates section with parsed entries gets a card per entry, each with
     its own Send to Calendar button; ``link_for(fingerprint)`` returns the
     stored calendar link for an entry, or None. Every other section keeps the
     rich-text body. Returns ``(section, cards)``.
+
+    ``kind`` comes from the template's section (BU231), so a renamed Due Dates
+    section still gets cards; without a kind, the title decides.
     """
-    entries = parse_due_date_entries(body) if title == "Due Dates" else []
+    is_due = kind == "due_dates" if kind is not None else title == "Due Dates"
+    entries = parse_due_date_entries(body) if is_due else []
     if not entries:
         return PixelCollapsibleSection(title, body), []
     cards = [
@@ -2369,10 +2373,12 @@ class MainWindow(QMainWindow):
             layout.addWidget(meta_label)
 
             self._add_summary_template_controls(layout, dialog, session_id, session_name, applied)
-            if template_runs and (applied is None or not applied["builtin"]):
-                sections_data = parse_custom_summary(summary_content)
+            if applied is not None and not applied["builtin"]:
+                sections_data = parse_template_summary(summary_content, load_sections(applied["sections"]))
+            elif template_runs and applied is None:
+                sections_data = [(title, body, None) for title, body in parse_custom_summary(summary_content)]
             else:
-                sections_data = parse_summary_sections(summary_content)
+                sections_data = [(title, body, None) for title, body in parse_summary_sections(summary_content)]
 
             # Scrolling column of collapsible sections.
             scroll = QScrollArea()
@@ -2392,8 +2398,8 @@ class MainWindow(QMainWindow):
 
             sections = []
             due_sender = None
-            for title, body in sections_data:
-                section, due_cards = build_summary_section(title, body, link_for)
+            for title, body, kind in sections_data:
+                section, due_cards = build_summary_section(title, body, link_for, kind)
                 if due_cards and due_sender is None:
                     session_row = db.get_session(session_id) or {}
                     started = session_row.get('start_time')

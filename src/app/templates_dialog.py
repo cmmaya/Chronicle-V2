@@ -79,7 +79,7 @@ class TemplateEditor(QDialog):
         self.icon.setPlaceholderText("Optional emoji or symbol")
         self.instructions = QPlainTextEdit(record.get("instructions", ""))
         self.instructions.setPlaceholderText("Describe what the summary should include.")
-        self.sections = QPlainTextEdit("\n".join(record.get("sections", [])))
+        self.sections = QPlainTextEdit("\n".join(section["title"] for section in record.get("sections", [])))
         self.sections.setPlaceholderText("Optional. Enter one heading per line.")
         self.example = QPlainTextEdit(record.get("example_output", ""))
         self.example.setPlaceholderText("Optional. Show what a finished summary should look like.")
@@ -104,10 +104,13 @@ class TemplateEditor(QDialog):
         layout.addWidget(buttons)
 
     def values(self):
+        # One title per line; a title that already exists keeps its section.
+        existing = {section["title"]: section for section in self.record.get("sections", [])}
+        sections = [existing.get(line.strip(), line) for line in self.sections.toPlainText().splitlines()]
         return validate_template({
             "name": self.name.text(), "icon": self.icon.text(),
             "instructions": self.instructions.toPlainText(),
-            "sections": self.sections.toPlainText().splitlines(),
+            "sections": sections,
             "example_output": self.example.toPlainText(),
         })
 
