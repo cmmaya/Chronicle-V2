@@ -195,7 +195,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU180 | Processing Modes: Live, Light, Or After The Meeting | Done (owner check pending) | BU173, BU179 | BU181 |
 | BU181 | Hardware Check And Recommended Setup | Done (owner check pending) | BU180 | BU182 |
 | BU182 | Low-Resource Tuning | Done (owner check pending) | BU181 | BU183 |
-| BU183 | GPU Acceleration | In Progress (Lane A) | BU177, BU181 | BU184 |
+| BU183 | GPU Acceleration | Done (owner check pending) | BU177, BU181 | BU184 |
 | BU184 | Resource Benchmark | Done | BU182 | BU185 |
 | BU185 | AI Provider Layer | Done (owner check pending) | BU122 | BU186 |
 | BU186 | AI Provider Settings | Done (owner check pending) | BU185 | BU187 |

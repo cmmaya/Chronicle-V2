@@ -76,7 +76,7 @@ def test_session_manager_applies_preferences(data_dir):
     mgr = _make_manager(data_dir)
     try:
         assert mgr._idle_unload_seconds == 900
-        engine.configure.assert_called_with(intra_threads=2, quantization=None)
+        engine.configure.assert_called_with(intra_threads=2, quantization=None, use_gpu="auto")
     finally:
         mgr._worker.stop()
 

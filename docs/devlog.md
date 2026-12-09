@@ -2092,3 +2092,22 @@ Checked with two real calls on the owner's answer model.
 - Header: date line under the title (`format_session_date`, "Mon 7 Dec 2026 · 13:55") replaces the "Today" chip;
   folder chip kept. Title renames on double-click (single click no longer edits).
 - Tests: bu227 (picker, agent call), bu228 (modes in the picker), bu223 (date line, double-click).
+
+## 2026-12-08 — BU183 GPU Acceleration (Lane A)
+- `src/transcription/parakeet.py`: `choose_providers(setting, available)` (CUDA → ROCm → DirectML, TensorRT left out
+  because it compiles engines for minutes; always CPU behind), `gpu_name()` (from `/proc/driver/nvidia` on Linux,
+  `nvidia-smi` elsewhere), `gpu_status()` for the Settings line. `ParakeetEngine(use_gpu=)` / `configure(use_gpu=)`
+  (applied at next load); `_load_onnx_asr_model` preloads the pip CUDA/cuDNN libraries, loads with the GPU provider,
+  checks the session really runs on it, else reloads on CPU and calls `on_notice` once. `device` in
+  `get_model_info()` is now the real one. ORT log level set to errors (GPU build warns about Memcpy nodes on load).
+- `src/app/settings_dialog.py`: "Use graphics card (faster)" Auto/Off row + status line in `_BackgroundWorkCard`.
+  `src/app/session_manager.py`: passes pref `use_gpu`, wires `on_notice` to the status line.
+- `requirements-gpu.txt` (new): `onnxruntime-gpu[cuda,cudnn]==1.32.0`, replaces CPU onnxruntime. docs/setup.md section.
+- Verified on the owner's RTX 5060 Laptop GPU (Blackwell, driver 620.85, Linux): 60 s recording 0.53 s on GPU vs
+  3.69 s on CPU, same text. `.venv312` now has onnxruntime-gpu 1.32.0 instead of onnxruntime 1.20.1.
+- Tests: tests/test_bu183.py (9 tests: provider choice, fallback said once, deferred configure, Settings row);
+  test_bu182 assertion updated for the new `use_gpu` argument. Full suite: 1757 passed; 19 failures in
+  bu128/bu145/bu149/bu159 come from the local modified `preferences.json` (they fail the same on unchanged HEAD with
+  that file and pass without it).
+- Owner check: Settings shows the card name; record a session and confirm the log says "on gpu"; set Off and
+  confirm it reloads on the CPU.

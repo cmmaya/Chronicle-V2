@@ -138,6 +138,21 @@ There is no Whisper, faster-whisper or PyTorch dependency.
    - The refresh token is stored in Windows Credential Manager (service
      `Chronicle`, user `google_calendar_refresh_token`), never in a file.
 
+## Optional: transcribe on the graphics card (BU183)
+
+The default install is CPU-only. On a machine with an NVIDIA card (driver with
+CUDA 12 or newer), swap in the GPU build of ONNX Runtime:
+
+```bash
+python -m pip uninstall -y onnxruntime
+python -m pip install -r requirements-gpu.txt
+```
+
+Then Settings → Storage & Performance → Background work → **Use graphics card**
+(Auto) shows the card's name. Windows with AMD/Intel graphics: install
+`onnxruntime-directml` instead. To go back to CPU-only, uninstall
+`onnxruntime-gpu` and reinstall `requirements.txt`.
+
 ## Connect Claude Code or Codex to Chronicle
 
 1. Record or import a session so Chronicle has a library to read.

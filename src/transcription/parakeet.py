@@ -1,8 +1,10 @@
 """Parakeet ASR engine integration using ONNX Runtime via onnx-asr.
 
-This module intentionally avoids importing torch, openai-whisper, faster-whisper,
-or ROCm/CUDA libraries. It is designed for CPU-first transcription on Windows
-machines where PyTorch GPU stacks may be unavailable or unstable.
+This module intentionally avoids importing torch, openai-whisper or
+faster-whisper. It is CPU-first; when the optional GPU build of ONNX Runtime is
+installed (requirements-gpu.txt) and the "Use graphics card" setting allows it,
+the model runs on the graphics card and falls back to the CPU if that fails
+(BU183).
 """
 
 from __future__ import annotations
@@ -11,9 +13,12 @@ import difflib
 import logging
 import os
 import re
+import subprocess
+import sys
 import threading
 import time
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 import soundfile as sf
@@ -72,6 +77,7 @@ class ParakeetEngine:
         intra_threads: Optional[int] = None,
         inter_threads: int = 1,
         quantization: Any = _UNSET,
+        use_gpu: str = "auto",
     ):
         """Initialize Parakeet engine.
 
@@ -86,6 +92,8 @@ class ParakeetEngine:
             inter_threads: ONNX Runtime inter-op thread count.
             quantization: onnx-asr weight quantization (``"int8"``) or None for
                 full precision. Defaults to ``config.TRANSCRIPTION['quantization']``.
+            use_gpu: "auto" runs on a supported graphics card when the GPU
+                build of ONNX Runtime is installed; "off" always uses the CPU.
         """
         self.model_path = model_path or _TRANSCRIPTION.get("model") or self.DEFAULT_MODEL
         self.scorer_path = scorer_path
@@ -109,8 +117,15 @@ class ParakeetEngine:
         self._infer_lock = threading.Lock()
         self._last_used = time.monotonic()
         self._pending: Dict[str, Any] = {}
+        self.use_gpu = use_gpu
+        self.device = "cpu"  # where the loaded model actually runs
+        # Called once with a plain-language message when the graphics card
+        # could not be used and the CPU took over.
+        self.on_notice: Optional[Callable[[str], None]] = None
+        self._gpu_failure_reported = False
 
-    def configure(self, intra_threads: Any = _UNSET, quantization: Any = _UNSET) -> bool:
+    def configure(self, intra_threads: Any = _UNSET, quantization: Any = _UNSET,
+                  use_gpu: Any = _UNSET) -> bool:
         """Change threads / precision (BU182). Applied at the next model load,
         never mid-inference. Returns True when a loaded model is now stale and
         should be unloaded once nothing is using it."""
@@ -122,6 +137,11 @@ class ParakeetEngine:
                     self._pending["intra_threads"] = intra_threads
             if quantization is not self._UNSET and quantization != self._loaded_quantization:
                 self._pending["quantization"] = quantization
+            if use_gpu is not self._UNSET:
+                if use_gpu != self.use_gpu:
+                    self._pending["use_gpu"] = use_gpu
+                else:
+                    self._pending.pop("use_gpu", None)
             if not self._loaded:
                 self._apply_pending()
                 return False
@@ -137,6 +157,8 @@ class ParakeetEngine:
                                   or max(1, min(os.cpu_count() or 1, 4)))
         if "quantization" in pending:
             self.quantization = pending["quantization"]
+        if "use_gpu" in pending:
+            self.use_gpu = pending["use_gpu"]
 
     def _fall_back_to_installed_precision(self) -> None:
         """Compact (int8) needs its own files; without them use full precision
@@ -194,10 +216,11 @@ class ParakeetEngine:
             self._loaded = True
             self._last_used = time.monotonic()
             logger.info(
-                "Loaded Parakeet model '%s' (%s) using onnx-asr in %.2fs "
+                "Loaded Parakeet model '%s' (%s) on %s using onnx-asr in %.2fs "
                 "(intra_threads=%s, inter_threads=%s)",
                 self.model_path,
                 self._loaded_quantization or "full precision",
+                self.device,
                 time.perf_counter() - start,
                 self.intra_threads,
                 self.inter_threads,
@@ -217,6 +240,9 @@ class ParakeetEngine:
         # the model (and over-allocates in powers of two); without it, memory
         # between inferences goes back to the OS.
         options.enable_cpu_mem_arena = False
+        # Errors only: the GPU build otherwise prints harmless graph-placement
+        # warnings on every load.
+        options.log_severity_level = 3
         return options
 
     def _model_dir(self) -> str:
@@ -262,10 +288,39 @@ class ParakeetEngine:
         kwargs: Dict[str, Any] = {"quantization": self.quantization}
         if options is not None:
             kwargs["sess_options"] = options
-        # An existing local directory makes onnx-asr resolve files offline.
-        model = onnx_asr.load_model(self.DEFAULT_MODEL, model_dir, **kwargs)
+        providers = choose_providers(self.use_gpu)
+        model = None
+        if providers[0] != CPU_PROVIDER:
+            try:
+                _preload_gpu_libraries(providers[0])
+                # An existing local directory makes onnx-asr resolve files offline.
+                model = onnx_asr.load_model(self.DEFAULT_MODEL, model_dir,
+                                            providers=providers, **kwargs)
+                started = _model_providers(model)
+                if started and providers[0] not in started:
+                    raise RuntimeError(f"{providers[0]} did not start")
+                self.device = "gpu"
+            except Exception as exc:  # noqa: BLE001 - the CPU always works
+                model = None
+                self._report_gpu_failure(exc)
+        if model is None:
+            model = onnx_asr.load_model(self.DEFAULT_MODEL, model_dir,
+                                        providers=[CPU_PROVIDER], **kwargs)
+            self.device = "cpu"
         self._loaded_quantization = self.quantization
         return model
+
+    def _report_gpu_failure(self, exc: Exception) -> None:
+        logger.warning("Graphics card unavailable for transcription, using the CPU: %s", exc)
+        if self._gpu_failure_reported:
+            return
+        self._gpu_failure_reported = True
+        if self.on_notice:
+            try:
+                self.on_notice("The graphics card could not be used for transcription, "
+                               "so Chronicle is using the processor instead.")
+            except Exception as cb_exc:  # noqa: BLE001
+                logger.debug("GPU notice callback raised: %s", cb_exc)
 
     def is_loaded(self) -> bool:
         """Check if model is loaded."""
@@ -389,7 +444,7 @@ class ParakeetEngine:
             "scorer_path": self.scorer_path,
             "model_type": self._model_type,
             "language": self.language,
-            "device": "cpu",
+            "device": self.device if self._loaded else None,
             "runtime": "onnx-asr",
             "quantization": self._loaded_quantization if self._loaded else self.quantization,
             "intra_threads": self.intra_threads,
@@ -484,6 +539,102 @@ def resolve_quantization(setting: Any, check: Optional[Dict[str, Any]], avx_vnni
     if setting != "auto" or not avx_vnni or not check:
         return None
     return "int8" if check.get("ok") and int8_passes(check.get("agreement")) else None
+
+
+# -- graphics card (BU183) --------------------------------------------------------
+
+CPU_PROVIDER = "CPUExecutionProvider"
+# Tried in this order. TensorRT is left out on purpose: it compiles engines for
+# minutes on first use and needs its own libraries.
+GPU_PROVIDERS = ("CUDAExecutionProvider", "ROCMExecutionProvider", "DmlExecutionProvider")
+GPU_LABELS = {"CUDAExecutionProvider": "CUDA", "ROCMExecutionProvider": "ROCm",
+              "DmlExecutionProvider": "DirectML"}
+
+
+def available_providers() -> List[str]:
+    try:
+        import onnxruntime as ort
+
+        return list(ort.get_available_providers())
+    except Exception:  # noqa: BLE001 - no runtime means no GPU
+        return [CPU_PROVIDER]
+
+
+def gpu_provider(available: Optional[List[str]] = None) -> Optional[str]:
+    """The graphics-card provider the installed ONNX Runtime offers, if any."""
+    available = available_providers() if available is None else available
+    return next((p for p in GPU_PROVIDERS if p in available), None)
+
+
+def choose_providers(setting: Any, available: Optional[List[str]] = None) -> List[str]:
+    """Execution providers for the "Use graphics card" setting (Auto / Off)."""
+    if setting != "off":
+        gpu = gpu_provider(available)
+        if gpu:
+            return [gpu, CPU_PROVIDER]
+    return [CPU_PROVIDER]
+
+
+def _preload_gpu_libraries(provider: str) -> None:
+    """Load the CUDA/cuDNN libraries installed as pip packages, if present."""
+    if provider != "CUDAExecutionProvider":
+        return
+    import onnxruntime as ort
+
+    preload = getattr(ort, "preload_dlls", None)
+    if preload:
+        preload()
+
+
+def _model_providers(model: Any) -> List[str]:
+    """Providers of the speech model's ONNX sessions (the first one found)."""
+    import onnxruntime as ort
+
+    for obj in vars(getattr(model, "asr", model)).values():
+        if isinstance(obj, ort.InferenceSession):
+            return list(obj.get_providers())
+    return []
+
+
+_gpu_name_cache: List[Optional[str]] = []
+
+
+def gpu_name() -> Optional[str]:
+    """The NVIDIA graphics card's name, read without starting the GPU."""
+    if _gpu_name_cache:
+        return _gpu_name_cache[0]
+    name = None
+    try:
+        if sys.platform.startswith("linux"):
+            for info in sorted(Path("/proc/driver/nvidia/gpus").glob("*/information")):
+                match = re.search(r"^Model:\s*(.+)$", info.read_text(), re.M)
+                if match:
+                    name = match[1].strip()
+                    break
+        else:
+            out = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+                                 capture_output=True, text=True, timeout=2, check=True,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            name = out.strip().splitlines()[0].strip() or None
+    except Exception:  # noqa: BLE001 - the name is only shown to the user
+        name = None
+    _gpu_name_cache.append(name)
+    return name
+
+
+def gpu_status(setting: Any) -> str:
+    """One line for Settings: what "Use graphics card" does on this computer."""
+    gpu = gpu_provider()
+    name = gpu_name()
+    if gpu:
+        where = f"{name} ({GPU_LABELS[gpu]})" if name else GPU_LABELS[gpu]
+        if setting == "off":
+            return f"Graphics card available: {where}. Transcription uses the processor."
+        return f"Transcription uses {where}. Falls back to the processor if it fails to start."
+    if name:
+        return (f"Found {name}, but GPU support is not installed. "
+                "Install requirements-gpu.txt (see docs/setup.md) to use it.")
+    return "No supported graphics card found. Transcription uses the processor."
 
 
 _shared_engine: Optional[ParakeetEngine] = None

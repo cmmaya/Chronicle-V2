@@ -406,7 +406,7 @@ class SessionManager:
 
     def apply_performance_preferences(self) -> None:
         """Read the Storage & Performance "Background work" settings: speech
-        threads and precision (applied at the next model load), the idle
+        threads, precision and graphics card (applied at the next model load), the idle
         unload time and the recording priority. Safe to call at any time."""
         from ..transcription import parakeet
         pref = self._audio_preference
@@ -415,10 +415,13 @@ class SessionManager:
         check = pref('compact_model_check', None)
         check = check if isinstance(check, dict) else None
         try:
-            stale = get_shared_engine().configure(
+            engine = get_shared_engine()
+            engine.on_notice = self._update_status  # GPU fallback, said once (BU183)
+            stale = engine.configure(
                 intra_threads=parakeet.resolve_threads(pref('transcription_threads', 'auto')),
                 quantization=parakeet.resolve_quantization(
-                    pref('compact_model', 'auto'), check, check.get('vnni') if check else None))
+                    pref('compact_model', 'auto'), check, check.get('vnni') if check else None),
+                use_gpu=pref('use_gpu', 'auto'))
         except Exception as e:  # noqa: BLE001 - tuning is optional
             logger.warning(f'Could not apply speed settings: {e}')
             return

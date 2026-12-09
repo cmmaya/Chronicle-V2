@@ -72,6 +72,12 @@
   (`src/perf_monitor.py`). Speaker detection asked for during a recording is queued until it stops. The compact
   (int8) check needs the sample `assets/samples/parakeet_check.wav`, which is not shipped yet, so Auto stays on
   full precision until it is added.
+- BU183 done (owner check pending). Pref `use_gpu` ("auto"/"off", Background work card) → `ParakeetEngine.configure(use_gpu=)`.
+  `parakeet.choose_providers()` picks CUDA / ROCm / DirectML from `onnxruntime.get_available_providers()` (never
+  TensorRT) with CPU behind it; a GPU load that raises or does not start falls back to the CPU and calls
+  `engine.on_notice` once (SessionManager status line). Optional `requirements-gpu.txt` (onnxruntime-gpu 1.32.0
+  with pip CUDA/cuDNN; replaces the CPU onnxruntime). Verified on an RTX 5060 Laptop (Linux): 60 s of audio in
+  0.53 s vs 3.69 s on CPU. Embeddings and sherpa-onnx speaker detection still run on the CPU.
 - BU184 done. `python -m tools.benchmark <session_folder> --mode live|light|cloud` (`tools/benchmark.py`) replays stored
   audio through the engine and reports peak memory, CPU, wall time and disk size as a table and JSON, using
   `src/perf_monitor.py`. Cloud mode refuses to upload without `--allow-cloud-upload` and a configured key.

@@ -811,11 +811,27 @@ class _BackgroundWorkCard(_SettingCard):
         self._row("Use compact model when accurate on this CPU", self.compact,
                   "Auto tests the smaller model on this computer once and uses it only if its transcripts match the full model.",
                   "compact_model", "auto")
+        self._add_gpu_row(window)
         self.readout = PixelToggle(bool(window._get_preference("show_performance_readout", False)))
         self.readout.setAccessibleName("Show performance readout")
         self._toggle_row("Show memory and CPU in the status bar", self.readout,
                          "A small readout of Chronicle's own memory and processor use.",
                          "show_performance_readout")
+
+    def _add_gpu_row(self, window):
+        """Use graphics card: Auto / Off, with what it means on this computer (BU183)."""
+        from ..transcription import parakeet
+
+        self.gpu = QComboBox()
+        self.gpu.addItem("Auto", "auto")
+        self.gpu.addItem("Off", "off")
+        self._row("Use graphics card (faster)", self.gpu,
+                  "Auto transcribes on a supported graphics card and leaves the CPU free. Applies the next time the speech model loads.",
+                  "use_gpu", "auto")
+        self.gpu_status = _label(parakeet.gpu_status(self.gpu.currentData()), MUTED, 9.5, wrap=True)
+        self.body.addWidget(self.gpu_status)
+        self.gpu.currentIndexChanged.connect(
+            lambda _=None: self.gpu_status.setText(parakeet.gpu_status(self.gpu.currentData())))
 
     def _row(self, title, combo, hint, key, default):
         combo.setAccessibleName(title)

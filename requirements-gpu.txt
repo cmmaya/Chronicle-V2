@@ -1,0 +1,19 @@
+# Optional graphics-card transcription (BU183). The default install stays CPU-only.
+#
+# onnxruntime-gpu replaces the CPU onnxruntime from requirements.txt (both install
+# the same "onnxruntime" package, so they cannot live side by side). After
+# installing requirements.txt:
+#
+#   python -m pip uninstall -y onnxruntime
+#   python -m pip install -r requirements-gpu.txt
+#
+# NVIDIA (Linux and Windows): needs an NVIDIA driver with CUDA 12 support or newer.
+# The [cuda,cudnn] extras install the CUDA and cuDNN libraries as pip packages
+# (~3 GB), so no system CUDA toolkit is needed. Tested on an RTX 5060 Laptop GPU
+# (Blackwell) under Linux: a 60 s recording transcribed in 0.7 s instead of 3.9 s.
+#
+# Windows without NVIDIA (AMD / Intel graphics): install onnxruntime-directml
+# instead of the line below.
+#
+# Settings -> Storage & Performance -> "Use graphics card" turns it on (Auto) or off.
+onnxruntime-gpu[cuda,cudnn]==1.32.0
