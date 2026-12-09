@@ -250,4 +250,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU233 | Settings → Summary Page | Pending | BU232 | BU235 |
 | BU234 | Switch Template And Regenerate In The Summary | Pending | BU231 | None |
 | BU235 | Describe Screenshots Before The Summary | Pending | BU231, BU233 | None |
-| BU236 | One-Click Enhance: Polish Notes Without Changing Them | Pending | BU192, BU226 | None |
+| BU236 | One-Click Enhance: Polish Notes Without Changing Them | In Progress (Lane B, owner request) | BU192, BU226 | None |
