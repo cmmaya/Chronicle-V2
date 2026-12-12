@@ -1,15 +1,8 @@
-"""Settings pop-up window (BU128).
-
-Replaces the hidden ``QMenuBar`` the sidebar Settings button used to toggle.
-Every setting lives on one of the pages in the left rail and applies as soon
-as it changes - there is no OK/Cancel.
-
-The checkable ``QAction``s on ``MainWindow`` stay the source of truth for the
-three on/off settings (other code reads ``action.isChecked()``); the dialog
-only mirrors them, and flips them with ``action.trigger()`` so the window's
-existing handlers persist the change exactly as the menu used to.
-"""
+"""Task-based desktop Settings with an explicit preferences draft."""
 from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import replace
 
 import logging
 import os
@@ -19,25 +12,27 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QCoreApplication, QEasingCurve, QEvent, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRectF,
+    QCoreApplication, QEasingCurve, QEvent, QRectF,
     QSignalBlocker, Qt, QThread, QTimer, QVariantAnimation, Signal, Slot,
 )
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractScrollArea, QAbstractSpinBox, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
     QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QTreeWidget,
-    QTreeWidgetItem, QVBoxLayout, QWidget,
+    QToolButton, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .. import config, paths
+from ..storage import retention
 from ..export import exporter
 from ..transcription.engines import LANGUAGES
 from ..config import ALLOWED_MODELS, APP_VERSION, get_selected_model
 from . import theme
+from .workspace.modal import WorkspaceModal
 from .pixel_theme import asset_path
 from .pixel_widgets import (
-    PANEL_BORDER_INNER, NAVY, PixelButton, PixelPanel, PixelSectionTitle,
+    PANEL_BORDER_INNER, NAVY, PixelButton, PixelPanel,
     _label_qss, pixel_round_rect_path, set_accent,
 )
 
@@ -47,9 +42,6 @@ MUTED = theme.hex("#8EA7D8")
 GOLD = theme.hex("#FFE9A8")
 CREAM = theme.hex("#FFF0BF")
 FOCUS = theme.hex("#6FD3FF")
-
-# Debounce for the VAD sliders, so dragging one posts a single status line.
-VAD_APPLY_DELAY_MS = 300
 
 
 # --- Settings > AI (BU186) ---------------------------------------------------
@@ -93,7 +85,6 @@ AI_FEATURE_MODEL_SERVICES = config.AI_TASK_MODEL_PROVIDERS
 # vision model, since the main model may not read images.
 AI_TEMPERATURES = ((None, "Automatic (recommended)"), (0.0, "0.0 - precise"), (0.2, "0.2"),
                    (0.4, "0.4"), (0.7, "0.7"), (1.0, "1.0 - creative"))
-INSTRUCTIONS_SAVE_DELAY_MS = 600
 
 
 def ai_uses_key(name: str) -> bool:
@@ -205,6 +196,9 @@ def check_ai_connection(name: str, key: str = "", url: str = ""):
             return True, "Connected, but no models are installed. Run 'ollama pull llama3.2'.", []
         return True, "Connected, but the server lists no models. Load one, then test again.", []
     return True, f"Connected. {len(models)} models available.", models
+
+
+_settings_threads = set()
 
 
 class AiConnectionThread(QThread):
@@ -402,7 +396,7 @@ if not theme.is_pixel():
     _NAV_QSS = theme.NATIVE_QSS + f"""
     QPushButton#SettingsNav {{ color: {theme.semantic('text')}; background: transparent;
         border: 2px solid transparent; border-radius: 8px;
-        padding: 8px 10px; text-align: left; font-size: 14px; font-weight: 400; }}
+        padding: 3px 10px; text-align: left; font-size: 14px; font-weight: 400; }}
     QPushButton#SettingsNav:hover {{ background: {theme.semantic('hover')}; }}
     QPushButton#SettingsNav:checked {{ background: {theme.semantic('pressed')}; font-weight: 600; }}
     QPushButton#SettingsNav:focus {{ border: 2px solid {theme.semantic('focus')}; }}
@@ -441,7 +435,7 @@ class _SettingCard(PixelPanel):
     """One row: title + muted description on the left, a control on the right.
     Anything placed under the row goes in ``body``."""
 
-    def __init__(self, title: str, description: str = "", control: QWidget = None):
+    def __init__(self, title: str, description: str = "", control: QWidget = None, *, essential=False):
         super().__init__(inner=True)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(16, 12, 16, 12)
@@ -451,12 +445,30 @@ class _SettingCard(PixelPanel):
         row.setSpacing(14)
         text = QVBoxLayout()
         text.setSpacing(3)
-        text.addWidget(_label(title, CREAM, 11.5, bold=True))
+        text.addWidget(_label(title, CREAM, 11.5, bold=True, wrap=True))
         if description:
-            text.addWidget(_label(description, MUTED, 9.5, wrap=True))
+            detail = _label(description, MUTED, 9.5, wrap=True)
+            text.addWidget(detail)
         row.addLayout(text, 1)
         if control is not None:
+            if not control.accessibleName():
+                control.setAccessibleName(title)
             row.addWidget(control, 0, Qt.AlignVCenter | Qt.AlignRight)
+            if description:
+                control.setAccessibleDescription(description)
+                if not control.toolTip():
+                    control.setToolTip(description)
+                if not essential and not isinstance(control, QLabel):
+                    detail.hide()
+                    help_button = QToolButton()
+                    help_button.setText("?")
+                    help_button.setAccessibleName(f"Help for {title}")
+                    help_button.setAccessibleDescription(description)
+                    help_button.setToolTip(description)
+                    help_button.setFocusPolicy(Qt.StrongFocus)
+                    help_button.setCheckable(True)
+                    help_button.toggled.connect(detail.setVisible)
+                    row.addWidget(help_button, 0, Qt.AlignTop)
         outer.addLayout(row)
 
         self.body = QVBoxLayout()
@@ -522,11 +534,12 @@ def fill_language_combo(combo, first, default=None, *, names=False):
 class _TranscriptionCard(_SettingCard):
     _operation_done = Signal(str)
 
-    def __init__(self, window):
+    def __init__(self, window, *, draft=None):
+        self._draft = draft if draft is not None else window
         super().__init__("Transcription engine",
                          "Choose where live transcription runs. Changes apply the next time you start recording a session.")
         self._window = window
-        saved = window._get_preference("transcription_engine", "parakeet")
+        saved = self._draft._get_preference("transcription_engine", "parakeet")
         self.local = QRadioButton("On this computer (private, uses more memory)")
         self.cloud = QRadioButton("Cloud service (uses less memory)")
         group = QButtonGroup(self)
@@ -541,16 +554,17 @@ class _TranscriptionCard(_SettingCard):
         self.provider = QComboBox()
         for name, (label, _models) in TRANSCRIPTION_SERVICES.items():
             self.provider.addItem(label, name)
-        provider = saved if saved in TRANSCRIPTION_SERVICES else window._get_preference(
+        provider = saved if saved in TRANSCRIPTION_SERVICES else self._draft._get_preference(
             "transcription_cloud_provider", "groq")
         self.provider.setCurrentIndex(max(self.provider.findData(provider), 0))
         self.model = QComboBox()
         self.language = QComboBox()
         fill_language_combo(self.language, "Auto-detect")
+        self.language.setMinimumContentsLength(10)
+        self.language.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.language.setCurrentIndex(max(self.language.findData(
-            window._get_preference("transcription_language")), 0))
-        for label, widget in (("Provider", self.provider), ("Speech recognition model", self.model),
-                              ("Language (Auto detects what’s spoken)", self.language)):
+            self._draft._get_preference("transcription_language")), 0))
+        for label, widget in (("Provider", self.provider), ("Speech recognition model", self.model)):
             caption = _label(label, CREAM, 9.5)
             widget.setAccessibleName(label)
             details.addWidget(caption)
@@ -573,11 +587,13 @@ class _TranscriptionCard(_SettingCard):
 
         self.battery = QCheckBox("Use cloud only when on battery")
         self.battery.setToolTip("On external power, live transcription starts on this computer.")
-        self.battery.setChecked(window._get_preference("transcription_battery_only", False))
+        self.battery.setChecked(self._draft._get_preference("transcription_battery_only", False))
         self.battery.setVisible(on_battery() is not None)
         details.addWidget(self.battery)
         self.body.addWidget(self.details)
-
+        self.body.addWidget(_SettingCard("Transcription language",
+                                        "Hint for cloud transcription. Parakeet detects the spoken language.",
+                                        self.language))
         self.test = _centered_button("Test", 84)
         self.body.addWidget(self.test, alignment=Qt.AlignLeft)
         self.test_hint = _label("", MUTED, 9.5, wrap=True)
@@ -602,9 +618,9 @@ class _TranscriptionCard(_SettingCard):
 
     def _load_models(self):
         provider = self.provider.currentData()
-        saved = (self._window._get_preference("transcription_models", {}) or {}).get(provider)
-        if saved is None and provider == self._window._get_preference("transcription_engine"):
-            saved = self._window._get_preference("transcription_model")
+        saved = (self._draft._get_preference("transcription_models", {}) or {}).get(provider)
+        if saved is None and provider == self._draft._get_preference("transcription_engine"):
+            saved = self._draft._get_preference("transcription_model")
         self.model.blockSignals(True)
         self.model.clear()
         for model, cost in TRANSCRIPTION_SERVICES[provider][1]:
@@ -620,9 +636,9 @@ class _TranscriptionCard(_SettingCard):
     def _selection_changed(self):
         provider = self.provider.currentData()
         model = self.model.currentText()
-        models = dict(self._window._get_preference("transcription_models", {}) or {})
+        models = dict(self._draft._get_preference("transcription_models", {}) or {})
         models[provider] = model
-        self._window._update_preferences({
+        self._draft._update_preferences({
             "transcription_engine": provider if self.cloud.isChecked() else "parakeet",
             "transcription_cloud_provider": provider,
             "transcription_model": model if self.cloud.isChecked() else None,
@@ -712,7 +728,8 @@ class _ProcessingModeCard(_SettingCard):
     never disagree: picking one here flips that card's choice and back.
     """
 
-    def __init__(self, window, transcription_card=None):
+    def __init__(self, window, transcription_card=None, *, draft=None):
+        self._draft = draft if draft is not None else window
         from . import session_manager as sm
 
         self.mode = QComboBox()
@@ -726,7 +743,7 @@ class _ProcessingModeCard(_SettingCard):
         for mode, (label, explanation) in sm.PROCESSING_MODES.items():
             self.mode.addItem(label, mode)
             self.mode.setItemData(self.mode.count() - 1, explanation, Qt.ToolTipRole)
-        prefs = {key: window._get_preference(key) for key in (
+        prefs = {key: self._draft._get_preference(key) for key in (
             sm.PROCESSING_MODE_PREFERENCE, "transcription_engine")}
         self.mode.setCurrentIndex(max(self.mode.findData(sm.default_processing_mode(prefs)), 0))
         self.explanation = _label("", MUTED, 9.5, wrap=True)
@@ -737,14 +754,14 @@ class _ProcessingModeCard(_SettingCard):
         for key, label in sm.LIGHT_TRIGGERS.items():
             self.trigger.addItem(label, key)
         self.trigger.setCurrentIndex(max(self.trigger.findData(
-            window._get_preference(sm.LIGHT_TRIGGER_PREFERENCE, sm.LIGHT_AFTER_MEETING)), 0))
+            self._draft._get_preference(sm.LIGHT_TRIGGER_PREFERENCE, sm.LIGHT_AFTER_MEETING)), 0))
         self.body.addWidget(_label("Transcribe Light sessions", CREAM, 9.5))
         self.body.addWidget(self.trigger)
         self.idle_minutes = QSpinBox()
         self.idle_minutes.setAccessibleName("Idle minutes before transcribing")
         self.idle_minutes.setRange(1, 240)
         self.idle_minutes.setSuffix(" min idle")
-        self.idle_minutes.setValue(int(window._get_preference(
+        self.idle_minutes.setValue(int(self._draft._get_preference(
             sm.LIGHT_IDLE_MINUTES_PREFERENCE, sm.DEFAULT_LIGHT_IDLE_MINUTES) or sm.DEFAULT_LIGHT_IDLE_MINUTES))
         self.body.addWidget(self.idle_minutes)
         self.trigger_hint = _label("", MUTED, 9.5, wrap=True)
@@ -754,13 +771,13 @@ class _ProcessingModeCard(_SettingCard):
         self.mode.currentIndexChanged.connect(self._mode_changed)
         self.trigger.currentIndexChanged.connect(self._trigger_changed)
         self.idle_minutes.valueChanged.connect(
-            lambda value: window._set_preference(sm.LIGHT_IDLE_MINUTES_PREFERENCE, value))
+            lambda value: self._draft._set_preference(sm.LIGHT_IDLE_MINUTES_PREFERENCE, value))
         if transcription_card is not None:
             transcription_card.cloud.toggled.connect(self._engine_changed)
 
     def _mode_changed(self):
         sm, mode = self._sm, self.mode.currentData()
-        self._window._set_preference(
+        self._draft._set_preference(
             sm.PROCESSING_MODE_PREFERENCE, sm.PROCESSING_LIGHT if mode == sm.PROCESSING_LIGHT else sm.PROCESSING_LIVE)
         if mode != sm.PROCESSING_LIGHT and self._engine_card is not None:
             cloud = mode == sm.PROCESSING_LIVE_CLOUD
@@ -776,7 +793,7 @@ class _ProcessingModeCard(_SettingCard):
         self._refresh()
 
     def _trigger_changed(self):
-        self._window._set_preference(self._sm.LIGHT_TRIGGER_PREFERENCE, self.trigger.currentData())
+        self._draft._set_preference(self._sm.LIGHT_TRIGGER_PREFERENCE, self.trigger.currentData())
         self._refresh()
 
     def _refresh(self):
@@ -792,10 +809,10 @@ class _ProcessingModeCard(_SettingCard):
 
 
 class _BackgroundWorkCard(_SettingCard):
-    """CPU and memory limits while Chronicle works (BU182). Each choice is saved
-    at once; speech threads and precision apply the next time the model loads."""
+    """CPU and memory limits while Chronicle works (BU182)."""
 
-    def __init__(self, window):
+    def __init__(self, window, *, draft=None):
+        self._draft = draft if draft is not None else window
         super().__init__("Background work",
                          "Keep Chronicle light so your meeting app and other programs stay smooth.")
         self._window = window
@@ -807,7 +824,7 @@ class _BackgroundWorkCard(_SettingCard):
         self._row("CPU threads for transcription", self.threads,
                   "Auto leaves cores free for the meeting. Fewer threads are gentler but slower. Applies the next time the speech model loads.",
                   "transcription_threads", "auto")
-        self.priority = PixelToggle(bool(window._get_preference("lower_priority_during_meetings", True)))
+        self.priority = PixelToggle(bool(self._draft._get_preference("lower_priority_during_meetings", True)))
         self.priority.setAccessibleName("Lower priority during meetings")
         self._toggle_row("Lower priority during meetings", self.priority,
                          "While recording, Chronicle asks the system to favour your meeting app.",
@@ -825,7 +842,7 @@ class _BackgroundWorkCard(_SettingCard):
                   "Auto tests the smaller model on this computer once and uses it only if its transcripts match the full model.",
                   "compact_model", "auto")
         self._add_gpu_row(window)
-        self.readout = PixelToggle(bool(window._get_preference("show_performance_readout", False)))
+        self.readout = PixelToggle(bool(self._draft._get_preference("show_performance_readout", False)))
         self.readout.setAccessibleName("Show performance readout")
         self._toggle_row("Show memory and CPU in the status bar", self.readout,
                          "A small readout of Chronicle's own memory and processor use.",
@@ -849,7 +866,7 @@ class _BackgroundWorkCard(_SettingCard):
     def _row(self, title, combo, hint, key, default):
         combo.setAccessibleName(title)
         combo.setToolTip(hint)
-        value = self._window._get_preference(key, default)
+        value = self._draft._get_preference(key, default)
         combo.setCurrentIndex(max(combo.findData(value if combo.findData(value) >= 0 else str(value)), 0))
         self.body.addWidget(_label(title, CREAM, 9.5))
         self.body.addWidget(combo)
@@ -865,8 +882,9 @@ class _BackgroundWorkCard(_SettingCard):
         toggle.toggled.connect(lambda enabled: self._save(key, bool(enabled)))
 
     def _save(self, key, value):
-        self._window._set_preference(key, value)
-        self._window.apply_performance_settings()
+        self._draft._set_preference(key, value)
+        if self._draft is self._window:
+            self._window.apply_performance_settings()
 
 
 def _transcription_operation(operation, prefs, provider, key):
@@ -1143,24 +1161,54 @@ class _StorageItem(QTreeWidgetItem):
         return self.data(column, Qt.UserRole) < other.data(column, Qt.UserRole)
 
 
-class SettingsDialog(QDialog):
-    """The Settings pop-up. ``window`` is the ``MainWindow`` whose state it edits."""
-
-    PAGES = ("General", "Audio", "Storage & Performance", "AI", "Calendar",
-             "Maintenance", "Privacy", "Summary", "Integrations", "About")
+class PreferencesDraft:
+    """Keep edits local to Settings and merge only changed keys when saving."""
 
     def __init__(self, window):
-        super().__init__(window)
+        self._original = window._read_preferences()
+        self._defaults = {}
+        self._edits = {}
+
+    def original_value(self, key):
+        return self._original.get(key, self._defaults.get(key))
+
+    @property
+    def changes(self):
+        return {key: value for key, value in self._edits.items()
+                if value != self.original_value(key)}
+
+    def _read_preferences(self):
+        return {**self._original, **self._edits}
+
+    def _get_preference(self, key, default=None):
+        if key not in self._original:
+            self._defaults.setdefault(key, default)
+        return self._edits.get(key, self._original.get(key, default))
+
+    def _set_preference(self, key, value):
+        self._edits[key] = deepcopy(value)
+
+    def _update_preferences(self, values):
+        for key, value in values.items():
+            self._set_preference(key, value)
+
+
+class SettingsDialog(WorkspaceModal):
+    """The Settings pop-up. ``window`` is the ``MainWindow`` whose state it edits."""
+
+    PAGES = ("General", "Audio", "AI", "Summary", "Library", "Calendar",
+             "Storage & Performance", "Privacy", "Integrations", "Maintenance", "About")
+    PAGE_LABELS = {"Audio": "Recording", "Storage & Performance": "Storage",
+                   "AI": "AI & assistants", "Summary": "Summaries"}
+
+    def __init__(self, window):
+        super().__init__(window, (1020, 660))
         self._window = window
-        self._scrim = None
-        self._pop = None
+        self.draft = PreferencesDraft(window)
+        self._validators = []
         self.setObjectName("SettingsDialog")
         self.setWindowTitle(interface_text("Settings"))
-        self.setModal(True)
-        self.resize(780, 560)
-        self.setMinimumSize(640, 460)
-
-        root = QVBoxLayout(self)
+        root = QVBoxLayout(self.surface)
         root.setContentsMargins(14, 12, 14, 14)
         root.setSpacing(12)
 
@@ -1170,7 +1218,7 @@ class SettingsDialog(QDialog):
 
         # Left rail: a game-menu list with a ▶ cursor on the open page.
         rail = PixelPanel(inner=True)
-        rail.setFixedWidth(200)
+        rail.setMinimumWidth(148)
         rail_layout = QVBoxLayout(rail)
         rail_layout.setContentsMargins(10, 14, 10, 12)
         rail_layout.setSpacing(4)
@@ -1178,17 +1226,17 @@ class SettingsDialog(QDialog):
             rail.set_flat(True)  # BU159: the nav sits flush, like the sidebar
             rail_layout.setContentsMargins(4, 8, 4, 4)
             rail_layout.setSpacing(2)
-        rail_layout.addWidget(PixelSectionTitle(interface_text("SETTINGS")))
+        rail_layout.addWidget(_label(interface_text("Settings"), CREAM, 15, bold=True))
         rail_layout.addSpacing(8)
 
         self.stack = QStackedWidget()
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
         self.nav_buttons = []
-        builders = (self._build_general, self._build_audio,
-                    self._build_storage, self._build_ai, self._build_calendar,
-                    self._build_maintenance, self._build_privacy, self._build_summary, self._build_integrations,
-                    self._build_about)
+        builders = (self._build_general, self._build_audio, self._build_ai,
+                    self._build_summary, self._build_library, self._build_calendar,
+                    self._build_storage, self._build_privacy, self._build_integrations,
+                    self._build_maintenance, self._build_about)
         for index, (name, build) in enumerate(zip(self.PAGES, builders)):
             button = QPushButton()
             button.setObjectName("SettingsNav")
@@ -1196,16 +1244,23 @@ class SettingsDialog(QDialog):
             button.setCursor(Qt.PointingHandCursor)
             button.setFocusPolicy(Qt.StrongFocus)
             button.setStyleSheet(_NAV_QSS)
-            button.setText("  " + interface_text(name) if theme.is_pixel() else interface_text(name))
             button.setProperty("pageName", name)
             self.nav_group.addButton(button, index)
             self.nav_buttons.append(button)
             rail_layout.addWidget(button)
+            label = interface_text(self.PAGE_LABELS.get(name, name))
+            button.setAccessibleName(label)
+            button.setText(label.replace("&", "&&"))
             self.stack.addWidget(self._page(name, build))
         rail_layout.addStretch(1)
-        rail_layout.addWidget(_label(interface_text("Esc to close"), MUTED, 8.5))
         self.nav_group.idToggled.connect(self._on_nav_toggled)
-        body.addWidget(rail)
+        rail_scroll = QScrollArea()
+        rail_scroll.setFrameShape(QFrame.NoFrame)
+        rail_scroll.setFixedWidth(160)
+        rail_scroll.setWidgetResizable(True)
+        rail_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        rail_scroll.setWidget(rail)
+        body.addWidget(rail_scroll)
         if not theme.is_pixel():
             divider = QFrame()
             divider.setFixedWidth(1)
@@ -1216,34 +1271,34 @@ class SettingsDialog(QDialog):
         # Footer.
         footer = QHBoxLayout()
         footer.setSpacing(10)
-        dot = QLabel()
-        dot.setFixedSize(8, 8)
-        dot.setStyleSheet(f"QLabel {{ background: {GOLD}; border: none; }}")
-        dot.setVisible(theme.is_pixel())
-        footer.addWidget(dot, 0, Qt.AlignVCenter)
-        footer.addWidget(_label(interface_text("Changes save automatically"), MUTED, 9.5), 0, Qt.AlignVCenter)
+        self.save_error = _label("", MUTED, 9.5, wrap=True)
+        self.save_error.setAccessibleName("Save error")
+        self.save_error.hide()
+        footer.addWidget(self.save_error, 1)
         footer.addStretch(1)
-        self.done_button = _centered_button(interface_text("Done"), 120)
+        self.close_button = _centered_button(interface_text("Close"), 92)
+        self.close_button.clicked.connect(self.reject)
+        footer.addWidget(self.close_button)
+        self.done_button = _centered_button(interface_text("Save"), 100)
         if not theme.is_pixel():
             set_accent(self.done_button, "primary")
-        self.done_button.clicked.connect(self.accept)
+        self.done_button.clicked.connect(self.save)
         footer.addWidget(self.done_button)
         root.addLayout(footer)
 
-        self._vad_timer = QTimer(self)
-        self._vad_timer.setSingleShot(True)
-        self._vad_timer.setInterval(VAD_APPLY_DELAY_MS)
-        self._vad_timer.timeout.connect(self._apply_vad)
-
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        QShortcut(QKeySequence.Save, self).activated.connect(self.save)
         self.select_page("General")
         # Scrolling the page must not change a select box, number box or slider under the
-        # pointer: they change only by clicking. Wheel events on them scroll the page instead.
+        # pointer. Wheel events on them scroll the page instead.
         QApplication.instance().installEventFilter(self)
+
 
     def eventFilter(self, obj, event):
         if (event.type() == QEvent.Wheel
                 and isinstance(obj, (QComboBox, QAbstractSpinBox, QSlider))
-                and self.isAncestorOf(obj)):
+                and self.isAncestorOf(obj) and obj.window() is self):
             area = obj.parentWidget()
             while area is not None and not isinstance(area, QAbstractScrollArea):
                 area = area.parentWidget()
@@ -1259,7 +1314,7 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(6, 4, 10, 4)
         layout.setSpacing(10)
-        layout.addWidget(_label(interface_text(name), CREAM, 17, bold=True))
+        layout.addWidget(_label(interface_text(self.PAGE_LABELS.get(name, name)), CREAM, 17, bold=True))
         subtitle = _label("", MUTED, 9.5, wrap=True)
         layout.addWidget(subtitle)
         rule = QFrame()
@@ -1271,7 +1326,7 @@ class SettingsDialog(QDialog):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setWidget(content)
         return scroll
@@ -1284,7 +1339,8 @@ class SettingsDialog(QDialog):
 
     def _on_nav_toggled(self, index: int, checked: bool):
         button = self.nav_buttons[index]
-        name = interface_text(button.property("pageName"))
+        name = button.property("pageName")
+        name = interface_text(self.PAGE_LABELS.get(name, name)).replace("&", "&&")
         if theme.is_pixel():
             button.setText(("▶ " if checked else "  ") + name)
         else:
@@ -1294,17 +1350,11 @@ class SettingsDialog(QDialog):
 
     # -- pages ----------------------------------------------------------------
 
-    def _action_toggle(self, action) -> PixelToggle:
+    def _action_toggle(self, action, key) -> PixelToggle:
         toggle = PixelToggle(action.isChecked())
-        toggle.toggled.connect(lambda value, a=action: self._set_action(a, value))
+        self.draft._get_preference(key, action.isChecked())
+        toggle.toggled.connect(lambda value: self.draft._set_preference(key, value))
         return toggle
-
-    @staticmethod
-    def _set_action(action, value: bool):
-        # trigger() flips the check state and fires the window's handler,
-        # which persists the preference just as the menu item did.
-        if action.isChecked() != value:
-            action.trigger()
 
     def _build_general(self, layout) -> str:
         w = self._window
@@ -1312,49 +1362,39 @@ class SettingsDialog(QDialog):
             ("home_display_name", "Chat home name", "The name used in your home greeting. Leave empty for a neutral greeting.", ""),
             ("home_greeting", "Chat home greeting", "The greeting shown after Hi on your Chat home.", "how should we start exploring?"),
         ):
-            field = QLineEdit(w._get_preference(key, default))
+            field = QLineEdit(self.draft._get_preference(key, default))
             field.setAccessibleName(title)
-            def save_greeting(k=key, f=field):
-                w._set_preference(k, f.text().strip())
-                w._refresh_home_greeting()
-            field.editingFinished.connect(save_greeting)
+            def save_greeting(_text, k=key, f=field):
+                self.draft._set_preference(k, f.text().strip())
+
+            field.textChanged.connect(save_greeting)
             layout.addWidget(_SettingCard(title, detail, field))
-        self.live_toggle = self._action_toggle(w.live_transcription_action)
-        self.summary_toggle = self._action_toggle(w.auto_summary_action)
-        self.logs_toggle = self._action_toggle(w.show_app_logs_action)
-        layout.addWidget(_SettingCard(
-            interface_text("Live transcription"),
-            interface_text("Transcribe audio chunks while the session is recording."),
-            self.live_toggle))
-        layout.addWidget(_SettingCard(
-            interface_text("Auto-generate summary"),
-            interface_text("Write a summary as soon as a session stops."),
-            self.summary_toggle))
+        self.logs_toggle = self._action_toggle(w.show_app_logs_action, "show_app_logs")
         layout.addWidget(_SettingCard(
             interface_text("Show log messages"),
             interface_text("Keep the one-line app log under the chat input."),
             self.logs_toggle))
         layout.addWidget(self._build_companion_card())  # BU223
         self._build_appearance(layout)
-        motion = PixelToggle(bool(w._get_preference("reduced_motion", False)))
+        motion = PixelToggle(bool(self.draft._get_preference("reduced_motion", False)))
         motion.setAccessibleName("Reduce motion")
         def apply_motion(enabled):
-            theme.set_reduced_motion(enabled)
-            w._set_preference("reduced_motion", bool(enabled))
+            self.draft._set_preference("reduced_motion", bool(enabled))
             for toggle in self.findChildren(PixelToggle):
                 toggle._anim.setDuration(0 if enabled else 120)
         motion.toggled.connect(apply_motion)
         layout.addWidget(_SettingCard("Reduce motion",
             "Use immediate control changes and avoid temporary companion highlights.", motion))
         self._add_language_settings(layout)
+        return interface_text("Personalise the interface and companion.")
+
+    def _build_library(self, layout):
         layout.addWidget(self._build_export_card())
         layout.addWidget(self._build_action_items_card())
-        return interface_text("Recording, interface and export preferences.")
+        return "Set defaults for finding, organising and exporting sessions."
 
     def _add_language_settings(self, layout):
         window = self._window
-        self.transcription_language = QComboBox()
-        fill_language_combo(self.transcription_language, "Auto-detect")
         output = QComboBox()
         fill_language_combo(output, "Same as the session")
         interface = QComboBox()
@@ -1362,17 +1402,15 @@ class SettingsDialog(QDialog):
             interface.addItem(interface_text(LANGUAGES[code]), code)
 
         controls = [
-            (self.transcription_language, "transcription_language", None, "Transcription language",
-             "Hint for cloud transcription. Parakeet always detects the spoken language."),
             (output, "output_language", None, "Write summaries and answers in",
              "Choose the language Chronicle uses for summaries and assistant answers."),
             (interface, "interface_language", "en", "Interface language",
              "Restart Chronicle to apply the interface language."),
         ]
         for control, key, default, title, detail in controls:
-            control.setCurrentIndex(max(0, control.findData(window._get_preference(key, default))))
+            control.setCurrentIndex(max(0, control.findData(self.draft._get_preference(key, default))))
             control.currentIndexChanged.connect(
-                lambda _index, c=control, k=key: window._set_preference(k, c.currentData()))
+                lambda _index, c=control, k=key: self.draft._set_preference(k, c.currentData()))
             control.setAccessibleName(interface_text(title))
             layout.addWidget(_SettingCard(interface_text(title), interface_text(detail), control))
 
@@ -1381,16 +1419,10 @@ class SettingsDialog(QDialog):
         from .companion.window import SESSION_START_WINDOW_PREF, STARTUP_WINDOW_PREF
 
         window = self._window
-        on_top = PixelToggle(bool(window._get_preference("companion_on_top", False)))
+        on_top = PixelToggle(bool(self.draft._get_preference("companion_on_top", False)))
         on_top.setAccessibleName("Keep the companion window on top")
 
-        def apply(enabled):
-            if hasattr(window, "_set_companion_on_top"):
-                window._set_companion_on_top(enabled)
-            else:
-                window._set_preference("companion_on_top", bool(enabled))
-
-        on_top.toggled.connect(apply)
+        on_top.toggled.connect(lambda enabled: self.draft._set_preference("companion_on_top", enabled))
         card = _SettingCard(interface_text("Companion window"),
                             interface_text("The small window with notes, transcript and chat "
                                            "for the live session."))
@@ -1409,9 +1441,9 @@ class SettingsDialog(QDialog):
             control = QComboBox()
             control.addItem(interface_text(companion_label), "companion")
             control.addItem(interface_text(main_label), "main")
-            control.setCurrentIndex(max(0, control.findData(window._get_preference(key))))
+            control.setCurrentIndex(max(0, control.findData(self.draft._get_preference(key))))
             control.currentIndexChanged.connect(
-                lambda _index, c=control, k=key: window._set_preference(k, c.currentData()))
+                lambda _index, c=control, k=key: self.draft._set_preference(k, c.currentData()))
             control.setAccessibleName(interface_text(title))
             card.body.addWidget(_SettingCard(interface_text(title), interface_text(detail), control))
         return card
@@ -1419,17 +1451,17 @@ class SettingsDialog(QDialog):
     def _build_companion_auto_answer_card(self):
         """BU225: the companion answers questions it hears, on by default."""
         window = self._window
-        toggle = PixelToggle(bool(window._get_preference("companion_auto_answer", True)))
+        toggle = PixelToggle(bool(self.draft._get_preference("companion_auto_answer", True)))
         toggle.setAccessibleName("Companion auto-answers")
-        toggle.toggled.connect(lambda on: window._set_preference("companion_auto_answer", bool(on)))
+        toggle.toggled.connect(lambda on: self.draft._set_preference("companion_auto_answer", bool(on)))
         card = _SettingCard("Companion auto-answers",
                             "Questions heard in a meeting are answered in the companion's Chat. "
                             "Each detected question uses AI credits.", toggle)
         # BU237: was only in the old transcripts window's menu.
-        directed = PixelToggle(bool(window._get_preference("live_qa_directed_only", False)))
+        directed = PixelToggle(bool(self.draft._get_preference("live_qa_directed_only", False)))
         directed.setAccessibleName("Only questions aimed at me")
         directed.toggled.connect(
-            lambda on: window._set_preference("live_qa_directed_only", bool(on)))
+            lambda on: self.draft._set_preference("live_qa_directed_only", bool(on)))
         self.directed_only_toggle = directed
         card.body.addWidget(_SettingCard(
             "Only questions aimed at me",
@@ -1442,17 +1474,17 @@ class SettingsDialog(QDialog):
         window = self._window
         card = _SettingCard("Action items",
                             "Tasks, owners and due dates Chronicle finds in your sessions.")
-        auto = PixelToggle(bool(window._get_preference("action_items_auto", True)))
-        auto.toggled.connect(lambda on: window._set_preference("action_items_auto", on))
+        auto = PixelToggle(bool(self.draft._get_preference("action_items_auto", True)))
+        auto.toggled.connect(lambda on: self.draft._set_preference("action_items_auto", on))
         card.body.addWidget(_SettingCard(
             "Find action items after each summary",
             "Uses your AI service once per summary. Off means only when you ask.", auto))
         card.body.addWidget(_label("Your name, for “Assigned to me”", CREAM, 10))
-        name = QLineEdit(window._get_preference("action_items_my_name", "")
-                         or window._get_preference("speaker_display_name", ""))
+        name = QLineEdit(self.draft._get_preference("action_items_my_name", "")
+                         or self.draft._get_preference("speaker_display_name", ""))
         name.setPlaceholderText("Same as your speaker name")
-        name.editingFinished.connect(
-            lambda: window._set_preference("action_items_my_name", name.text().strip()))
+        name.textChanged.connect(
+            lambda: self.draft._set_preference("action_items_my_name", name.text().strip()))
         card.body.addWidget(name)
         card.body.addWidget(_label("Time used when you send an item with a date to your calendar",
                                    CREAM, 10))
@@ -1461,9 +1493,9 @@ class SettingsDialog(QDialog):
                              ("17:00", "17:00")):
             times.addItem(label, value)
         times.setCurrentIndex(max(0, times.findData(
-            window._get_preference("action_items_due_time", "17:00"))))
+            self.draft._get_preference("action_items_due_time", "17:00"))))
         times.currentIndexChanged.connect(
-            lambda: window._set_preference("action_items_due_time", times.currentData()))
+            lambda: self.draft._set_preference("action_items_due_time", times.currentData()))
         card.body.addWidget(times)
         return card
 
@@ -1474,18 +1506,18 @@ class SettingsDialog(QDialog):
         formats = QComboBox()
         for key, label in exporter.FORMATS.items():
             formats.addItem(label, key)
-        formats.setCurrentIndex(max(0, formats.findData(window._get_preference("export_format", "md"))))
+        formats.setCurrentIndex(max(0, formats.findData(self.draft._get_preference("export_format", "md"))))
         formats.currentIndexChanged.connect(
-            lambda: window._set_preference("export_format", formats.currentData()))
+            lambda: self.draft._set_preference("export_format", formats.currentData()))
         card.body.addWidget(_label("Default format", CREAM, 10))
         card.body.addWidget(formats)
 
         card.body.addWidget(_label("Sections selected when the export dialog opens", CREAM, 10))
         checks = {}
-        defaults = window._get_preference("export_sections", exporter.DEFAULT_SECTIONS)
+        defaults = self.draft._get_preference("export_sections", exporter.DEFAULT_SECTIONS)
 
         def save_sections():
-            window._set_preference("export_sections",
+            self.draft._set_preference("export_sections",
                                    [key for key, check in checks.items() if check.isChecked()])
 
         for key, label in exporter.SECTIONS.items():
@@ -1495,36 +1527,37 @@ class SettingsDialog(QDialog):
             checks[key] = check
             card.body.addWidget(check)
 
-        pattern = QLineEdit(window._get_preference("export_pattern", exporter.DEFAULT_PATTERN))
+        pattern = QLineEdit(self.draft._get_preference("export_pattern", exporter.DEFAULT_PATTERN))
         card.body.addWidget(_label("Filename pattern. Use {date}, {title} or {id}.", CREAM, 10))
         card.body.addWidget(pattern)
 
-        def save_pattern():
+        pattern.setAccessibleName("Filename pattern")
+
+        def validate_pattern():
             try:
                 exporter.filename_stem(pattern.text(), "Session", "2000-01-01", 1)
             except ValueError as error:
-                pattern.setText(window._get_preference("export_pattern", exporter.DEFAULT_PATTERN))
-                QMessageBox.warning(self, "Export filename pattern", str(error))
-                return
-            window._set_preference("export_pattern", pattern.text())
+                return str(error)
+            return None
 
-        pattern.editingFinished.connect(save_pattern)
+        pattern.textChanged.connect(lambda value: self.draft._set_preference("export_pattern", value))
+        self._validators.append(("export_pattern", "Library", pattern, validate_pattern))
 
         card.body.addWidget(_label("Export folder. Leave blank to use Downloads.", CREAM, 10))
         row = QHBoxLayout()
-        folder = QLineEdit(window._get_preference("export_folder", ""))
+        folder = QLineEdit(self.draft._get_preference("export_folder", ""))
         browse = QPushButton("Browse…")
         row.addWidget(folder, 1)
         row.addWidget(browse)
         card.body.addLayout(row)
-        folder.editingFinished.connect(
-            lambda: window._set_preference("export_folder", folder.text().strip()))
+        folder.textChanged.connect(
+            lambda: self.draft._set_preference("export_folder", folder.text().strip()))
 
         def browse_folder():
             path = QFileDialog.getExistingDirectory(self, "Export Folder", folder.text())
             if path:
                 folder.setText(path)
-                window._set_preference("export_folder", path)
+                self.draft._set_preference("export_folder", path)
 
         browse.clicked.connect(browse_folder)
         return card
@@ -1535,9 +1568,9 @@ class SettingsDialog(QDialog):
         for name, (label, description) in theme.THEMES.items():
             self.theme_combo.addItem(label, name)
             self.theme_combo.setItemData(self.theme_combo.count() - 1, description, Qt.ToolTipRole)
-        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(theme.normalize(self._window._get_preference(theme.PREF_KEY, theme.SYSTEM)))))
+        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(theme.normalize(self.draft._get_preference(theme.PREF_KEY, theme.SYSTEM)))))
         card = _SettingCard("Colour mode",
-            "Light, Dark or Follow system at startup. Restart Chronicle to apply a change.", self.theme_combo)
+            "Light, Dark or Follow system at startup. Restart Chronicle to apply a change.", self.theme_combo, essential=True)
         self.theme_restart_label = _label("Restart Chronicle to apply the colour mode.", GOLD, 9.5, wrap=True)
         self.theme_restart_button = _centered_button("Restart now", 140)
         self.theme_restart_button.clicked.connect(self._on_theme_restart)
@@ -1550,23 +1583,33 @@ class SettingsDialog(QDialog):
         return "Colour mode."
 
     def _refresh_theme(self):
-        pending = theme.normalize(self._window._get_preference(theme.PREF_KEY, theme.SYSTEM)) != theme.selected()
+        pending = theme.normalize(self.draft._get_preference(theme.PREF_KEY, theme.SYSTEM)) != theme.selected()
         self.theme_restart_label.setVisible(pending)
         self.theme_restart_button.setVisible(pending)
 
     def _on_theme_clicked(self, name: str):
-        if name != theme.normalize(self._window._get_preference(theme.PREF_KEY, theme.SYSTEM)):
-            self._window._save_theme(name)
+        if name != theme.normalize(self.draft._get_preference(theme.PREF_KEY, theme.SYSTEM)):
+            self.draft._set_preference(theme.PREF_KEY, name)
         self._refresh_theme()
 
     def _on_theme_restart(self):
         # Close the pop-up first: the restart may still ask about an active
         # session, and that question must not sit behind a modal dialog.
         window = self._window
-        self.accept()
-        QTimer.singleShot(0, window._restart_app)
+        if self.save():
+            QTimer.singleShot(0, window._restart_app)
 
     def _build_audio(self, layout) -> str:
+        self.live_toggle = self._action_toggle(self._window.live_transcription_action, "enable_live_transcription")
+        layout.addWidget(_SettingCard(
+            interface_text("Live transcription"),
+            interface_text("Transcribe audio chunks while the session is recording."),
+            self.live_toggle))
+        engine_card = _TranscriptionCard(self._window, draft=self.draft)
+        self.transcription_language = engine_card.language
+        layout.addWidget(engine_card)
+        layout.addWidget(_ProcessingModeCard(self._window, engine_card, draft=self.draft))
+
         w = self._window
         self.threshold_slider = QSlider(Qt.Horizontal)
         self.threshold_slider.setRange(5, 100)
@@ -1597,9 +1640,11 @@ class SettingsDialog(QDialog):
         card.body.addLayout(self._scale("0 least filtering", "3 most"))
         layout.addWidget(card)
 
+        self.draft._get_preference("vad_threshold", self.threshold_slider.value())
+        self.draft._get_preference("vad_aggressiveness", self.agg_slider.value())
         self.threshold_slider.valueChanged.connect(self._on_vad_changed)
         self.agg_slider.valueChanged.connect(self._on_vad_changed)
-        return "Voice activity detection. Applies to the next recorded chunk."
+        return "Choose how Chronicle records and transcribes audio."
 
     @staticmethod
     def _scale(left: str, right: str) -> QHBoxLayout:
@@ -1612,14 +1657,10 @@ class SettingsDialog(QDialog):
     def _on_vad_changed(self, _value=None):
         self.threshold_chip.setText(f"{self.threshold_slider.value()}%")
         self.agg_chip.setText(f"Mode {self.agg_slider.value()}")
-        self._vad_timer.start()
-
-    def _apply_vad(self):
-        self._vad_timer.stop()
-        threshold, agg = self.threshold_slider.value(), self.agg_slider.value()
-        w = self._window
-        if (threshold, agg) != (w._vad_threshold, w._vad_aggressiveness):
-            w._apply_vad_settings(threshold, agg)
+        self.draft._update_preferences({
+            "vad_threshold": self.threshold_slider.value(),
+            "vad_aggressiveness": self.agg_slider.value(),
+        })
 
     def _build_storage(self, layout) -> str:
         folder = paths.data_dir()
@@ -1627,7 +1668,7 @@ class SettingsDialog(QDialog):
         self.storage_open_button = _centered_button("Open folder", 140)
         self.storage_open_button.setToolTip(str(folder))
         self.storage_open_button.clicked.connect(lambda: self._open_data_folder(folder))
-        card = _SettingCard("Data folder", str(folder), self.storage_open_button)
+        card = _SettingCard("Data folder", str(folder), self.storage_open_button, essential=True)
         card.body.addWidget(self.storage_total_label)
         self.storage_breakdown_label = _label("", MUTED, 9.5, wrap=True)
         card.body.addWidget(self.storage_breakdown_label)
@@ -1636,13 +1677,8 @@ class SettingsDialog(QDialog):
         self._build_audio_files_cards(layout)
         self._build_audio_retention_card(layout)
         self._build_screenshot_card(layout)
-        engine_card = _TranscriptionCard(self._window)
-        self.transcription_language.currentIndexChanged.connect(engine_card.language.setCurrentIndex)
-        engine_card.language.currentIndexChanged.connect(self.transcription_language.setCurrentIndex)
-        layout.addWidget(engine_card)
-        layout.addWidget(_ProcessingModeCard(self._window, engine_card))
         layout.addWidget(_HardwareCard())
-        layout.addWidget(_BackgroundWorkCard(self._window))
+        layout.addWidget(_BackgroundWorkCard(self._window, draft=self.draft))
         self._refresh_storage_details()
         return "How much disk, memory and CPU Chronicle uses."
 
@@ -1666,20 +1702,20 @@ class SettingsDialog(QDialog):
 
         columns = QPushButton("Columns")
         columns.setToolTip("Choose which storage columns to display. Chronicle remembers your choices.")
-        hidden = self._window._get_preference("storage_hidden_columns", [])
+        hidden = self.draft._get_preference("storage_hidden_columns", [])
         if isinstance(hidden, list):
             for index in range(1, tree.columnCount()):
                 tree.setColumnHidden(index, index in hidden)
         columns.clicked.connect(lambda: self._storage_column_menu(columns))
 
-        sort = self._window._get_preference("storage_session_sort", [4, True])
+        sort = self.draft._get_preference("storage_session_sort", [4, True])
         if (not isinstance(sort, list) or len(sort) != 2 or type(sort[0]) is not int
                 or not 0 <= sort[0] < len(self._STORAGE_COLUMNS) or type(sort[1]) is not bool):
             sort = [4, True]
         tree.setSortingEnabled(True)
         tree.sortItems(sort[0], Qt.DescendingOrder if sort[1] else Qt.AscendingOrder)
         tree.header().sortIndicatorChanged.connect(
-            lambda col, order: self._window._set_preference(
+            lambda col, order: self.draft._set_preference(
                 "storage_session_sort", [col, order == Qt.DescendingOrder]))
 
         self.storage_compress = QPushButton("Compress audio")
@@ -1753,7 +1789,7 @@ class SettingsDialog(QDialog):
         tree = self.session_storage_tree
         tree.setColumnHidden(column, not visible)
         hidden = [index for index in range(1, tree.columnCount()) if tree.isColumnHidden(index)]
-        self._window._set_preference("storage_hidden_columns", hidden)
+        self.draft._set_preference("storage_hidden_columns", hidden)
 
     def _selected_storage_sessions(self):
         return [self._storage_sessions[row.data(0, Qt.UserRole + 1)]
@@ -1965,9 +2001,9 @@ class SettingsDialog(QDialog):
         """Audio compression choices (BU172)."""
         from ..audio import compactor
         w = self._window
-        self.compress_toggle = PixelToggle(bool(w._get_preference("compress_audio_after_session", True)))
+        self.compress_toggle = PixelToggle(bool(self.draft._get_preference("compress_audio_after_session", True)))
         self.compress_toggle.toggled.connect(
-            lambda value: w._set_preference("compress_audio_after_session", bool(value)))
+            lambda value: self.draft._set_preference("compress_audio_after_session", bool(value)))
         layout.addWidget(_SettingCard(
             "Compress audio after each session",
             "Shrinks a finished session's audio to about a tenth of its size. "
@@ -1979,10 +2015,10 @@ class SettingsDialog(QDialog):
         for key, text in (("small", "Small (16 kbps)"), ("balanced", "Balanced (24 kbps)"),
                           ("high", "High (32 kbps)")):
             self.quality_combo.addItem(text, key)
-        saved = w._get_preference("audio_compression_quality", compactor.DEFAULT_QUALITY)
+        saved = self.draft._get_preference("audio_compression_quality", compactor.DEFAULT_QUALITY)
         self.quality_combo.setCurrentIndex(max(0, self.quality_combo.findData(saved)))
         self.quality_combo.currentIndexChanged.connect(
-            lambda _i: w._set_preference("audio_compression_quality", self.quality_combo.currentData()))
+            lambda _i: self.draft._set_preference("audio_compression_quality", self.quality_combo.currentData()))
         layout.addWidget(_SettingCard(
             "Audio quality",
             "Higher quality keeps more detail but takes more disk space. "
@@ -2004,7 +2040,6 @@ class SettingsDialog(QDialog):
         layout.addWidget(card)
 
     def _build_audio_retention_card(self, layout):
-        from ..storage import retention
         self.retention_combo = QComboBox()
         for key, (label, _) in retention.POLICIES.items():
             self.retention_combo.addItem(label, key)
@@ -2014,20 +2049,18 @@ class SettingsDialog(QDialog):
             "Keep audio",
             "Automatically removes eligible audio after transcription. "
             "Transcripts, summaries, screenshots and notes are kept.",
-            self.retention_combo)
+            self.retention_combo, essential=True)
         self.retention_status = _label("", MUTED, 9.5, wrap=True)
         card.body.addWidget(self.retention_status)
         layout.addWidget(card)
 
     def _reset_retention_choice(self):
-        from ..storage import retention
-        saved = retention.normalize(self._window._get_preference(retention.PREFERENCE, retention.DEFAULT))
+        saved = retention.normalize(self.draft._get_preference(retention.PREFERENCE, retention.DEFAULT))
         with QSignalBlocker(self.retention_combo):
             self.retention_combo.setCurrentIndex(self.retention_combo.findData(saved))
         return saved
 
     def _change_audio_retention(self, _index):
-        from ..storage import retention
         from ..storage.usage import format_bytes
 
         window = self._window
@@ -2038,30 +2071,26 @@ class SettingsDialog(QDialog):
         if policy == old:
             return
 
-        def save():
-            prefs = window._read_preferences()
-            prefs[retention.PREFERENCE] = policy
-            if window._write_preferences(prefs):
-                self._reset_retention_choice()
-                if manager is not None:
-                    manager.queue_audio_retention()
-            else:
-                self.retention_status.setText("Could not save this setting. Check the data folder and try again.")
+        def stage():
+            self.draft._set_preference(retention.PREFERENCE, policy)
+            self._reset_retention_choice()
 
-        if not retention.is_stricter(policy, old):
-            save()
+        if not retention.is_stricter(policy, retention.normalize(self.draft.original_value(retention.PREFERENCE))):
+            stage()
             return
         if manager is None:
             self.retention_status.setText("Chronicle is still starting. Try again in a moment.")
             return
         self.retention_combo.setEnabled(False)
+        self._retention_pending = True
         self.retention_status.setText("Estimating how much space can be freed…")
 
         def done(size, error):
             def confirm():
-                if not self.isVisible():
+                if not self.isVisible() or self.result():
                     return
                 self.retention_combo.setEnabled(True)
+                self._retention_pending = False
                 if error is not None:
                     self.retention_status.setText("Could not measure audio. Check the data folder and try again.")
                     return
@@ -2074,7 +2103,7 @@ class SettingsDialog(QDialog):
                     "Removed audio cannot be restored from Chronicle.",
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
                 if answer == QMessageBox.Yes:
-                    save()
+                    stage()
 
             def apply():
                 try:
@@ -2105,7 +2134,7 @@ class SettingsDialog(QDialog):
         combo = self.screenshot_format_combo
         combo.setAccessibleName("Screenshot format")
         combo.setToolTip("WebP and JPEG save disk space. PNG keeps every pixel.")
-        saved_format = window._get_preference("screenshot_format", DEFAULT_FORMAT)
+        saved_format = self.draft._get_preference("screenshot_format", DEFAULT_FORMAT)
         combo.setCurrentIndex(max(0, combo.findData(saved_format)))
         card.body.addWidget(combo)
 
@@ -2115,7 +2144,7 @@ class SettingsDialog(QDialog):
         quality.setRange(1, 100)
         quality.setStyleSheet(_SLIDER_QSS)
         try:
-            quality.setValue(int(window._get_preference("screenshot_quality", DEFAULT_QUALITY)))
+            quality.setValue(int(self.draft._get_preference("screenshot_quality", DEFAULT_QUALITY)))
         except (TypeError, ValueError, OverflowError):
             quality.setValue(DEFAULT_QUALITY)
         self.screenshot_quality_slider = quality
@@ -2137,12 +2166,12 @@ class SettingsDialog(QDialog):
             self.convert_screenshots_button.setEnabled(compressed and not self._converting_screenshots)
 
         def select_format(_index):
-            window._set_preference("screenshot_format", combo.currentData())
+            self.draft._set_preference("screenshot_format", combo.currentData())
             sync()
 
         def select_quality(value):
             quality_label.setText(f"Quality · {value}%")
-            window._set_preference("screenshot_quality", value)
+            self.draft._set_preference("screenshot_quality", value)
 
         combo.currentIndexChanged.connect(select_format)
         quality.valueChanged.connect(select_quality)
@@ -2226,14 +2255,13 @@ class SettingsDialog(QDialog):
     def _build_ai(self, layout) -> str:
         from .. import secrets
         self._secrets = secrets
-        prefs = self._window._read_preferences()
         self._ai = {
-            "ai_provider": config.get_ai_provider(),
-            "ai_base_urls": dict(prefs.get("ai_base_urls") or {}),
-            "ai_models": dict(prefs.get("ai_models") or {}),
-            "ai_task_models": {k: dict(v) for k, v in (prefs.get("ai_task_models") or {}).items()},
-            "ai_temperature": prefs.get("ai_temperature"),
-            "assistant_custom_instructions": prefs.get("assistant_custom_instructions") or "",
+            "ai_provider": self.draft._get_preference("ai_provider", config.get_ai_provider()),
+            "ai_base_urls": dict(self.draft._get_preference("ai_base_urls", {}) or {}),
+            "ai_models": dict(self.draft._get_preference("ai_models", {}) or {}),
+            "ai_task_models": {k: dict(v) for k, v in (self.draft._get_preference("ai_task_models", {}) or {}).items()},
+            "ai_temperature": self.draft._get_preference("ai_temperature", None),
+            "assistant_custom_instructions": self.draft._get_preference("assistant_custom_instructions", "") or "",
         }
         self._ai_model_lists = {"openrouter": list(ALLOWED_MODELS)}
         self._ai_thread = None
@@ -2242,7 +2270,7 @@ class SettingsDialog(QDialog):
         # Step 1: the service.
         self.ai_offline_badge = _value_chip("OFFLINE")
         self.ai_offline_badge.setToolTip("Every AI feature runs on this computer; nothing is sent online.")
-        card = _SettingCard("1. AI service",
+        card = _SettingCard("AI service",
                             "Which service writes summaries and answers questions.",
                             self.ai_offline_badge)
         self.ai_service_combo = self._combo()
@@ -2256,9 +2284,9 @@ class SettingsDialog(QDialog):
         layout.addWidget(card)
 
         # Step 2: key or URL, and a connection test.
-        card = _SettingCard("2. Connect",
+        card = _SettingCard("Connection",
                             "Keys are stored in the system credential store, never in a "
-                            "file; only their last 4 characters are shown.")
+                            "file. Save key and Remove key take effect immediately.")
         self.ai_url_label = _label("Server address", CREAM, 10)
         self.ai_url_input = QLineEdit()
         self.ai_url_input.setToolTip("Where the model server listens. Leave empty for the usual address.")
@@ -2286,7 +2314,7 @@ class SettingsDialog(QDialog):
         self.model_combo = self._combo()
         self.ai_refresh_button = _centered_button("Refresh list", 120)
         self.ai_refresh_button.setToolTip("Ask the service which models it offers.")
-        card = _SettingCard("3. Model",
+        card = _SettingCard("Model",
                             "Used by every AI feature unless you choose one per feature "
                             "under Advanced. Kept across restarts.",
                             self.ai_refresh_button)
@@ -2314,7 +2342,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(card)
         layout.addWidget(self._build_companion_auto_answer_card())  # BU225
 
-        self.answer_modes_card = _AnswerModesCard(self._window)  # BU228
+        self.answer_modes_card = _AnswerModesCard(self._window, draft=self.draft)  # BU228
         layout.addWidget(self.answer_modes_card)
 
         # Advanced, folded away.
@@ -2353,14 +2381,10 @@ class SettingsDialog(QDialog):
         self.ai_advanced.setVisible(False)
         layout.addWidget(self.ai_advanced)
 
-        self._ai_instructions_timer = QTimer(self)
-        self._ai_instructions_timer.setSingleShot(True)
-        self._ai_instructions_timer.setInterval(INSTRUCTIONS_SAVE_DELAY_MS)
-        self._ai_instructions_timer.timeout.connect(self._save_ai_instructions)
-        self.ai_instructions_input.textChanged.connect(self._ai_instructions_timer.start)
+        self.ai_instructions_input.textChanged.connect(self._save_ai_instructions)
         self.ai_advanced_button.toggled.connect(self._on_ai_advanced_toggled)
         self.ai_service_combo.currentIndexChanged.connect(self._on_ai_service_changed)
-        self.ai_url_input.editingFinished.connect(self._on_ai_url_edited)
+        self.ai_url_input.textEdited.connect(self._on_ai_url_edited)
         self.model_combo.currentIndexChanged.connect(self._on_model_changed)
         self.key_test_button.clicked.connect(self._on_key_test)
         self.key_save_button.clicked.connect(self._on_key_save)
@@ -2383,9 +2407,8 @@ class SettingsDialog(QDialog):
         return self.ai_service_combo.currentData() or config.DEFAULT_AI_PROVIDER
 
     def _save_ai(self, key: str):
-        """Persist one AI preference and put every AI choice in force."""
-        self._window._update_preferences({key: self._ai[key]})
-        apply_ai_preferences(self._ai)
+        """Stage one AI preference without changing the active service."""
+        self.draft._update_preferences({key: self._ai[key]})
 
     def _refresh_ai(self):
         """Show the fields, key, URL, models and badge for the chosen service."""
@@ -2409,12 +2432,17 @@ class SettingsDialog(QDialog):
         self._refresh_key()
         self._fill_ai_models()
         self._refresh_ai_badge()
-        if name != "openrouter" and name not in self._ai_model_lists:
-            self._start_ai_test(quiet=True)  # load the model list in the background
+        if name in LOCAL_AI_SERVICES and name not in self._ai_model_lists and ai_is_offline(name, self._draft_ai_url(name)):
+            self._start_ai_test(quiet=True)
+
+    def _draft_ai_url(self, name):
+        spec = config.AI_PROVIDERS[name]
+        address = self._ai["ai_base_urls"].get(name, "") if ai_uses_url(name) else ""
+        return address or os.getenv(spec.get("url_env", ""), "").strip() or spec["base_url"]
 
     def _refresh_ai_badge(self):
         name = self._ai_service()
-        self.ai_offline_badge.setVisible(ai_is_offline(name, config.get_ai_base_url(name)))
+        self.ai_offline_badge.setVisible(ai_is_offline(name, self._draft_ai_url(name)))
 
     def _refresh_key(self):
         secrets, name = self._secrets, self._ai_service()
@@ -2439,7 +2467,7 @@ class SettingsDialog(QDialog):
         name = self._ai_service()
         models = list(self._ai_model_lists.get(name) or [])
         if name == "openrouter":
-            current = get_selected_model()
+            current = self.draft._get_preference("selected_model", get_selected_model())
         else:
             current = self._ai["ai_models"].get(name) or ""
         allowed = ai_allows_feature_models(name)
@@ -2468,7 +2496,7 @@ class SettingsDialog(QDialog):
         label = config.AI_PROVIDERS[name]["label"]
         self.ai_feature_lock_label.setText(
             "" if allowed else f"{label} uses the main model for every job. "
-            "Choose it under 3. Model.")
+            "Choose it under Model.")
         self.ai_feature_lock_label.setVisible(not allowed)
         self.answer_modes_card.set_model_choices(
             models if name != "openrouter" else list(ALLOWED_MODELS), allowed)
@@ -2477,7 +2505,6 @@ class SettingsDialog(QDialog):
         name = self._ai_service()
         self._ai["ai_provider"] = name
         self._save_ai("ai_provider")
-        self._window._on_status_update(f"AI service: {config.AI_PROVIDERS[name]['label']}")
         self._refresh_ai()
 
     def _on_ai_url_edited(self):
@@ -2500,11 +2527,10 @@ class SettingsDialog(QDialog):
             return
         name = self._ai_service()
         if name == "openrouter":
-            self._window._apply_selected_model(model_id)
+            self.draft._set_preference("selected_model", model_id)
             return
         self._ai["ai_models"][name] = model_id
         self._save_ai("ai_models")
-        self._window._on_status_update(f"Model changed to: {model_id}")
 
     def _on_ai_feature_model_changed(self, task: str):
         if self._ai_filling:
@@ -2525,7 +2551,6 @@ class SettingsDialog(QDialog):
         self._save_ai("ai_temperature")
 
     def _save_ai_instructions(self):
-        self._ai_instructions_timer.stop()
         text = self.ai_instructions_input.toPlainText().strip()
         if text != self._ai["assistant_custom_instructions"]:
             self._ai["assistant_custom_instructions"] = text
@@ -2536,8 +2561,7 @@ class SettingsDialog(QDialog):
         self.ai_advanced_button.setText("Hide advanced" if shown else "Show advanced")
 
     def _start_ai_test(self, quiet: bool = False):
-        """Test the connection and load the model list on a thread. ``quiet``
-        is the automatic load when a service is picked."""
+        """Test the connection or load models from a local server in the background."""
         if self._ai_thread is not None:
             return
         self._on_ai_url_edited()  # a typed-but-unconfirmed URL counts
@@ -2545,9 +2569,10 @@ class SettingsDialog(QDialog):
         self.key_test_button.setEnabled(False)
         self.ai_refresh_button.setEnabled(False)
         self.key_result_label.setText("Loading models..." if quiet else "Testing...")
-        thread = AiConnectionThread(name, self.key_input.text().strip(),
-                                    self.ai_url_input.text().strip())
+        thread = AiConnectionThread(name, self.key_input.text().strip(), self._draft_ai_url(name))
         thread.result_signal.connect(self._on_ai_tested)
+        _settings_threads.add(thread)
+        thread.finished.connect(lambda: _settings_threads.discard(thread))
         thread.finished.connect(thread.deleteLater)
         self._ai_thread = thread  # keep alive while running
         thread.start()
@@ -2790,6 +2815,8 @@ class SettingsDialog(QDialog):
     def _start_google_call(self, call, on_result):
         thread = GoogleCallThread(call)
         thread.result_signal.connect(on_result)
+        _settings_threads.add(thread)
+        thread.finished.connect(lambda: _settings_threads.discard(thread))
         thread.finished.connect(thread.deleteLater)
         self._google_thread = thread  # keep alive while running
         self._refresh_calendar()
@@ -2820,12 +2847,14 @@ class SettingsDialog(QDialog):
 
         manager = getattr(self._window, "session_manager", None)
         if getattr(manager, "db", None) is None:
+            self.summary_toggle = self._action_toggle(self._window.auto_summary_action, "auto_summary_after_stop")
+            layout.addWidget(_SettingCard("Summarize after a session ends",
+                                          "Make a summary as soon as transcription finishes.",
+                                          self.summary_toggle))
             return "Open your local session library to manage summary templates."
-        page = TemplatesPage(self._window)
+        page = TemplatesPage(self._window, draft=self.draft)
+        self.summary_toggle = page.auto_summary
         layout.addWidget(page)
-        if page.auto_summary is not None and getattr(self, "summary_toggle", None) is not None:
-            # Keep Settings → General's switch in step with this page's.
-            self._window.auto_summary_action.toggled.connect(self.summary_toggle.setChecked)
         return ("What summaries contain (templates made of sections) and when they are made. "
                 "A folder's own template comes before the default.")
 
@@ -2833,7 +2862,7 @@ class SettingsDialog(QDialog):
         from ..mcp_server.server import ALL_TOOLS, PREF_ENABLED, PREF_TOOLS, PREF_TRANSCRIPTS
         from ..mcp_server.setup_snippets import setup_snippets
 
-        prefs = self._window._read_preferences()
+        prefs = self.draft._read_preferences()
         enabled = prefs.get(PREF_ENABLED) is True
         saved_tools = prefs.get(PREF_TOOLS)
         if not isinstance(saved_tools, list):
@@ -2923,7 +2952,7 @@ class SettingsDialog(QDialog):
         def save():
             refresh()
             access = {key: check.isChecked() for key, check in checks.items()}
-            self._window._update_preferences({
+            self.draft._update_preferences({
                 PREF_ENABLED: toggle.isChecked(),
                 PREF_TRANSCRIPTS: access["transcripts"],
                 PREF_TOOLS: [name for name, check in tool_checks.items() if check.isEnabled() and check.isChecked()],
@@ -2945,8 +2974,8 @@ class SettingsDialog(QDialog):
 
         w = self._window
         self._voice_store = voiceprints.VoiceStore()
-        toggle = PixelToggle(w._get_preference(voiceprints.ENABLED_PREF, False))
-        toggle.toggled.connect(lambda on: w._set_preference(voiceprints.ENABLED_PREF, on))
+        toggle = PixelToggle(self.draft._get_preference(voiceprints.ENABLED_PREF, False))
+        toggle.toggled.connect(lambda on: self.draft._set_preference(voiceprints.ENABLED_PREF, on))
         layout.addWidget(_SettingCard(
             "Remember voices",
             "Recognise people you have named before and suggest their name in new sessions "
@@ -2957,10 +2986,10 @@ class SettingsDialog(QDialog):
         self.voice_strictness_combo = self._combo(180)
         self.voice_strictness_combo.addItem("Normal", "normal")
         self.voice_strictness_combo.addItem("Strict", "strict")
-        saved = w._get_preference(voiceprints.STRICTNESS_PREF, voiceprints.DEFAULT_STRICTNESS)
+        saved = self.draft._get_preference(voiceprints.STRICTNESS_PREF, voiceprints.DEFAULT_STRICTNESS)
         self.voice_strictness_combo.setCurrentIndex(max(0, self.voice_strictness_combo.findData(saved)))
         self.voice_strictness_combo.currentIndexChanged.connect(
-            lambda _i: w._set_preference(voiceprints.STRICTNESS_PREF,
+            lambda _i: self.draft._set_preference(voiceprints.STRICTNESS_PREF,
                                          self.voice_strictness_combo.currentData()))
         layout.addWidget(_SettingCard(
             "Match strictness",
@@ -3055,70 +3084,61 @@ class SettingsDialog(QDialog):
 
     # -- open / close ---------------------------------------------------------
 
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.fillRect(self.rect(), NAVY)
-        p.setPen(QPen(PANEL_BORDER_INNER, theme.pen_width(2)))
-        p.setBrush(Qt.NoBrush)
-        p.drawRect(self.rect().adjusted(1, 1, -1, -1))
-        p.end()
-
     def showEvent(self, event):
         super().showEvent(event)
-        parent = self.parentWidget()
-        if parent is not None and self._scrim is None:
-            self._scrim = _Scrim(parent)
-            self._scrim.show()
-            self._scrim.raise_()
-        self._pop_in()
+        QApplication.instance().installEventFilter(self)
+        self.nav_buttons[self.stack.currentIndex()].setFocus()
 
-    def _pop_in(self):
-        """Fade in and rise a few pixels into the centre of the main window."""
-        parent = self.parentWidget()
-        if parent is not None:
-            center = parent.mapToGlobal(parent.rect().center())
-            target = QPoint(center.x() - self.width() // 2, center.y() - self.height() // 2)
-        else:
-            target = self.pos()
-        fade = QPropertyAnimation(self, b"windowOpacity", self)
-        fade.setDuration(160)
-        fade.setStartValue(0.0)
-        fade.setEndValue(1.0)
-        rise = QPropertyAnimation(self, b"pos", self)
-        rise.setDuration(160)
-        rise.setStartValue(target + QPoint(0, 18))
-        rise.setEndValue(target)
-        rise.setEasingCurve(QEasingCurve.OutCubic)
-        self._pop = QParallelAnimationGroup(self)
-        self._pop.addAnimation(fade)
-        self._pop.addAnimation(rise)
-        self._pop.start()
+    def has_unsaved_changes(self):
+        return bool(self.draft.changes) or self.answer_modes_card.has_unsaved_fields()
+
+    def accept(self):
+        self.save()
+
+    def save(self):
+        self.save_error.hide()
+        if getattr(self, "_retention_pending", False):
+            self.save_error.setText("Wait for the audio retention estimate before saving.")
+            self.save_error.show()
+            return False
+        for key, page, control, validate in self._validators:
+            error = validate() if key in self.draft.changes else None
+            if error:
+                self.select_page(page)
+                control.setFocus()
+                self.save_error.setText(error)
+                self.save_error.show()
+                return False
+        if self.answer_modes_card.has_unsaved_fields() and not self.answer_modes_card.save_current():
+            self.select_page("AI")
+            self.answer_modes_card.name_input.setFocus()
+            self.save_error.setText(self.answer_modes_card.status_label.text())
+            self.save_error.show()
+            return False
+        changes = self.draft.changes
+        if changes:
+            prefs = self._window._read_preferences()
+            prefs.update(changes)
+            if not self._window._write_preferences(prefs):
+                self.save_error.setText("Could not save settings. Check the data folder and try again.")
+                self.save_error.show()
+                return False
+            self._window._apply_saved_settings(prefs, changes)
+        super().accept()
+        return True
 
     def done(self, result):
-        self._apply_vad()  # a slider moved within the debounce window
-        self._save_ai_instructions()  # typed within the debounce window
-        if self._scrim is not None:
-            self._scrim.deleteLater()
-            self._scrim = None
-        thread = self._ai_thread
-        if thread is not None:
-            try:
-                thread.result_signal.disconnect()
-                thread.wait()
-            except RuntimeError:
-                pass  # already finished and deleted
-            self._ai_thread = None
+        QApplication.instance().removeEventFilter(self)
         if self._google_flow is not None:
-            self._google_flow.cancel()  # closing mid sign-in cancels it
-        thread = self._google_thread
-        if thread is not None:
-            try:
-                thread.result_signal.disconnect()
-                thread.wait()
-            except RuntimeError:
-                pass  # already finished and deleted
-            self._google_thread = None
-            self._google_flow = None
+            self._google_flow.cancel()
+        threads = (self._ai_thread, self._google_thread)
+        self._ai_thread = self._google_thread = self._google_flow = None
+        for thread in threads:
+            if thread is not None:
+                try:
+                    thread.result_signal.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
         super().done(result)
 
 
@@ -3126,7 +3146,8 @@ class _AnswerModesCard(_SettingCard):
     """BU228: Settings > AI > Answer modes. Add, edit, duplicate, delete,
     drag to reorder, pick the auto-answer mode and try a mode out."""
 
-    def __init__(self, window):
+    def __init__(self, window, *, draft=None):
+        self._draft = draft if draft is not None else window
         super().__init__("Answer modes",
                          "The assistants in the answer box's list, in the main window and the "
                          "companion. Edit their instructions, add your own, delete or drag to reorder.")
@@ -3136,7 +3157,7 @@ class _AnswerModesCard(_SettingCard):
         self._am = am
         self._window = window
         self._try_thread = None
-        prefs = window._read_preferences()
+        prefs = self._draft._read_preferences()
         self.modes = am.load_modes(prefs)
         self.default_id = am.default_mode_id(prefs)
         self.auto_id = am.auto_mode_id(prefs)
@@ -3156,15 +3177,16 @@ class _AnswerModesCard(_SettingCard):
         self.delete_button = _centered_button("Delete", 90)
         self.reset_button = _centered_button("Reset", 80)
         self.reset_button.setToolTip("Put a built-in assistant back to how it shipped.")
-        self.auto_button = _centered_button("Use for auto-answers", 190)
+        self.auto_button = _centered_button("Use for auto-answers", 175)
         self.auto_button.setToolTip("Questions heard in the meeting are answered with this mode.")
         for button, slot in ((self.add_button, self.add_mode), (self.duplicate_button, self.duplicate_mode),
-                             (self.delete_button, self.delete_mode), (self.reset_button, self.reset_mode),
-                             (self.auto_button, self.use_for_auto)):
+                             (self.delete_button, self.delete_mode), (self.reset_button, self.reset_mode)):
             button.clicked.connect(slot)
             buttons.addWidget(button)
         buttons.addStretch(1)
         self.body.addLayout(buttons)
+        self.auto_button.clicked.connect(self.use_for_auto)
+        self.body.addWidget(self.auto_button, alignment=Qt.AlignLeft)
 
         self.body.addWidget(_label("Name - shown in the answer box's list, keep it short", MUTED, 9.5))
         self.name_input = QLineEdit()
@@ -3184,7 +3206,7 @@ class _AnswerModesCard(_SettingCard):
         row.addStretch(1)
         self.body.addLayout(row)
         self.body.addWidget(_label("Model - for this mode only; another choice overrides the "
-                                   "default model for its answers", MUTED, 9.5))
+                                   "default model for its answers", MUTED, 9.5, wrap=True))
         row = QHBoxLayout()
         self.model_combo = SettingsDialog._combo(240)
         self.model_combo.setToolTip("Leave on the default model unless this mode needs another.")
@@ -3192,7 +3214,7 @@ class _AnswerModesCard(_SettingCard):
         row.addWidget(self.model_combo)
         row.addStretch(1)
         self.body.addLayout(row)
-        self.save_button = _centered_button("Save mode", 120)
+        self.save_button = _centered_button("Save mode" if draft is None else "Apply to draft", 140)
         self.save_button.clicked.connect(self.save_current)
         self.status_label = _label("", GOLD, 10, wrap=True)
         row = QHBoxLayout()
@@ -3292,9 +3314,9 @@ class _AnswerModesCard(_SettingCard):
             self.status_label.setText(str(e))
             return False
         self.default_id, self.auto_id = values[self._am.DEFAULT_PREF], values[self._am.AUTO_PREF]
-        self._window._update_preferences(values)
+        self._draft._update_preferences(values)
         reload = getattr(self._window, "_reload_answer_mode_chips", None)
-        if reload is not None:
+        if reload is not None and self._draft is self._window:
             reload()
         self.status_label.setText(message)
         return True
@@ -3303,7 +3325,7 @@ class _AnswerModesCard(_SettingCard):
         mode = self._am.AnswerMode(self._am.new_id("New mode", {m.id for m in self.modes}),
                                    "New mode", "Answer the question clearly.")
         self.modes.append(mode)
-        self._persist("Added. Give it a name and instructions, then Save mode.")
+        self._persist("Added. Enter a name and instructions.")
         self._fill_list(len(self.modes) - 1)
 
     def duplicate_mode(self) -> None:
@@ -3349,26 +3371,37 @@ class _AnswerModesCard(_SettingCard):
         self._persist(f'Auto-answers now use "{mode.name}".')
         self._fill_list(row)
 
-    def save_current(self) -> None:
+    def has_unsaved_fields(self):
+        mode = self.current()
+        return mode is not None and (
+            self.name_input.text().strip() != mode.name
+            or self.instructions_input.toPlainText().strip() != mode.instructions
+            or [key for key, box in self.source_boxes.items() if box.isChecked()] !=
+            [key for key in self.source_boxes if key in mode.sources]
+            or (self.model_combo.isEnabled() and self.model_combo.currentData() != mode.model)
+        )
+
+    def save_current(self) -> bool:
         mode = self.current()
         if mode is None:
-            return
+            return False
         name = self.name_input.text().strip()
         if not name:
             self.status_label.setText("Give the mode a name; it is shown in the answer box's list.")
-            return
+            return False
         sources = [k for k in self._am.SOURCES if self.source_boxes[k].isChecked()]
         if not sources:
             self.status_label.setText("Pick at least one source.")
-            return
-        mode.name = name
-        mode.instructions = self.instructions_input.toPlainText().strip()
-        mode.sources = sources
-        if self.model_combo.isEnabled():  # a locked service keeps the saved model
-            mode.model = self.model_combo.currentData()
+            return False
         row = self.list.currentRow()
-        self._persist("Saved.")
+        model = self.model_combo.currentData() if self.model_combo.isEnabled() else mode.model
+        self.modes[row] = replace(mode, name=name, sources=sources, model=model,
+                                  instructions=self.instructions_input.toPlainText().strip())
+        if not self._persist("Saved." if self._draft is self._window else "Ready to save with Settings."):
+            self.modes[row] = mode
+            return False
         self._fill_list(row)
+        return True
 
     def try_mode(self) -> None:
         """Ask a sample question about the last session, in the background."""

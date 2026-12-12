@@ -532,28 +532,30 @@ class FindController:
 
 
 class SpeakerSettingsDialog(SettingsDialog):
-    def _build_general(self, layout) -> str:
-        description = super()._build_general(layout)
-        window = self._window
-        name = QLineEdit(window._get_preference("speaker_display_name", ""))
+    def _build_audio(self, layout) -> str:
+        description = super()._build_audio(layout)
+        name = QLineEdit(self.draft._get_preference("speaker_display_name", ""))
         name.setPlaceholderText("Your name")
         name.setAccessibleName("Speaker display name")
-        name.editingFinished.connect(
-            lambda: window._set_preference("speaker_display_name", name.text().strip()))
+        name.textChanged.connect(
+            lambda: self.draft._set_preference("speaker_display_name", name.text().strip()))
         layout.addWidget(_SettingCard(
             "Speaker display name",
             "Use this name for the main microphone speaker when that speaker has no name yet.",
             name))
-        suggestions = PixelToggle(window._get_preference("suggest_speaker_names", True))
+        suggestions = PixelToggle(self.draft._get_preference("suggest_speaker_names", True))
         suggestions.toggled.connect(
-            lambda enabled: window._set_preference("suggest_speaker_names", enabled))
+            lambda enabled: self.draft._set_preference("suggest_speaker_names", enabled))
         layout.addWidget(_SettingCard(
             "Suggest speaker names",
             "Offer names from earlier sessions while you rename a speaker.",
             suggestions))
-        self._add_notepad_settings(layout)
-        self._add_folder_settings(layout)
         return description
+
+    def _build_library(self, layout):
+        self._add_folder_settings(layout)
+        self._add_notepad_settings(layout)
+        return super()._build_library(layout)
 
     def _add_folder_settings(self, layout):
         """Folders and tags (BU190): default folder, tag chips, folder editor."""
@@ -564,16 +566,16 @@ class SpeakerSettingsDialog(SettingsDialog):
             default_folder.addItem(folder_label(folder), folder["id"])
         default_folder.setCurrentIndex(max(0, default_folder.findData(window._new_session_folder_id())))
         default_folder.currentIndexChanged.connect(
-            lambda: window._set_preference("new_session_folder_id", default_folder.currentData()))
+            lambda: self.draft._set_preference("new_session_folder_id", default_folder.currentData()))
         explorer_layout = QComboBox()
         explorer_layout.addItem("List", "list")
         explorer_layout.addItem("Cards", "cards")
         explorer_layout.setCurrentIndex(max(0, explorer_layout.findData(
-            window._get_preference("sessions_explorer_layout", "list"))))
+            self.draft._get_preference("sessions_explorer_layout", "list"))))
         explorer_layout.currentIndexChanged.connect(
-            lambda: window.sessions_explorer.set_layout(explorer_layout.currentData()))
-        show_tags = PixelToggle(window._get_preference("show_tags_on_cards", True))
-        show_tags.toggled.connect(window._set_show_tags_on_cards)
+            lambda: self.draft._set_preference("sessions_explorer_layout", explorer_layout.currentData()))
+        show_tags = PixelToggle(self.draft._get_preference("show_tags_on_cards", True))
+        show_tags.toggled.connect(lambda value: self.draft._set_preference("show_tags_on_cards", value))
         manage = QPushButton("Manage folders…")
         manage.clicked.connect(lambda: window._manage_folders_dialog(self))
         for title, detail, control in (
@@ -593,9 +595,9 @@ class SpeakerSettingsDialog(SettingsDialog):
         for label, value in (("Tab", "tab"), ("Side panel", "side"), ("Detached window", "detached")):
             position.addItem(label, value)
         position.setCurrentIndex(max(0, position.findData(
-            window._get_preference("notepad_position", "tab"))))
+            self.draft._get_preference("notepad_position", "tab"))))
         position.currentIndexChanged.connect(
-            lambda: window._set_notepad_preference("notepad_position", position.currentData()))
+            lambda: self.draft._set_preference("notepad_position", position.currentData()))
         position_title = 'Notepad position'
         position_detail = 'Choose where Notes opens beside the transcript.'
         if hasattr(window, 'dock_workspace') and not theme.is_pixel():
@@ -605,13 +607,13 @@ class SpeakerSettingsDialog(SettingsDialog):
             position_detail = 'Use each pane’s Layout menu or drag tabs to split, resize or merge Chat, Notes and Transcript.'
         size = QSpinBox()
         size.setRange(8, 32)
-        size.setValue(window._get_preference("notepad_font_size", 12))
+        size.setValue(self.draft._get_preference("notepad_font_size", 12))
         size.valueChanged.connect(
-            lambda value: window._set_notepad_preference("notepad_font_size", value))
-        timestamps = PixelToggle(window._get_preference("notepad_timestamps", True))
+            lambda value: self.draft._set_preference("notepad_font_size", value))
+        timestamps = PixelToggle(self.draft._get_preference("notepad_timestamps", True))
         timestamps.toggled.connect(
-            lambda value: window._set_notepad_preference("notepad_timestamps", value))
-        hotkey = QKeySequenceEdit(QKeySequence(window._get_preference("notepad_hotkey", DEFAULT_HOTKEY)))
+            lambda value: self.draft._set_preference("notepad_timestamps", value))
+        hotkey = QKeySequenceEdit(QKeySequence(self.draft._get_preference("notepad_hotkey", DEFAULT_HOTKEY)))
         hotkey.setMaximumSequenceLength(1)
         hint = "Focus Notes while recording. Leave empty to turn off the shortcut."
         hotkey_card = _SettingCard("Notes focus shortcut", hint, hotkey)
@@ -619,19 +621,22 @@ class SpeakerSettingsDialog(SettingsDialog):
         feedback.setWordWrap(True)
         hotkey_card.body.addWidget(feedback)
 
-        def save_hotkey():
+        def validate_hotkey():
             spec = hotkey.keySequence().toString(QKeySequence.PortableText)
             if spec:
                 try:
                     if is_reserved_by_windows(*parse_hotkey(spec)) or spec == SCREENSHOT.get("global_hotkey"):
                         raise ValueError
                 except ValueError:
-                    feedback.setText("Choose an unused shortcut with a modifier, such as Ctrl+Shift+N.")
-                    return
+                    message = "Choose an unused shortcut with a modifier, such as Ctrl+Shift+N."
+                    feedback.setText(message)
+                    return message
             feedback.clear()
-            window._set_notepad_preference("notepad_hotkey", spec)
+            return None
 
-        hotkey.editingFinished.connect(save_hotkey)
+        hotkey.keySequenceChanged.connect(lambda sequence: self.draft._set_preference(
+            "notepad_hotkey", sequence.toString(QKeySequence.PortableText)))
+        self._validators.append(("notepad_hotkey", "Library", hotkey, validate_hotkey))
         for title, detail, control in (
             (position_title, position_detail, position),
             ("Notepad font size", "Set the size of the text you type in Notes.", size),
@@ -641,7 +646,7 @@ class SpeakerSettingsDialog(SettingsDialog):
             layout.addWidget(_SettingCard(title, detail, control))
         hotkey.setAccessibleName("Notes focus shortcut")
         layout.addWidget(hotkey_card)
-        add_study_settings(layout, window, _SettingCard)  # BU199
+        add_study_settings(layout, self.draft, _SettingCard)  # BU199
 
 
 class _CloudLiveEngine:
@@ -1177,13 +1182,14 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         
         # Create UI components
         self._create_settings_actions()
-        self._load_preferences()
+        settings = self._load_preferences()
         self._create_central_widget()
         self._create_status_bar()
         self._sync_right_wing()
         
         # Initialize session manager
         self._init_session_manager(sessions_path)
+        self._restore_vad_settings(settings)
         self._init_companion()  # BU223
 
     def eventFilter(self, obj, event):
@@ -5922,6 +5928,56 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     def _on_settings_dialog_closed(self, _result=None):
         self._settings_dialog = None
 
+    def _apply_saved_settings(self, prefs, changes):
+        """Refresh runtime state after Settings has written the draft."""
+        for key, action in (
+            ("enable_live_transcription", self.live_transcription_action),
+            ("auto_summary_after_stop", self.auto_summary_action),
+            ("show_app_logs", self.show_app_logs_action),
+        ):
+            if key in changes:
+                action.setChecked(prefs[key])
+        if "auto_summary_after_stop" in changes:
+            SESSION["auto_summary_after_stop"] = prefs["auto_summary_after_stop"]
+        if "show_app_logs" in changes:
+            self._apply_app_logs_visibility(prefs["show_app_logs"])
+        if changes.keys() & {"home_display_name", "home_greeting"}:
+            self._refresh_home_greeting()
+        if "reduced_motion" in changes:
+            theme.set_reduced_motion(prefs["reduced_motion"])
+        if "companion_on_top" in changes and self._companion_window is not None:
+            self._companion_window.set_on_top(prefs["companion_on_top"])
+        if changes.keys() & {"vad_threshold", "vad_aggressiveness"}:
+            self._apply_vad_settings(prefs.get("vad_threshold", self._vad_threshold),
+                                     prefs.get("vad_aggressiveness", self._vad_aggressiveness))
+        if changes.keys() & {"ai_provider", "ai_base_urls", "ai_models", "ai_task_models",
+                             "ai_temperature", "assistant_custom_instructions"}:
+            apply_ai_preferences(prefs)
+        if "selected_model" in changes:
+            self._restore_selected_model(prefs)
+        from ..assistant import answer_modes
+        if changes.keys() & {answer_modes.MODES_PREF, answer_modes.DEFAULT_PREF, answer_modes.AUTO_PREF}:
+            self._register_answer_modes()
+            for combo in (getattr(self, "agent_combo", None), getattr(self, "_detached_agent_combo", None)):
+                if combo is not None:
+                    self._fill_answer_mode_combo(combo)
+        if any(key.startswith("notepad_") for key in changes):
+            self._apply_notepad_preferences()
+            self._sync_notes_shortcut(self._is_recording)
+        if "sessions_explorer_layout" in changes:
+            self.sessions_explorer.set_layout(prefs["sessions_explorer_layout"], persist=False)
+        elif "show_tags_on_cards" in changes:
+            self.sessions_explorer.reload()
+        if "show_tags_on_cards" in changes and self._all_sessions_dialog is not None:
+            self._refresh_all_sessions_window(self._all_sessions_dialog)
+        if changes.keys() & {"transcription_threads", "lower_priority_during_meetings",
+                             "model_idle_unload_minutes", "compact_model", "use_gpu",
+                             "show_performance_readout", "transcription_precision"}:
+            self.apply_performance_settings()
+        from ..storage import retention
+        if retention.PREFERENCE in changes and self.session_manager is not None:
+            self.session_manager.queue_audio_retention()
+
     def saved_theme(self) -> str:
         """The UI theme stored in preferences - what the next start will use."""
         return theme.read_preference(self._read_preferences())
@@ -5947,6 +6003,17 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self.restart_requested = False
             return
         QApplication.quit()
+
+    def _restore_vad_settings(self, prefs):
+        for key, default, minimum, maximum in (
+            ("vad_threshold", 30, 5, 100),
+            ("vad_aggressiveness", 2, 0, 3),
+        ):
+            value = prefs.get(key, default)
+            setattr(self, "_" + key, value if type(value) is int and minimum <= value <= maximum else default)
+        if self.session_manager is not None:
+            self.session_manager.vad_threshold = self._vad_threshold / 100
+            self.session_manager.vad_aggressiveness = self._vad_aggressiveness
 
     def _apply_vad_settings(self, threshold: int, aggressiveness: int):
         """Use new VAD settings from the next recorded chunk on."""

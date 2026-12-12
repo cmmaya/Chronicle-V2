@@ -20,6 +20,7 @@ from ..summarization.templates import (
     template_problems, validate_template,
 )
 from .session_manager import SessionManager
+from .workspace.modal import WorkspaceModal
 
 logger = logging.getLogger(__name__)
 
@@ -180,11 +181,11 @@ class SectionRow(QWidget):
         return self.instruction is not None and not self.title.text().strip() and not self.instruction.text().strip()
 
 
-class TemplateEditor(QDialog):
+class TemplateEditor(WorkspaceModal):
     """New / Edit template: a name, then one row per section (BU232)."""
 
     def __init__(self, window, record, parent):
-        super().__init__(parent)
+        super().__init__(parent, (780, 650))
         self.window = window
         self.db = window.session_manager.db
         self.record = record
@@ -193,15 +194,20 @@ class TemplateEditor(QDialog):
         self.readonly = bool(record.get("builtin"))
         self.setWindowTitle("Built-in template" if self.readonly
                             else "Edit template" if record.get("id") else "New template")
-        self.resize(760, 560)
-        layout = QVBoxLayout(self)
+        layout = QVBoxLayout(self.surface)
+        layout.setContentsMargins(16, 14, 16, 14)
+        self.heading = QLabel(self.windowTitle())
+        self.heading.setStyleSheet("font-size: 18px; font-weight: 600;")
+        layout.addWidget(self.heading)
 
         top = QHBoxLayout()
         self.name = QLineEdit(record.get("name", ""))
+        self.name.setAccessibleName("Template name")
         self.name.setPlaceholderText("Weekly standup")
         self.name.setToolTip(f"Up to {TEMPLATE_NAME_MAX_WORDS} words.")
         _limited(self.name, TEMPLATE_NAME_MAX_CHARS)
         self.icon = QLineEdit(record.get("icon", ""))
+        self.icon.setAccessibleName("Template icon")
         self.icon.setPlaceholderText("Icon")
         self.icon.setToolTip("Optional emoji or symbol shown before the name.")
         self.icon.setMaxLength(max(4, len(self.icon.text())))
@@ -227,7 +233,9 @@ class TemplateEditor(QDialog):
 
         add_row = QHBoxLayout()
         add_row.addStretch(1)
-        self.add_button = QToolButton(text="+")
+        self.add_button = QToolButton(text="Add section")
+        self.add_button.setMinimumWidth(114)
+        self.add_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.add_button.setPopupMode(QToolButton.MenuButtonPopup)
         self.add_button.setToolTip("Add a section. The arrow reuses one of Chronicle's sections "
                                    "or a section from your other templates.")
@@ -270,7 +278,7 @@ class TemplateEditor(QDialog):
         self.buttons = QDialogButtonBox()
         self.duplicate_button = self.buttons.addButton("Duplicate to edit", QDialogButtonBox.ActionRole)
         self.duplicate_button.clicked.connect(self.duplicate)
-        self.cancel_button = self.buttons.addButton(QDialogButtonBox.Cancel)
+        self.cancel_button = self.buttons.addButton("Close", QDialogButtonBox.RejectRole)
         self.save_button = self.buttons.addButton(QDialogButtonBox.Save)
         self.save_button.clicked.connect(self.save)
         self.cancel_button.clicked.connect(self.reject)
@@ -279,6 +287,10 @@ class TemplateEditor(QDialog):
 
         self.name.textChanged.connect(self._refresh)
         self._load(record)
+        self._original = self._draft()
+
+    def has_unsaved_changes(self):
+        return not self.readonly and self._draft() != self._original
 
     # -- rows -----------------------------------------------------------------
 
@@ -293,7 +305,6 @@ class TemplateEditor(QDialog):
         self.guidance.setReadOnly(self.readonly)
         self.duplicate_button.setVisible(self.readonly)
         self.save_button.setVisible(not self.readonly)
-        self.cancel_button.setText("Close" if self.readonly else "Cancel")
         self._refresh()
 
     def add_row(self, section=None, focus=True):
@@ -400,6 +411,7 @@ class TemplateEditor(QDialog):
         self.readonly = False
         self.name.setText(self.record["name"])
         self.setWindowTitle("New template")
+        self.heading.setText(self.windowTitle())
         self._load(self.record)
         self.name.setFocus()
         self.name.selectAll()
@@ -481,7 +493,7 @@ class TemplatesPage(QWidget):
     switches (at the top, BU238), default template, folder defaults and the
     template list."""
 
-    def __init__(self, window):
+    def __init__(self, window, *, draft=None):
         super().__init__()
         from .settings_dialog import PixelToggle, _SettingCard
 
@@ -495,21 +507,26 @@ class TemplatesPage(QWidget):
         action = getattr(window, "auto_summary_action", None)
         if action is not None:
             def set_auto_summary(value):
-                if action.isChecked() != value:
+                if draft is not None:
+                    draft._set_preference("auto_summary_after_stop", value)
+                elif action.isChecked() != value:
                     action.trigger()  # the window saves the preference
 
-            self.auto_summary = PixelToggle(action.isChecked())
-            # Same preference as Settings → General; each follows the other.
+            initial = (action.isChecked() if draft is None else
+                       draft._get_preference("auto_summary_after_stop", action.isChecked()))
+            self.auto_summary = PixelToggle(initial)
             self.auto_summary.toggled.connect(set_auto_summary)
-            action.toggled.connect(self.auto_summary.setChecked)
+            if draft is None:
+                action.toggled.connect(self.auto_summary.setChecked)
             layout.addWidget(_SettingCard("Summarize after a session ends",
                                           "Make a summary as soon as transcription finishes.",
                                           self.auto_summary))
 
         # Shown whenever the page is: the real window has both preference
         # helpers; a window without them gets the default and no saving.
-        get_preference = getattr(window, "_get_preference", lambda key, default=None: default)
-        set_preference = getattr(window, "_set_preference", None)
+        preferences = draft if draft is not None else window
+        get_preference = getattr(preferences, "_get_preference", lambda key, default=None: default)
+        set_preference = getattr(preferences, "_set_preference", None)
         from .. import config
         from ..screenshots.context_generator import (
             DESCRIBE_BEFORE_SUMMARY, ai_service_is_local, describe_before_summary,
@@ -527,15 +544,18 @@ class TemplatesPage(QWidget):
                  else f"Screenshots go to {service} over the internet.")
         layout.addWidget(_SettingCard(
             "Describe screenshots before the summary",
-            "When a session ends, sends each screenshot to your AI service so summary sections "
-            f"that use Screenshots can include what was on screen. {where}",
-            self.describe_screenshots))
+            "When a session ends, sends each screenshot to your AI service for summary sections "
+            "that use Screenshots. A cloud AI service receives these images over the internet."
+            if draft is not None else
+            f"Send screenshots to your AI service for summary sections that use Screenshots. {where}",
+            self.describe_screenshots, essential=True))
 
         self.global_default = QComboBox()
         self.global_default.setToolTip("Used for new summaries unless the session's folder has its own.")
         card = _SettingCard("Default template",
                             "Used for new summaries unless the session's folder has its own.",
                             self.global_default)
+        default_card = card
         layout.addWidget(card)
 
         self.folder = QComboBox()
@@ -548,6 +568,7 @@ class TemplatesPage(QWidget):
         folder_row.addWidget(self.folder, 1)
         folder_row.addWidget(self.folder_default, 1)
         card.body.addLayout(folder_row)
+        folder_card = card
         layout.addWidget(card)
 
         card = _SettingCard("Templates", "What each summary contains, as a list of sections. "
@@ -570,7 +591,7 @@ class TemplatesPage(QWidget):
             button = QPushButton(label)
             button.setToolTip(tip)
             button.clicked.connect(handler)
-            (files if label.endswith("…") else actions).addWidget(button)
+            (files if label.endswith("…") or label == "Delete" else actions).addWidget(button)
             self.buttons[label] = button
         actions.addStretch(1)
         files.addStretch(1)
@@ -586,8 +607,19 @@ class TemplatesPage(QWidget):
         self.refresh()
         self.library.currentRowChanged.connect(lambda _row: self.update_actions())
         self.folder.currentIndexChanged.connect(self.refresh_folder_default)
-        self.global_default.activated.connect(lambda: self.save_default())
-        self.folder_default.activated.connect(lambda: self.save_default(self.folder.currentData()))
+        if draft is None:
+            self.global_default.activated.connect(lambda: self.save_default())
+            self.folder_default.activated.connect(lambda: self.save_default(self.folder.currentData()))
+        else:
+            set_global = QPushButton("Set default now")
+            set_global.clicked.connect(lambda: self.save_default())
+            default_card.body.addWidget(set_global, alignment=Qt.AlignRight)
+            set_folder = QPushButton("Set folder default now")
+            set_folder.clicked.connect(lambda: self.save_default(self.folder.currentData()))
+            set_folder.setEnabled(self.folder.currentData() is not None)
+            self.folder.currentIndexChanged.connect(
+                lambda: set_folder.setEnabled(self.folder.currentData() is not None))
+            folder_card.body.addWidget(set_folder, alignment=Qt.AlignRight)
 
     def refresh(self, selected=None):
         if selected is None:
@@ -636,6 +668,7 @@ class TemplatesPage(QWidget):
         combo = self.global_default if folder_id is None else self.folder_default
         try:
             self.db.set_default_template(combo.currentData(), folder_id)
+            self.show_notice("Default template updated.")
         except Exception as error:
             show_template_error(self, error)
             self.refresh()
