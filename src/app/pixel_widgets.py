@@ -2754,7 +2754,7 @@ class PixelCardProgress(QWidget):
             text = _sentence_case(text)
         self.text_label.setText(text)
         self._target = float(min(max(percent, 0), 100))
-        if self._target < self._value or not animate:
+        if self._target < self._value or not animate or theme.reduced_motion():
             self._value = self._target
         self._holding = False
         if self.isHidden() and self.parentWidget() is not None:

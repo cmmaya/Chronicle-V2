@@ -35,6 +35,8 @@ from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea,
                                QToolButton, QVBoxLayout, QWidget)
 
+from .. import theme
+from ..ui_kit import view_qss
 from .views import CompanionView, placeholder_label
 
 logger = logging.getLogger(__name__)
@@ -252,9 +254,9 @@ class ChatEntry(QFrame):
 
         body = format_answer_html(drop_empty_sources(text)) if text else ""
         body = _TIME_RE.sub(
-            lambda m: f'<a href="t:{m.group(1)}" style="color:#FFE9A8;">{m.group(0)}</a>', body)
+            lambda m: f'<a href="t:{m.group(1)}" style="color:{theme.semantic('focus')};">{m.group(0)}</a>', body)
         for shot in screenshot_refs:
-            body += (f'<br><a href="shot:{int(shot)}" style="color:#FFE9A8;">'
+            body += (f'<br><a href="shot:{int(shot)}" style="color:{theme.semantic('focus')};">'
                      f'View screenshot #{int(shot)}</a>')
         self.answer_label.setText(body or "Thinking...")
 
@@ -271,7 +273,8 @@ class ChatView(CompanionView):
         self.answer_type = default_answer_type()
         self._unread = 0
         self._threads: dict = {}
-        self.setStyleSheet(_STYLE)
+        self.setObjectName("CompanionReading")
+        self.setStyleSheet(view_qss("chat"))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -306,6 +309,8 @@ class ChatView(CompanionView):
         self.type_button = QToolButton()
         self.type_button.setObjectName("CompanionAnswerType")
         self.type_button.setCursor(Qt.PointingHandCursor)
+        self.type_button.setAccessibleName("Answer style")
+        self.type_button.setFocusPolicy(Qt.StrongFocus)
         self.type_button.setArrowType(Qt.UpArrow)
         self.type_button.setIconSize(QSize(14, 14))
         self.type_menu = QMenu(self.type_button)
@@ -420,6 +425,8 @@ class ChatView(CompanionView):
         if entry not in self.entries:
             return
         self.scroll.ensureWidgetVisible(entry, 0, 20)
+        if theme.reduced_motion():
+            return
         entry.setProperty("flash", True)
         entry.style().unpolish(entry)
         entry.style().polish(entry)

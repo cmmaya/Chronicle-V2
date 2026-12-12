@@ -1,33 +1,15 @@
-"""UI themes (BU129, restyling added in BU153).
+"""Semantic desktop themes and compatibility with earlier pixel widgets.
 
-The pixel UI was written against one navy/cream palette, with its colours as
-hex literals in stylesheets, paint code and a few HTML snippets. Rather than
-thread a token through every one of them, a theme is a *recolouring* of that
-palette:
-
-- ``REMAP`` maps each classic colour to the theme's colour. Every stylesheet
-  goes through it (``activate`` wraps ``QWidget.setStyleSheet``), and paint
-  code asks for colours through :func:`qcolor` / :func:`hex`.
-- ``ROLES`` covers the few places where one classic colour has to become
-  different colours depending on what it paints (a panel border versus a
-  button border, say). Classic roles are the colours the code used before.
-- Pixel SVG icons are recoloured into a per-theme cache folder
-  (:func:`themed_svg`).
-
-The theme is chosen once, at startup, before any widget module is imported:
-module-level colour constants are built from it. Switching theme in Settings
-saves the preference and restarts the app. The classic theme installs
-nothing, so it renders exactly as before.
-
-Boring Corporate (BU153) changes more than colour: a sans-serif font, 1px
-hairlines, rounded corners and antialiased painting. ``STYLE`` holds those
-per-theme tokens; :func:`restyle` rewrites stylesheets (font family and
-weight, border widths, radii, letter spacing) and the ``QFont`` class is
-swapped for one that maps the pixel font to the theme's. Both run only for a
-non-pixel theme, so Classic and Synthwave are untouched.
+Light and Dark use the approved BU239 token table. Follow system resolves at
+startup, before widget modules cache colours; General uses the existing restart
+flow. Earlier palette and shape interfaces remain for widgets being migrated in
+later BUs, with semantic remapping for both classic and native grey stylesheets.
+Legacy preference names are mapped at read time without rewriting user files.
 """
 from __future__ import annotations
 
+import json
+import os
 import logging
 import re
 import sys
@@ -42,14 +24,17 @@ CLASSIC = "classic"
 SYNTHWAVE = "synthwave"
 BORING_CORPORATE = "boring_corporate"
 
-# name -> (label, description), in the order Settings lists them.
+LIGHT = "light"
+DARK = "dark"
+SYSTEM = "system"
 THEMES = {
-    CLASSIC: ("Classic", "Navy panels and cream controls."),
-    SYNTHWAVE: ("Synthwave", "Neon magenta panels, gold controls and a retro "
-                             "sunset behind the chat."),
-    BORING_CORPORATE: ("Boring Corporate", "Black canvas, grey surfaces, thin line "
-                                           "icons and rounded edges."),
+    LIGHT: ("Light", "Warm neutrals with a white reading surface."),
+    DARK: ("Dark", "Warm dark surfaces for comfortable reading."),
+    SYSTEM: ("Follow system", "Use the system appearance when Chronicle starts."),
 }
+_LEGACY_THEMES = {CLASSIC: LIGHT, SYNTHWAVE: DARK, BORING_CORPORATE: DARK}
+_selection = SYSTEM
+_reduced_motion = False
 
 _HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}\b")
 
@@ -652,6 +637,45 @@ STYLE = {
     },
 }
 
+# Runtime copy of BU239's canonical token table (assets are packaged by paths).
+from .. import paths as _paths
+SEMANTIC = json.loads(_paths.asset_path("themes", "semantic-tokens.json").read_text(encoding="utf-8"))
+_LEGACY_ROLES = {
+    "#061946": "canvas", "#071D52": "canvas", "#0E2A6B": "navigation",
+    "#030C24": "canvas", "#0B2A6B": "surface", "#0A2359": "surface",
+    "#254D9C": "border", "#3A67C7": "control_border", "#4A78D8": "focus",
+    "#274F9B": "surface", "#315DB1": "hover", "#1E3F82": "pressed",
+    "#18336F": "canvas", "#F6E0A6": "surface", "#FFEFC1": "hover",
+    "#FFE7B4": "hover", "#E8CF8E": "pressed", "#E0C079": "control_border",
+    "#FFF0BF": "text", "#071846": "text", "#071C4B": "text",
+    "#FFE9A8": "text", "#FFE8AD": "text", "#FFFFFF": "canvas",
+    "#BFD2FF": "text", "#8EA7D8": "muted", "#8FA2C9": "muted",
+    "#5B6A94": "muted", "#8090B8": "disabled_text", "#FF6B5E": "error",
+    "#FFD9D3": "error", "#6FD3FF": "focus", "#7FD4FF": "focus",
+}
+for _mode, _tokens in SEMANTIC.items():
+    # Every legacy colour has a semantic destination, including paint/HTML.
+    REMAP[_mode] = {key: _tokens["text" if key in REMAP[BORING_CORPORATE] and
+                    REMAP[BORING_CORPORATE][key].upper().startswith(("#EC", "#D4", "#B4", "#8F"))
+                    else "surface"] for key in REMAP[BORING_CORPORATE]}
+    REMAP[_mode].update({key: _tokens[value] for key, value in _LEGACY_ROLES.items()})
+    ROLES[_mode] = {key: _tokens["text"] for key in ROLES[BORING_CORPORATE]}
+    ROLES[_mode].update(_tokens)
+    ROLES[_mode].update({"panel_glow": "", "hairline": _tokens["border"],
+        "surface_hover": _tokens["hover"], "nav_hover": _tokens["hover"],
+        "nav_selected": _tokens["pressed"], "panel_border_inner": _tokens["border"]})
+    PROGRESS[_mode] = {"track": _tokens["surface"], "chunk": _tokens["control_border"],
+                       "glow": "", "text": _tokens["text"], "muted": _tokens["muted"]}
+    SPEAKER_COLORS[_mode] = [(_tokens["secondary"], _tokens["secondary"])] * 6
+    STYLE[_mode] = {"pixel": False, "font": "Segoe UI" if sys.platform == "win32" else "sans-serif",
+                    "display_font": "Segoe UI" if sys.platform == "win32" else "sans-serif"}
+
+
+def semantic(key: str) -> str:
+    """An approved colour role, shared by both windows and reusable controls."""
+    return SEMANTIC[_active if _active in SEMANTIC else LIGHT][key]
+
+
 # A stylesheet written in the active theme's own units carries this marker:
 # restyle() leaves everything from the marker on as it is.
 NATIVE_QSS = "/* native */"
@@ -673,7 +697,7 @@ def is_classic() -> bool:
 
 
 def is_corporate() -> bool:
-    return _active == BORING_CORPORATE
+    return _active in (BORING_CORPORATE, LIGHT, DARK)
 
 
 def is_pixel() -> bool:
@@ -682,32 +706,80 @@ def is_pixel() -> bool:
 
 
 def normalize(name) -> str:
-    return name if name in THEMES else CLASSIC
+    if not isinstance(name, str):
+        return SYSTEM
+    return _LEGACY_THEMES.get(name, name if name in THEMES else SYSTEM)
 
 
 def read_preference(prefs: Optional[dict]) -> str:
-    """The theme saved in a preferences dict (classic when absent or unknown)."""
-    if not isinstance(prefs, dict):
-        return CLASSIC
-    return normalize(prefs.get(PREF_KEY))
+    """Map old names at read time; never rewrite the user's preference file."""
+    global _reduced_motion
+    if isinstance(prefs, dict):
+        _reduced_motion = bool(prefs.get("reduced_motion", False))
+    return normalize(prefs.get(PREF_KEY) if isinstance(prefs, dict) else None)
+
+
+def reduced_motion() -> bool:
+    return _reduced_motion
+
+
+def set_reduced_motion(enabled: bool) -> None:
+    global _reduced_motion
+    _reduced_motion = bool(enabled)
+
+
+def selected() -> str:
+    """Requested mode, including Follow system; active() is the resolved palette."""
+    return _selection
+
+
+def system_mode() -> str:
+    """Read OS appearance before widgets import their colour constants.
+
+    The existing startup calls us before QApplication. Query native settings in
+    that case; when a Qt application exists its style hints are authoritative.
+    Resolution is deliberately per-launch, matching the Settings restart flow.
+    """
+    from PySide6.QtCore import Qt, QSettings
+    from PySide6.QtGui import QGuiApplication
+    if QGuiApplication.instance() is not None:
+        scheme = QGuiApplication.styleHints().colorScheme()
+        if scheme != Qt.ColorScheme.Unknown:
+            return DARK if scheme == Qt.ColorScheme.Dark else LIGHT
+    if sys.platform == "win32":
+        settings = QSettings(r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", QSettings.NativeFormat)
+        return LIGHT if int(settings.value("AppsUseLightTheme", 1)) else DARK
+    if sys.platform == "darwin":
+        import subprocess
+        try:
+            result = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"],
+                                    capture_output=True, text=True, timeout=0.25)
+            return DARK if result.stdout.strip() == "Dark" else LIGHT
+        except (OSError, subprocess.TimeoutExpired):
+            return LIGHT
+    # GNOME's portal setting is available without a GUI application; bounded
+    # subprocess keeps unavailable desktop services from delaying startup.
+    try:
+        import subprocess
+        result = subprocess.run(
+            ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+            capture_output=True, text=True, timeout=0.25)
+        if "prefer-dark" in result.stdout:
+            return DARK
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return DARK if "dark" in os.environ.get("GTK_THEME", "").lower() else LIGHT
 
 
 def activate(name: str) -> str:
-    """Make ``name`` the theme for this run. Call before importing any widget
-    module: their colour constants are computed at import."""
-    global _active
-    name = normalize(name)
-    widget_modules = [m for m in ("src.app.pixel_widgets", "src.app.window") if m in sys.modules]
-    if widget_modules and name != _active:
-        logger.warning("Theme %r activated after %s was imported; some colours "
-                       "keep the previous theme", name, ", ".join(widget_modules))
-    _active = name
-    if name != CLASSIC:
-        _install_stylesheet_hook()
-    if not STYLE[name]["pixel"]:
-        _install_font_class()
-    logger.info("UI theme: %s", name)
-    return name
+    """Select before importing widgets. Follow system resolves on each launch."""
+    global _active, _selection
+    _selection = normalize(name)
+    _active = system_mode() if _selection == SYSTEM else _selection
+    _install_stylesheet_hook()
+    _install_font_class()
+    logger.info("UI theme: %s (%s)", _selection, _active)
+    return _active
 
 
 def _install_stylesheet_hook():
@@ -732,11 +804,27 @@ def _install_stylesheet_hook():
 def remap(text):
     """``text`` with every classic hex colour replaced by the active theme's,
     and (non-pixel themes) restyled - see :func:`restyle`."""
-    mapping = REMAP[_active]
-    if not mapping or not text:
+    if not text:
         return text
-    text = _HEX_RE.sub(lambda m: mapping.get(m.group(0).upper(), m.group(0)), text)
-    return restyle(text)
+    head, marker, tail = text.partition(NATIVE_QSS)
+    mapping = REMAP[_active]
+    head = _HEX_RE.sub(lambda m: mapping.get(m.group(0).upper(), m.group(0)), head)
+    if marker and _active in SEMANTIC and not tail.startswith("/* semantic */"):
+        # Earlier sans-serif widgets used native grey literals. Keep their
+        # geometry while bringing those surfaces into the semantic palette.
+        native_roles = {
+            "#000000": "canvas", "#000001": "navigation", "#0D0D0D": "canvas",
+            "#141414": "surface", "#171717": "surface", "#1A1A1A": "hover",
+            "#1F1F1F": "surface", "#212121": "pressed", "#262626": "surface",
+            "#2A2A2A": "border", "#2C2C2C": "hover", "#2F2F2F": "hover",
+            "#333333": "border", "#3A3A3A": "control_border", "#424242": "control_border",
+            "#5C5C5C": "disabled_text", "#8F8F8F": "muted", "#B4B4B4": "secondary",
+            "#D4D4D4": "secondary", "#ECECEC": "text", "#FAFAFA": "text",
+            "#F9F9F9": "action", "#FFFFFE": "text",
+        }
+        tail = _HEX_RE.sub(lambda m: semantic(native_roles[m.group(0).upper()])
+                          if m.group(0).upper() in native_roles else m.group(0), tail)
+    return restyle(head) + marker + tail
 
 
 def hex(value: str) -> str:  # noqa: A001 - reads as theme.hex("#...")
@@ -761,6 +849,9 @@ def role_color(key: str):
 
 
 def extra_qss() -> str:
+    if _active in SEMANTIC:
+        from .ui_kit import desktop_qss
+        return desktop_qss()
     return _EXTRA_QSS.get(_active, "")
 
 
@@ -786,6 +877,8 @@ def _svg_cache_dir(name: str) -> Path:
 def recolor_svg(filename: str, text: str, name: Optional[str] = None) -> str:
     """SVG source ``text`` recoloured for theme ``name`` (default: active)."""
     name = normalize(name or _active)
+    if name == SYSTEM:
+        name = system_mode()
     mapping = dict(REMAP[name])
     mapping.update(_SVG_OVERRIDES.get(name, {}).get(filename, {}))
     if not mapping:
@@ -978,6 +1071,9 @@ def _install_font_class():
 def app_wide_qss() -> str:
     """Application-level stylesheet for a non-pixel theme: the default type,
     and the pop-ups (tooltips, menus) that are their own top-level windows."""
+    if _active in SEMANTIC:
+        from .ui_kit import desktop_qss
+        return desktop_qss()
     if STYLE[_active]["pixel"]:
         return ""
     family = STYLE[_active]["font"]
@@ -1068,6 +1164,15 @@ def icon_override(filename: str) -> Optional[str]:
 def scrollbar_qss() -> str:
     """The non-pixel theme's thin rounded scrollbars, for a widget whose own
     stylesheet has to restate them (BU158)."""
+    if _active in SEMANTIC:
+        return NATIVE_QSS + "/* semantic */" + f"""
+        QScrollBar:vertical {{ background: {semantic('canvas')}; width: 8px; border: none; }}
+        QScrollBar::handle:vertical {{ background: {semantic('control_border')};
+            min-height: 28px; border: none; border-radius: 2px; }}
+        QScrollBar::handle:vertical:hover {{ background: {semantic('text')}; }}
+        QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; border: none; }}
+        QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+        """
     return NATIVE_QSS + """
     QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; border: none; }
     QScrollBar::handle:vertical {
@@ -1086,6 +1191,17 @@ def app_palette():
     from PySide6.QtGui import QColor, QPalette
 
     palette = QPalette()
+    if _active in SEMANTIC:
+        roles = {QPalette.Window: "navigation", QPalette.WindowText: "text",
+            QPalette.Base: "canvas", QPalette.AlternateBase: "surface", QPalette.Text: "text",
+            QPalette.PlaceholderText: "muted", QPalette.Button: "surface", QPalette.ButtonText: "text",
+            QPalette.Highlight: "blue", QPalette.HighlightedText: "text",
+            QPalette.ToolTipBase: "surface", QPalette.ToolTipText: "text", QPalette.Link: "focus"}
+        for key, value in roles.items():
+            palette.setColor(key, QColor(semantic(value)))
+        for key in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+            palette.setColor(QPalette.Disabled, key, QColor(semantic("disabled_text")))
+        return palette
     colors = {
         QPalette.Window: "#171717",
         QPalette.WindowText: "#ECECEC",

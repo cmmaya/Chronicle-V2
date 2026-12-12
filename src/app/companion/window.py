@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineE
                                QToolButton, QVBoxLayout, QWidget)
 
 from .. import theme
+from ..ui_kit import companion_qss, SemanticToolbar, IconButton
 from ..pixel_theme import app_qss
 from ..pixel_widgets import (PixelPanel, PixelResizeFrame, PixelTitleBar, enable_native_snap,
                              snap_overhang)
@@ -252,6 +253,9 @@ class _Title(QStackedWidget):
         self.addWidget(self.edit)
         self.editable = False
         self.label.installEventFilter(self)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.installEventFilter(self)
+        self.setAccessibleName("Session title; press F2 to rename")
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
 
     def set_text(self, text: str, editable: bool) -> None:
@@ -279,6 +283,9 @@ class _Title(QStackedWidget):
             self.rename_requested.emit(text)
 
     def eventFilter(self, obj, event):
+        if obj is self and event.type() == QEvent.KeyPress and event.key() == Qt.Key_F2:
+            self.start_editing()
+            return True
         if obj is self.label and event.type() == QEvent.MouseButtonDblClick:
             self.start_editing()
             return True
@@ -370,6 +377,8 @@ class CompanionWindow(QWidget):
     def __init__(self, bridge, parent=None):
         super().__init__(parent)
         self.bridge = bridge
+        theme.set_reduced_motion(bridge.get_pref("reduced_motion", False))
+        self.setPalette(theme.app_palette())
         self.views: Dict[str, CompanionView] = {}
         self._buttons: Dict[str, QToolButton] = {}
         self._badges: Dict[str, QLabel] = {}
@@ -384,7 +393,7 @@ class CompanionWindow(QWidget):
         self.setMinimumSize(self.MIN_SIZE)
         self.resize(self.DEFAULT_SIZE)
         self._apply_flags(bool(bridge.get_pref(ON_TOP_PREF, False)))
-        self.setStyleSheet(app_qss() + _QSS)
+        self.setStyleSheet(companion_qss())
 
         self._build()
         self.question_submitted.connect(self._route_question)
@@ -420,6 +429,8 @@ class CompanionWindow(QWidget):
             button.setChecked(key == name)
         if view.needs_session and view.session_id is None:
             return False
+        _restyle(self.content_toolbar, "view", name)
+        self.content_heading.setText(view.title)
         self.body.setCurrentWidget(view)
         view.activated()
         return True
@@ -463,9 +474,9 @@ class CompanionWindow(QWidget):
 
         self._backdrop_layout.addWidget(self._build_top_bar())
 
-        panel = PixelPanel()
+        panel = QFrame()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(24, 20, 22, 18)
+        layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(0)
         self.body = QStackedWidget()
         self.body.addWidget(self._build_idle_page())
@@ -482,7 +493,16 @@ class CompanionWindow(QWidget):
         layout.addWidget(self.date_label)
         layout.addSpacing(10)
         layout.addLayout(self._build_chips())
-        layout.addSpacing(22)
+        layout.addSpacing(16)
+        self.content_toolbar = SemanticToolbar("Notes")
+        self.content_toolbar.setProperty("view", DEFAULT_VIEW)
+        self.content_heading = self.content_toolbar.heading
+        toolbar_layout = self.content_toolbar.layout()
+        self.session_status = QLabel("Ready to record")
+        self.session_status.setObjectName("CompanionStatus")
+        self.session_status.setAccessibleName("Session status")
+        toolbar_layout.addWidget(self.session_status, 1, Qt.AlignRight)
+        layout.addWidget(self.content_toolbar)
         layout.addWidget(self.body, 1)
         layout.addSpacing(14)
         layout.addLayout(self._build_bottom_bar())
@@ -521,9 +541,10 @@ class CompanionWindow(QWidget):
         return bar
 
     def _top_button(self, icon: str, tooltip: str) -> QToolButton:
-        button = QToolButton()
+        button = IconButton(tooltip, companion_icon(icon))
         button.setObjectName("CompanionTopButton")
         button.setCursor(Qt.PointingHandCursor)
+        button.setFocusPolicy(Qt.StrongFocus)
         button.setFixedSize(34, 34)
         button.setIcon(companion_icon(icon))
         button.setIconSize(QSize(22, 22))
@@ -576,14 +597,16 @@ class CompanionWindow(QWidget):
         row.setSpacing(0)
         switcher = QFrame()
         switcher.setObjectName("CompanionSwitcher")
-        switcher.setFixedHeight(46)
+        switcher.setFixedSize(110, 38)
         buttons = QHBoxLayout(switcher)
-        buttons.setContentsMargins(5, 4, 5, 4)
+        buttons.setContentsMargins(2, 2, 2, 2)
         buttons.setSpacing(2)
         for name, view in self.views.items():
             button = QToolButton()
             button.setObjectName("CompanionViewButton")
             button.setCheckable(True)
+            button.setFocusPolicy(Qt.StrongFocus)
+            button.installEventFilter(self)
             button.setCursor(Qt.PointingHandCursor)
             button.setFixedSize(34, 34)
             button.setIcon(companion_icon(view.icon))
@@ -685,6 +708,7 @@ class CompanionWindow(QWidget):
             button.setChecked(key == self._current)
 
     def _set_live_controls(self, live: bool, *, has_session: bool = False):
+        self.session_status.setText("Recording" if live else "Session ended" if has_session else "Ready to record")
         button = self.start_button
         _restyle(button, "live", live)
         if live:
@@ -698,6 +722,8 @@ class CompanionWindow(QWidget):
             button.setToolTip("Start recording this meeting now")
         for name, view_button in self._buttons.items():
             view_button.setEnabled(live or has_session or not self.views[name].needs_session)
+            view_button.setToolTip(self.views[name].title if view_button.isEnabled()
+                                   else "Start a session to open " + self.views[name].title)
         can_ask = live or has_session
         self.ask_input.setEnabled(can_ask)
         if self.answer_type_button is not None:
@@ -712,7 +738,7 @@ class CompanionWindow(QWidget):
         self.date_label.setVisible(bool(info))
         folder = info.get("folder") if info else None
         self.folder_chip.set_text(folder or "")
-        self.folder_chip.setVisible(bool(folder))
+        self.folder_chip.hide()  # Approved compact header has no folder/course chip.
 
     def refresh_session_details(self):
         """Refresh the date and folder chips after the start path files the session."""
@@ -760,7 +786,25 @@ class CompanionWindow(QWidget):
         badge.setMinimumWidth(12)
         badge.move(button.width() - badge.width() - 1, 1)
         badge.setVisible(count > 0)
-        button.setToolTip(f"{view.title} · {count} new" if count > 0 else view.title)
+        tip = f"{view.title} · {count} new" if count > 0 else view.title
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+
+    def eventFilter(self, obj, event):
+        if obj in self._buttons.values() and event.type() == QEvent.KeyPress:
+            names = list(self._buttons)
+            if event.key() in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End):
+                enabled = [n for n in names if self._buttons[n].isEnabled()]
+                if enabled:
+                    current = next(n for n in names if self._buttons[n] is obj)
+                    step = -1 if event.key() == Qt.Key_Left else 1
+                    index = (enabled.index(current) + step) % len(enabled)
+                    if event.key() in (Qt.Key_Home, Qt.Key_End):
+                        index = 0 if event.key() == Qt.Key_Home else -1
+                    self.show_view(enabled[index])
+                    self._buttons[enabled[index]].setFocus()
+                return True
+        return super().eventFilter(obj, event)
 
     # -- closing and geometry --------------------------------------------------
 

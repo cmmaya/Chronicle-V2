@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QDialog, QVBoxLayout
 
 from .. import theme
 from ..notepad import SessionNotepad
+from ..ui_kit import view_qss
 from .views import CompanionView
 
 _QSS = """
@@ -59,7 +60,8 @@ class NotesView(CompanionView):
         self._check_transcript.timeout.connect(self._check_stored_transcript)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.setStyleSheet(_QSS)
+        self.setObjectName("CompanionReading")
+        self.setStyleSheet(view_qss("notes"))
 
     def attach(self, bridge, shell):
         super().attach(bridge, shell)
@@ -93,9 +95,13 @@ class NotesView(CompanionView):
 
     def _show_stopped_notes(self, session_id):
         if session_id == self._retained_session and not self.bridge.is_live():
-            self.shell.title.set_text(self._stopped_title, editable=False)
-            self.shell.setWindowTitle(self._stopped_title)
-            self.shell.body.setCurrentWidget(self)
+            # The visible shell retains the selected view and session title.
+            # Its stopped handler does not clear(), so _stopped_title may be
+            # empty (or from a previous session); never replace retained data.
+            if not self.shell._retaining_session:
+                self.shell.title.set_text(self._stopped_title, editable=False)
+                self.shell.setWindowTitle(self._stopped_title)
+                self.shell.body.setCurrentWidget(self)
             if self.shell.isVisible() and not self._has_transcript:
                 self._check_transcript.start()
                 self._check_stored_transcript()

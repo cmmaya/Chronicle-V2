@@ -142,6 +142,16 @@ _INLINE_ICONS = {
     "folder": '<path fill="#FFE8AD" fill-rule="evenodd" d="M5 8h8v2h14v15H5V8zm2 6v9h18v-9H7z"/>',
 }
 
+_SOLID_ICONS = {
+    "home": '<path d="M4 15 16 4l12 11v2h-4v11h-6v-9h-4v9H8V17H4z"/>',
+    "pin": '<path d="M11 4h10v3h-2v7l5 5v2h-7v8h-2v-8H8v-2l5-5V7h-2z"/>',
+    "notes": '<path d="M8 3h12l6 6v20H8z"/><path d="M12 13h10M12 18h10M12 23h7" fill="none" stroke="BACKGROUND" stroke-width="2"/>',
+    "transcript": '<path d="M5 7h4v4H5zm7 0h15v4H12zM5 15h4v4H5zm7 0h15v4H12zM5 23h4v4H5zm7 0h15v4H12z"/>',
+    "chat": '<path d="M4 5h24v18H14l-7 6v-6H4z"/>',
+    "play": '<path d="m9 5 19 11L9 27z"/>',
+    "stop": '<rect x="7" y="7" width="18" height="18" rx="2"/>',
+}
+
 _ICON_CACHE = {}
 
 
@@ -162,7 +172,7 @@ def _with_disabled(pixmap: QPixmap) -> QIcon:
     faded = QPixmap(pixmap.size())
     faded.fill(Qt.transparent)
     painter = QPainter(faded)
-    painter.setOpacity(0.35)
+    painter.setOpacity(1.0 if not theme.is_pixel() else 0.35)
     painter.drawPixmap(0, 0, pixmap)
     painter.end()
     icon = QIcon(pixmap)
@@ -179,7 +189,12 @@ def companion_icon(name: str, color: Optional[str] = None) -> QIcon:
     key = (name, color, theme.active())
     if key in _ICON_CACHE:
         return _ICON_CACHE[key]
-    if name in _FILE_ICONS and color is None:
+    if name in _SOLID_ICONS and not theme.is_pixel():
+        body = _SOLID_ICONS[name].replace("BACKGROUND", theme.semantic("canvas"))
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="'
+               + (theme.hex(color) if color else theme.semantic("text")) + '">' + body + '</svg>')
+        pixmap = _svg_pixmap(svg, f"solid_{name}.svg")
+    elif name in _FILE_ICONS and color is None:
         pixmap = QIcon(asset_path(_FILE_ICONS[name])).pixmap(64, 64)
     elif name in _FILE_ICONS:
         from ... import paths

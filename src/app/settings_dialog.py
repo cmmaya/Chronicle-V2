@@ -268,7 +268,7 @@ class PixelToggle(QWidget):
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self._anim = QVariantAnimation(self)
-        self._anim.setDuration(120)
+        self._anim.setDuration(0 if theme.reduced_motion() else 120)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._on_anim)
 
@@ -378,15 +378,12 @@ QSlider::handle:horizontal {{
 QSlider::handle:horizontal:hover {{ background: #FFFFFF; }}
 """
 if not theme.is_pixel():
-    _SLIDER_QSS = theme.NATIVE_QSS + """
-    QSlider { background: transparent; min-height: 26px; }
-    QSlider::groove:horizontal { height: 4px; background: #3A3A3A; border: none; border-radius: 2px; }
-    QSlider::sub-page:horizontal { background: #ECECEC; border: none; border-radius: 2px; }
-    QSlider::handle:horizontal {
-        background: #FAFAFA; border: none; width: 14px; height: 14px;
-        margin: -5px 0px; border-radius: 7px;
-    }
-    QSlider::handle:horizontal:hover { background: #FFFFFE; }
+    _SLIDER_QSS = theme.NATIVE_QSS + f"""
+    QSlider {{ background: transparent; min-height: 26px; }}
+    QSlider::groove:horizontal {{ height: 4px; background: {theme.semantic('control_border')}; }}
+    QSlider::sub-page:horizontal {{ background: {theme.semantic('text')}; }}
+    QSlider::handle:horizontal {{ background: {theme.semantic('text')}; width: 14px;
+        height: 14px; margin: -5px 0; border-radius: 7px; }}
     """
 
 _NAV_QSS = f"""
@@ -402,13 +399,13 @@ QPushButton#SettingsNav:checked {{
 }}
 """
 if not theme.is_pixel():
-    _NAV_QSS = theme.NATIVE_QSS + """
-    QPushButton#SettingsNav {
-        color: #B4B4B4; background: transparent; border: none; border-radius: 8px;
-        padding: 8px 10px; text-align: left; font-size: 14px; font-weight: 400;
-    }
-    QPushButton#SettingsNav:hover { background: #1A1A1A; color: #ECECEC; }
-    QPushButton#SettingsNav:checked { background: #212121; color: #ECECEC; }
+    _NAV_QSS = theme.NATIVE_QSS + f"""
+    QPushButton#SettingsNav {{ color: {theme.semantic('text')}; background: transparent;
+        border: 2px solid transparent; border-radius: 8px;
+        padding: 8px 10px; text-align: left; font-size: 14px; font-weight: 400; }}
+    QPushButton#SettingsNav:hover {{ background: {theme.semantic('hover')}; }}
+    QPushButton#SettingsNav:checked {{ background: {theme.semantic('pressed')}; font-weight: 600; }}
+    QPushButton#SettingsNav:focus {{ border: 2px solid {theme.semantic('focus')}; }}
     """
 
 
@@ -1149,7 +1146,7 @@ class _StorageItem(QTreeWidgetItem):
 class SettingsDialog(QDialog):
     """The Settings pop-up. ``window`` is the ``MainWindow`` whose state it edits."""
 
-    PAGES = ("General", "Appearance", "Audio", "Storage & Performance", "AI", "Calendar",
+    PAGES = ("General", "Audio", "Storage & Performance", "AI", "Calendar",
              "Maintenance", "Privacy", "Summary", "Integrations", "About")
 
     def __init__(self, window):
@@ -1188,7 +1185,7 @@ class SettingsDialog(QDialog):
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
         self.nav_buttons = []
-        builders = (self._build_general, self._build_appearance, self._build_audio,
+        builders = (self._build_general, self._build_audio,
                     self._build_storage, self._build_ai, self._build_calendar,
                     self._build_maintenance, self._build_privacy, self._build_summary, self._build_integrations,
                     self._build_about)
@@ -1197,7 +1194,7 @@ class SettingsDialog(QDialog):
             button.setObjectName("SettingsNav")
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
-            button.setFocusPolicy(Qt.NoFocus)  # arrow keys / Ctrl+Tab would fight the pages' fields
+            button.setFocusPolicy(Qt.StrongFocus)
             button.setStyleSheet(_NAV_QSS)
             button.setText("  " + interface_text(name) if theme.is_pixel() else interface_text(name))
             button.setProperty("pageName", name)
@@ -1212,7 +1209,7 @@ class SettingsDialog(QDialog):
         if not theme.is_pixel():
             divider = QFrame()
             divider.setFixedWidth(1)
-            divider.setStyleSheet(theme.NATIVE_QSS + "QFrame { background: #262626; border: none; }")
+            divider.setStyleSheet(theme.NATIVE_QSS + f"QFrame {{ background: {theme.semantic('border')}; border: none; }}")
             body.addWidget(divider)
         body.addWidget(self.stack, 1)
 
@@ -1327,6 +1324,17 @@ class SettingsDialog(QDialog):
             interface_text("Keep the one-line app log under the chat input."),
             self.logs_toggle))
         layout.addWidget(self._build_companion_card())  # BU223
+        self._build_appearance(layout)
+        motion = PixelToggle(bool(w._get_preference("reduced_motion", False)))
+        motion.setAccessibleName("Reduce motion")
+        def apply_motion(enabled):
+            theme.set_reduced_motion(enabled)
+            w._set_preference("reduced_motion", bool(enabled))
+            for toggle in self.findChildren(PixelToggle):
+                toggle._anim.setDuration(0 if enabled else 120)
+        motion.toggled.connect(apply_motion)
+        layout.addWidget(_SettingCard("Reduce motion",
+            "Use immediate control changes and avoid temporary companion highlights.", motion))
         self._add_language_settings(layout)
         layout.addWidget(self._build_export_card())
         layout.addWidget(self._build_action_items_card())
@@ -1511,54 +1519,32 @@ class SettingsDialog(QDialog):
         return card
 
     def _build_appearance(self, layout) -> str:
-        card = _SettingCard(
-            "Theme",
-            "Colours of the whole app. A new theme takes effect when Chronicle "
-            "restarts.")
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        self.theme_options = {}
-        for name in theme.THEMES:
-            option = _ThemeOption(name)
-            option.clicked.connect(self._on_theme_clicked)
-            self.theme_options[name] = option
-            row.addWidget(option, 1)
-        card.body.addLayout(row)
-
-        restart_row = QHBoxLayout()
-        restart_row.setSpacing(10)
-        self.theme_restart_label = _label(
-            "Restart Chronicle to switch themes.", GOLD, 9.5, wrap=True)
-        restart_row.addWidget(self.theme_restart_label, 1)
+        self.theme_combo = QComboBox()
+        self.theme_combo.setAccessibleName("Colour mode")
+        for name, (label, description) in theme.THEMES.items():
+            self.theme_combo.addItem(label, name)
+            self.theme_combo.setItemData(self.theme_combo.count() - 1, description, Qt.ToolTipRole)
+        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(theme.normalize(self._window._get_preference(theme.PREF_KEY, theme.SYSTEM)))))
+        card = _SettingCard("Colour mode",
+            "Light, Dark or Follow system at startup. Restart Chronicle to apply a change.", self.theme_combo)
+        self.theme_restart_label = _label("Restart Chronicle to apply the colour mode.", GOLD, 9.5, wrap=True)
         self.theme_restart_button = _centered_button("Restart now", 140)
         self.theme_restart_button.clicked.connect(self._on_theme_restart)
-        restart_row.addWidget(self.theme_restart_button)
-        card.body.addLayout(restart_row)
+        card.body.addWidget(self.theme_restart_label)
+        card.body.addWidget(self.theme_restart_button)
         layout.addWidget(card)
+        self.theme_combo.currentIndexChanged.connect(
+            lambda _index: self._on_theme_clicked(self.theme_combo.currentData()))
         self._refresh_theme()
-        return "How Chronicle looks."
+        return "Colour mode."
 
     def _refresh_theme(self):
-        saved = self._window.saved_theme()
-        running = theme.active()
-        for name, option in self.theme_options.items():
-            if name == running and name == saved:
-                text = "IN USE"
-            elif name == running:
-                text = "IN USE UNTIL RESTART"
-            elif name == saved:
-                text = "APPLIES AFTER RESTART"
-            else:
-                text = ""
-            if not theme.is_pixel():
-                text = text.capitalize()
-            option.set_state(name == saved, text)
-        pending = saved != running
+        pending = theme.normalize(self._window._get_preference(theme.PREF_KEY, theme.SYSTEM)) != theme.selected()
         self.theme_restart_label.setVisible(pending)
         self.theme_restart_button.setVisible(pending)
 
     def _on_theme_clicked(self, name: str):
-        if name != self._window.saved_theme():
+        if name != theme.normalize(self._window._get_preference(theme.PREF_KEY, theme.SYSTEM)):
             self._window._save_theme(name)
         self._refresh_theme()
 

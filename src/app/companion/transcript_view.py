@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
 
 from .answer_deck import AnswerDeck
 from .auto_answer import NO_KEY_HINT, AutoAnswer
+from .. import theme
+from ..ui_kit import view_qss
 from .views import CompanionView, placeholder_label
 
 EXPLAIN_CONTEXT_SECONDS = 60
@@ -131,7 +133,8 @@ class TranscriptView(CompanionView):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setStyleSheet(STYLE)
+        self.setObjectName("CompanionReading")
+        self.setStyleSheet(view_qss("transcript"))
         self.records: list = []
         self.chunks: dict = {}        # record index -> QLabel
         self.selected: list = []
@@ -145,7 +148,7 @@ class TranscriptView(CompanionView):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        self.ai_hint = QLabel(f'<a href="settings" style="color:#FFE9A8">{NO_KEY_HINT}</a>')
+        self.ai_hint = QLabel(f'<a href="settings" style="color:{theme.semantic('focus')}">{NO_KEY_HINT}</a>')
         self.ai_hint.setObjectName("CompanionAiHint")
         self.ai_hint.setWordWrap(True)
         self.ai_hint.setToolTip("Opens the main window; Settings are under its menu.")
@@ -503,6 +506,8 @@ class TranscriptView(CompanionView):
             self.shell.show_view("transcript")
         self._follow = False
         self.scroll.ensureWidgetVisible(label)
+        if theme.reduced_motion():
+            return True
         label.setProperty("flash", True)
         label.style().unpolish(label)
         label.style().polish(label)
