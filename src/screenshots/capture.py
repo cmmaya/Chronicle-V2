@@ -1,15 +1,119 @@
+import json
 import logging
+import sqlite3
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from datetime import datetime
-from typing import Optional, Callable, Tuple
+from typing import Optional
 
-from PySide6.QtGui import QShortcut, QKeySequence, QGuiApplication, QScreen, QCursor
-from PySide6.QtWidgets import QWidget, QInputDialog, QLineEdit
-from PySide6.QtCore import QRect
+from PySide6.QtGui import QGuiApplication, QCursor, QImage, QImageWriter
+from PySide6.QtWidgets import QInputDialog, QLineEdit
+from PySide6.QtCore import QIODevice, QRect, QSaveFile
 
+from .. import paths
+from .thumbnails import get_thumbnail, thumbnail_path
 from .snipping import SnippingOverlay
 
 logger = logging.getLogger(__name__)
+
+
+DEFAULT_FORMAT = "webp"
+DEFAULT_QUALITY = 90
+SCREENSHOT_FORMATS = {"webp": "WEBP", "png": "PNG", "jpeg": "JPEG"}
+EXTENSIONS = {"WEBP": ".webp", "PNG": ".png", "JPEG": ".jpg"}
+
+
+def screenshot_format(preference: str) -> str:
+    format_name = SCREENSHOT_FORMATS.get(preference, "WEBP")
+    if format_name == "WEBP" and b"webp" not in QImageWriter.supportedImageFormats():
+        return "JPEG"
+    return format_name
+
+
+def _write_image(image: QImage, path: Path, format_name: str, quality: int):
+    output = QSaveFile(str(path))
+    if not output.open(QIODevice.WriteOnly):
+        raise OSError(f"Could not save screenshot. Check free space and folder permissions: {path}")
+    quality = -1 if format_name == "PNG" else quality
+    if not image.save(output, format_name, quality) or not output.commit():
+        raise OSError(f"Could not save screenshot. Check free space and folder permissions: {path}")
+
+
+def convert_existing_screenshots(db, preference: str, quality: int) -> dict:
+    """Convert tracked PNGs on a worker, switching all matching paths in one transaction."""
+    conn = db.connection
+    format_name = screenshot_format(preference)
+    result = {"converted": 0, "skipped": 0, "failed": 0, "bytes_saved": 0}
+    if format_name == "PNG":
+        return result
+    sources = conn.execute(
+        "SELECT DISTINCT filepath FROM screenshots WHERE lower(filepath) LIKE '%.png'"
+    ).fetchall()
+    for (filepath,) in sources:
+        source = Path(filepath)
+        target = source.with_suffix(EXTENSIONS[format_name])
+        published = False
+        try:
+            original_size = source.stat().st_size
+            image = QImage(str(source))
+            if image.isNull():
+                raise OSError(f"Could not read screenshot: {source}")
+            with TemporaryDirectory(dir=source.parent, ignore_cleanup_errors=True) as directory:
+                staged = Path(directory) / target.name
+                _write_image(image, staged, format_name, quality)
+                savings = original_size - staged.stat().st_size
+                if savings <= 0:
+                    result["skipped"] += 1
+                    continue
+                with conn:
+                    updated = conn.execute(
+                        "UPDATE screenshots SET filepath = ? WHERE filepath = ?",
+                        (str(target), filepath),
+                    ).rowcount
+                    if not updated:
+                        continue
+                    if target.exists():
+                        raise FileExistsError(target)
+                    staged.replace(target)
+                    published = True
+        except (OSError, sqlite3.Error):
+            if published:
+                try:
+                    target.unlink()
+                except OSError:
+                    logger.warning("Could not remove incomplete conversion %s", target, exc_info=True)
+            logger.warning("Could not convert screenshot %s", source, exc_info=True)
+            result["failed"] += 1
+            continue
+
+        result["converted"] += 1
+        try:
+            source.unlink()
+            result["bytes_saved"] += savings
+            thumbnail_path(source).unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove original screenshot or thumbnail %s", source, exc_info=True)
+            result["failed"] += 1
+        get_thumbnail(target, image)
+    return result
+
+
+def _grab_full_screen(screen) -> QImage:
+    """Whole screen as a QImage; on Wayland through grim (Qt gets nothing there)."""
+    from .system_capture import is_wayland, wayland_tools, MISSING_TOOLS
+    if is_wayland():
+        import subprocess
+        tools = wayland_tools()
+        if tools is None:
+            raise RuntimeError(MISSING_TOOLS)
+        output = subprocess.run([tools[1], "-t", "png", "-"], capture_output=True, timeout=10)
+        image = QImage.fromData(output.stdout, "PNG")
+    else:
+        image = screen.grabWindow(0).toImage()
+    if image.isNull():
+        raise RuntimeError("Could not read the screen.")
+    image.setDevicePixelRatio(1)
+    return image
 
 
 class ScreenshotCapture:
@@ -42,24 +146,8 @@ class ScreenshotCapture:
             if screen is None:
                 raise RuntimeError("No se pudo acceder a la pantalla.")
 
-            # Capturar pantalla usando Qt
-            pixmap = screen.grabWindow(0)
-
-            # Convertir a QImage y neutralizar DPR
-            image = pixmap.toImage()
-            image.setDevicePixelRatio(1)
-
-            # Generar nombre de archivo con session_name + timestamp
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            # Limpiar nombre de sesión para usar en nombre de archivo
-            safe_name = session_name.replace(' ', '_')
-            for char in ['/', '\\', ':', '-', '.', ',']:
-                safe_name = safe_name.replace(char, '_')
-            filename = f'{safe_name}_{timestamp}.png'
-            output_path = self.screenshots_path / filename
-
-            # Guardar imagen
-            image.save(str(output_path), "PNG")
+            image = _grab_full_screen(screen)
+            output_path = self._save_image(image, session_name)
 
             logger.info(f'Full screen screenshot saved to {output_path}')
             self._store_metadata(output_path, session_id)
@@ -85,20 +173,14 @@ class ScreenshotCapture:
             if screen is None:
                 raise RuntimeError("No se pudo acceder a la pantalla.")
 
-            # Capturar pantalla completa
-            pixmap = screen.grabWindow(0)
-
-            # Convertir a QImage y neutralizar DPR
-            image = pixmap.toImage()
-            image.setDevicePixelRatio(1)
+            image = _grab_full_screen(screen)
 
             # Recortar la región especificada
             crop_rect = QRect(left, top, width, height)
             cropped = image.copy(crop_rect)
 
             # Guardar imagen
-            output_path = self._get_output_path(label)
-            cropped.save(str(output_path), "PNG")
+            output_path = self._save_image(cropped, label)
 
             logger.info(f'Region screenshot saved to {output_path}')
             self._store_metadata(output_path, session_id)
@@ -115,42 +197,46 @@ class ScreenshotCapture:
         """
         result = {}
 
+        from .system_capture import grab_region_blocking, is_wayland
+        if is_wayland():
+            # Qt cannot read the screen on Wayland: grim + slurp do the work.
+            image = grab_region_blocking()
+            if image is None:
+                return None
+            output_path = self._save_image(image, session_name)
+            logger.info(f'Interactive region screenshot saved to {output_path}')
+            self._store_metadata(output_path, session_id)
+            result['path'] = str(output_path)
+            result['filename'] = output_path.name
+
         def on_region_selected(image_rect: QRect, full_image: 'QImage', output_dir: Path):
             """Callback que se ejecuta cuando el usuario selecciona una región."""
             try:
                 # Recortar la región seleccionada de la imagen original
                 cropped = full_image.copy(image_rect)
 
-                # Generar nombre de archivo con session_name + timestamp
-                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-                # Limpiar nombre de sesión para usar en nombre de archivo
-                # Reemplazar caracteres no válidos en nombres de archivo
-                safe_name = session_name.replace(' ', '_')
-                for char in ['/', '\\', ':', '-', '.', ',']:
-                    safe_name = safe_name.replace(char, '_')
-                filename = f'{safe_name}_{timestamp}.png'
-                output_path = self.screenshots_path / filename
-
-                # Guardar imagen
-                cropped.save(str(output_path), "PNG")
+                output_path = self._save_image(cropped, session_name)
 
                 logger.info(f'Interactive region screenshot saved to {output_path}')
                 self._store_metadata(output_path, session_id)
 
                 # Guardar el resultado (el filename se usará para la descripción después)
                 result['path'] = str(output_path)
-                result['filename'] = filename
+                result['filename'] = output_path.name
 
             except Exception as e:
                 logger.error(f'Failed to save interactive region capture: {str(e)}')
                 result['error'] = str(e)
 
-        # Crear y mostrar el widget de selección de forma modal
-        dialog = SnippingOverlay(
-            on_region_selected=on_region_selected,
-            output_dir=self.screenshots_path
-        )
-        dialog.exec()
+        if not result:
+            # Crear y mostrar el widget de selección de forma modal
+            dialog = SnippingOverlay(
+                on_region_selected=on_region_selected,
+                output_dir=self.screenshots_path
+            )
+            if dialog.full_image.isNull():
+                raise RuntimeError("Could not read the screen.")
+            dialog.exec()
 
         # Después de que el diálogo de selección se cierre, pedir la descripción
         if 'filename' in result:
@@ -160,8 +246,7 @@ class ScreenshotCapture:
 
                 description = self._prompt_for_description(result['filename'])
                 if description:
-                    # Quitar la extensión .png del filename para el archivo de descripción
-                    desc_filename = result['filename'].replace('.png', '')
+                    desc_filename = Path(result['filename']).stem
                     desc_path = self.screenshots_path / f'description_{desc_filename}.txt'
                     desc_path.write_text(description, encoding='utf-8')
                     logger.info(f'Screenshot description saved to {desc_path}')
@@ -205,17 +290,34 @@ class ScreenshotCapture:
             return text.strip()
         return None
 
-    def register_shortcuts(self, parent: QWidget):
-        """Registra los atajos de teclado para capturar pantallas."""
-        # Usar lambda con valores por defecto para evitar problemas de scoping
-        QShortcut(QKeySequence('Ctrl+Shift+S'), parent,
-                  lambda: self.capture_fullscreen(session_name='screenshot'))
-        QShortcut(QKeySequence('Ctrl+Shift+R'), parent,
-                  lambda: self.capture_interactive_region(session_name='screenshot'))
+    def import_image(self, image, session_name: str = 'session', session_id: int = 1) -> str:
+        """Guarda una imagen externa (p. ej. un recorte de Win+Shift+S tomado
+        del portapapeles, BU110) como screenshot de la sesión."""
+        output_path = self._save_image(image, session_name, suffix="_clip")
+        logger.info(f'Clipboard screenshot saved to {output_path}')
+        self._store_metadata(output_path, session_id)
+        return str(output_path)
 
-    def _get_output_path(self, label: str) -> Path:
+    def _save_image(self, image: QImage, label: str, suffix: str = "") -> Path:
+        try:
+            prefs = json.loads(paths.preferences_path().read_text(encoding="utf-8"))
+            format_name = screenshot_format(prefs.get("screenshot_format", DEFAULT_FORMAT))
+            quality = max(1, min(100, int(prefs.get("screenshot_quality", DEFAULT_QUALITY))))
+        except (OSError, ValueError, AttributeError, TypeError, OverflowError):
+            format_name = screenshot_format(DEFAULT_FORMAT)
+            quality = DEFAULT_QUALITY
+
+        safe_label = label.translate(str.maketrans(' /\\:-.,', '_______'))
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        return self.screenshots_path / f'{timestamp}_{label}.png'
+        stem = f"{safe_label}_{timestamp}{suffix}"
+        path = self.screenshots_path / (stem + EXTENSIONS[format_name])
+        counter = 1
+        while any((self.screenshots_path / (path.stem + ext)).exists() for ext in EXTENSIONS.values()):
+            path = self.screenshots_path / (f"{stem}_{counter}" + EXTENSIONS[format_name])
+            counter += 1
+        _write_image(image, path, format_name, quality)
+        get_thumbnail(path, image)
+        return path
 
     def _store_metadata(self, filepath: Path, session_id: int, description: str = None):
         if self.db is None:

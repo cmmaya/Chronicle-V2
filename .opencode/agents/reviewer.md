@@ -90,6 +90,7 @@ Validate:
 5. Documentation
 
 - current_state updated
+- features.md updated for user-facing changes
 - devlog appended
 
 ==================================================
