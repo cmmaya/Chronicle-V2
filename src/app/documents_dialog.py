@@ -526,7 +526,7 @@ class SessionDocumentsDialog(QDialog):
     def showEvent(self, event):
         super().showEvent(event)
         parent = self.parentWidget()
-        if parent is not None and self._scrim is None:
+        if parent is not None and self._scrim is None and not getattr(self, '_embedded', False):
             self._scrim = _Scrim(parent)
             self._scrim.show()
             self._scrim.raise_()

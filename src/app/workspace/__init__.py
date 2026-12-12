@@ -64,8 +64,13 @@ class WorkspaceNavigation:
         if name == 'sessions' and getattr(self, '_workspace_name', 'chat') != 'sessions':
             self._chat_right_visible = not self.right_shell.isHidden()
             self._refresh_workspace_sessions()
+        overview = getattr(self, 'session_overview', None)
+        if overview is not None and name != 'overview':
+            overview.release_notes()
         self._workspace_name = name
         self.workspace_stack.setCurrentIndex(1 if name == 'sessions' else 0)
+        if name == 'overview' and overview is not None:
+            self.workspace_stack.setCurrentWidget(overview)
         self.chat_workspace_button.setChecked(name == 'chat')
         self.sessions_workspace_button.setChecked(name == 'sessions')
         # Keep the original widgets alive: no reconstruction, scope change, draft,
@@ -74,6 +79,25 @@ class WorkspaceNavigation:
             self.right_shell.setVisible(name == 'chat' and getattr(
                 self, '_chat_right_visible', not self.right_shell.isHidden()))
         self._refresh_recording_indicator()
+
+    def _open_session_overview(self, sid):
+        from .overview import SessionOverview
+        self._select_session_by_id(sid)
+        old = getattr(self, 'session_overview', None)
+        if old is not None and old.sid == sid:
+            old.refresh()
+        else:
+            drafts = getattr(self, '_overview_drafts', {})
+            self._overview_drafts = drafts
+            if old is not None:
+                drafts[old.sid] = old.composer.toPlainText()
+                old.release_notes()
+                self.workspace_stack.removeWidget(old)
+                old.deleteLater()
+            self.session_overview = SessionOverview(self, sid)
+            self.session_overview.composer.setPlainText(drafts.get(sid, ''))
+            self.workspace_stack.addWidget(self.session_overview)
+        self._show_workspace('overview')
 
     def _ask_workspace_session(self):
         item = self.workspace_sessions.currentItem()

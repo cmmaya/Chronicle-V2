@@ -498,10 +498,7 @@ class SessionsExplorer(QWidget):
         if sid is None:
             return
         self._opened_session = True
-        # BU245 can replace this destination with the approved overview. Existing
-        # session loading remains intact until then; never reconstruct the dock.
-        self.host._select_session_by_id(sid)
-        self.host._show_workspace('chat')
+        self.host._open_session_overview(sid)
 
     def close(self):
         # Existing Resume workflow closes its browser after resuming capture.
