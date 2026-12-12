@@ -2411,3 +2411,11 @@ Companion design:
 - Updated companion generator, four preview images, saved reference, BU239/BU241,
   current state and design notes. Existing app/runtime remains untouched.
 - Validation: regenerated/inspected comparison board; individual dimensions verified.
+
+## Companion design — Header-only colour and narrower switch (2026-12-12)
+
+- Owner reversed full-view tints: only the top content toolbar carries view colour.
+- Reading surfaces are white. Chat answer text, callout and source link are neutral.
+- Reduced icon switch from 156 to 110 px, keeping selected-state emphasis and unread indicator.
+- Updated generator/four previews and BU239/BU241/current-state/design notes.
+- Generated and visually inspected the comparison board; no runtime changes. BU251 remains future.

@@ -19,11 +19,13 @@ splitting or unsupported playback controls in this narrow shell. Start replaces 
 when idle/stopped according to existing behaviour. This image shows recording only.
 
 The styling uses the approved blue/olive/beige palette, bold sans-serif headings and
-selected italics, softly tinted reading sections, soft borders and minimal elevation.
+selected italics, white reading sections, soft borders and minimal elevation.
 Owner refinement: compact three-icon switch like `reference-compact-switch.png`,
 with tooltips/accessibility names and keyboard navigation required in implementation.
-Notes uses #F8F9F2 olive, Transcript #FAF6F2 beige, Chat #F3F8FA blue; selected segments
-use stronger palette fills. View identity remains understandable through selected
+Owner correction supersedes full-view tinting: colour only the top content toolbar,
+using #ECEEDF for Notes, #D9C4B0 for Transcript and #BBDCE5 for Chat. Reading areas
+remain white; answers use neutral text with no coloured answer blocks. Switch width
+is reduced from 156 to 110 px, with neutral selected-segment emphasis. View identity remains understandable through selected
 icon state/accessibility labels, not colour alone.
 
 Add document beside the switch is a proposed future BU251 control. BU251 is Pending

@@ -31,24 +31,25 @@ def shell(active):
     ui.rect(20,108,57,24,'#ECEEDF',4);label(31,114,'Today',10,'#585A45',500)
     ui.rect(85,108,71,24,'#D9C4B0',4);label(97,114,'CS 451',10,'#584838',500)
     ui.rect(299,116,6,6,'#638071',3);label(313,112,'Local',11,'#625E57')
-    tint={'Notes':'#F8F9F2','Transcript':'#FAF6F2','Chat':'#F3F8FA'}[active]
     accent={'Notes':'#ECEEDF','Transcript':'#D9C4B0','Chat':'#BBDCE5'}[active]
     ui.rect(12,152,396,506,'#08000000',5)
-    ui.rect(12,150,396,506,tint,5,'#DCD6CD')
-    # Compact three-icon switch matching the reference's proportions.
-    ui.rect(24,158,156,34,'#FFFFFF',7,'#D4CEC3')
+    ui.rect(12,150,396,506,'#FFFFFF',5,'#DCD6CD')
+    # View colour belongs only to the top toolbar; reading surfaces stay white.
+    ui.rect(13,151,394,49,accent,4)
+    # Narrow 110 px three-icon switch with equal 34 px segments.
+    ui.rect(24,158,110,34,'#FFFFFF',7,'#D4CEC3')
     for i,name in enumerate(['Notes','Transcript','Chat']):
-        xx=27+i*50
-        if name==active:ui.rect(xx,161,50,28,accent,5)
+        xx=27+i*34
+        if name==active:ui.rect(xx,161,34,28,'#E8E5DF',5)
         color='#494A40' if name==active else '#777168'
-        if name=='Chat':ui.icon(xx+16,166,'chat',color,17)
+        if name=='Chat':ui.icon(xx+9,166,'chat',color,17)
         elif name=='Notes':
-            ui.rect(xx+19,166,12,17,'#FFFFFF',1,color)
-            for yy in [170,174,178]:ui.line(xx+22,yy,xx+28,yy,color)
+            ui.rect(xx+11,166,12,17,'#FFFFFF',1,color)
+            for yy in [170,174,178]:ui.line(xx+14,yy,xx+20,yy,color)
         else:
             for yy in [168,173,178]:
-                ui.rect(xx+15,yy,2,2,color,0);ui.line(xx+20,yy+1,xx+32,yy+1,color)
-        if name=='Chat' and active!='Chat':ui.rect(xx+35,164,5,5,'#63858F',2)
+                ui.rect(xx+8,yy,2,2,color,0);ui.line(xx+13,yy+1,xx+25,yy+1,color)
+        if name=='Chat' and active!='Chat':ui.rect(xx+25,164,4,4,'#625E57',2)
     # Planned BU251 affordance: attaches a document to the current session.
     ui.rect(268,158,126,34,'#FFFFFF',5,'#D8D0C5')
     ui.icon(278,167,'import','#625E57',15);label(300,169,'Add document',10,'#625E57',500)
@@ -56,7 +57,7 @@ def shell(active):
     ui.rect(16,675,388,67,'#FAF9F7',6,'#DED8CF')
     label(30,687,'Ask this session…',13,'#777168')
     ui.icon(29,719,'plus',size=14)
-    ui.rect(364,704,27,27,'#BBDCE5',5);ui.icon(369,709,'arrow','#3D5962',17)
+    ui.rect(364,704,27,27,'#E9E5DE',5);ui.icon(369,709,'arrow','#625E57',17)
     return im
 
 
@@ -68,13 +69,13 @@ def notes():
     for lead,body in [('The problem','Replicas must agree on one ordered log, even when messages arrive late.'),
                       ('Raft in practice','A leader coordinates writes. A majority must acknowledge each committed entry.'),
                       ('Remember','A timeout is a suspicion of failure, not proof that a node is down.')]:
-        label(30,y,lead,12,'#596047',600)
+        label(30,y,lead,12,'#49473F',600)
         y=tabs.paragraph(30,y+24,356,body,13)+23
-    ui.rect(30,546,356,53,'#F6F6EE',4)
-    label(42,557,'Revisit after class',11,'#596047',600)
+    ui.rect(30,546,356,53,'#F8F7F4',4)
+    label(42,557,'Revisit after class',11,'#49473F',600)
     label(42,577,'What happens during a network partition?',11,'#625E57',italic=True)
     ui.line(30,615,386,615,'#EEEAE3');label(30,633,'Saved just now',10,'#777168')
-    ui.rect(302,624,84,25,'#ECEEDF',4);label(318,630,'Enhance',11,'#585A45',500)
+    ui.rect(302,624,84,25,'#F1EFEB',4);label(318,630,'Enhance',11,'#585A45',500)
     return im
 
 
@@ -86,10 +87,10 @@ def transcript():
           ('18:04','Lecturer','Only the side that can reach a majority can commit new entries. The minority has to wait.')]
     y=274
     for time,name,body in rows:
-        fill='#EDF5F7' if name=='Moncho' else '#FAF8F5'
+        fill='#F6F5F2' if name=='Moncho' else '#FFFFFF'
         height=114 if name=='Lecturer' else 92
-        ui.rect(30,y,356,height,fill,4,'#DFE7E8' if name=='Moncho' else '#E6DFD6')
-        label(42,y+12,name,11,'#3D5962' if name=='Moncho' else '#705B49',600)
+        ui.rect(30,y,356,height,fill,4,'#E3DFD8')
+        label(42,y+12,name,11,'#625E57',600)
         label(330,y+12,time,10,'#777168')
         tabs.paragraph(42,y+39,332,body,13)
         y+=height+12
@@ -99,18 +100,18 @@ def transcript():
 
 def chat():
     im=shell('Chat')
-    ui.rect(30,214,356,37,'#EDF5F7',4)
-    label(42,226,'Heard in lecture · 17:51',11,'#3D5962',500)
+    ui.rect(30,214,356,37,'#F6F5F2',4)
+    label(42,226,'Heard in lecture · 17:51',11,'#625E57',500)
     ui.rect(30,266,356,70,'#F6F2EC',4,'#E8E0D6')
     tabs.paragraph(42,280,332,'During a partition, can both sides accept writes?',14)
     label(30,359,'Chronicle',13,weight=600)
     label(122,361,'From this session',10,'#777168')
     y=tabs.paragraph(30,394,356,'Only the side with a majority can commit new writes.',15,weight=500)+17
     y=tabs.paragraph(30,y,356,'This prevents two leaders from committing conflicting entries. The minority waits until it can reconnect.',13)+20
-    ui.rect(30,y,356,58,'#F5F5EA',4)
-    label(42,y+11,'Key idea',11,'#596047',600)
+    ui.rect(30,y,356,58,'#FFFFFF',4)
+    label(42,y+11,'Key idea',11,'#49473F',600)
     label(42,y+32,'Safety first; availability may be reduced.',11,'#625E57',italic=True)
-    label(30,y+78,'↗ Transcript · 18:04',11,'#3D5962',500)
+    label(30,y+78,'↗ Transcript · 18:04',11,'#625E57',500)
     label(30,633,'Copy    ·    Retry',10,'#777168')
     return im
 
