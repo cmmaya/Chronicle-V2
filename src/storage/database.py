@@ -1092,6 +1092,32 @@ class Database:
         except sqlite3.Error as e:
             raise DatabaseError(f'Session creation failed: {str(e)}')
 
+    def get_calendar_session(self, provider: str, account: str,
+                             occurrence: str) -> Optional[Dict[str, Any]]:
+        """Look up a linked session without creating one."""
+        row = self.connection.execute(
+            'SELECT * FROM sessions WHERE calendar_provider = ? AND calendar_account = ? '
+            'AND calendar_occurrence = ?', (provider, account, occurrence)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def prepare_calendar_session(self, provider: str, account: str, occurrence: str,
+                                 name: str, description: str) -> int:
+        """Create the empty session once, preserving subsequent local edits."""
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (provider, account, occurrence)):
+            raise ValueError('A calendar event needs a provider, account and occurrence ID.')
+        conn = self.connection
+        with conn:
+            conn.execute(
+                'INSERT INTO sessions (name, description, start_time, status, calendar_provider, '
+                'calendar_account, calendar_occurrence) VALUES (?, ?, ?, ?, ?, ?, ?) '
+                'ON CONFLICT (calendar_provider, calendar_account, calendar_occurrence) DO NOTHING',
+                (name.strip() or 'Calendar event', description, int(datetime.now().timestamp()),
+                 'prepared', provider, account, occurrence),
+            )
+            return self.get_calendar_session(provider, account, occurrence)['id']
+
     def get_session(self, session_id: int) -> Optional[Dict[str, Any]]:
         """Return one session row, or None if it doesn't exist."""
         try:

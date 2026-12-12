@@ -250,6 +250,7 @@ class SessionManager:
         self._recover_after_restart()
 
         # Active session
+        self._starting_session = threading.Lock()
         self.current_session: Optional[Session] = None
         self.current_timeline: Optional[Timeline] = None
 
@@ -668,13 +669,15 @@ class SessionManager:
             f'Imported {path.name} as session {session_id} ({len(paragraphs)} paragraphs)')
         return session
 
-    def load_session(self, session_id: int, with_capture: bool = True) -> Session:
+    def load_session(self, session_id: int, with_capture: bool = True,
+                     *, enable_live_transcription: bool = True) -> Session:
         """Load an existing session from database.
 
         Args:
             session_id: Database session ID
             with_capture: Also build its recorder and screenshot capture (only
                 needed to record into it again)
+            enable_live_transcription: Attach the live callback when recording
 
         Returns:
             Loaded Session instance
@@ -710,7 +713,8 @@ class SessionManager:
                 str(session_path),
                 vad_aggressiveness=self.vad_aggressiveness,
                 vad_threshold=self.vad_threshold,
-                live_transcription_callback=None if light else self._live_callback_for(session_id),
+                live_transcription_callback=(self._live_callback_for(session_id)
+                                             if enable_live_transcription and not light else None),
                 on_status=self._on_audio_status
             )
             self._apply_muted_sources(session)
@@ -729,7 +733,8 @@ class SessionManager:
         return session
 
     def start_session(self, name: str, auto_record: bool = True, enable_live_transcription: bool = True,
-                      processing_mode: Optional[str] = None) -> Session:
+                      processing_mode: Optional[str] = None,
+                      *, prepared_session_id: Optional[int] = None) -> Session:
         """Create and start a new session.
 
         Args:
@@ -738,25 +743,66 @@ class SessionManager:
             enable_live_transcription: Whether to enable live transcription
             processing_mode: Live, Light or Live (cloud) (BU180); None keeps
                 the Settings engine and stores no mode
+            prepared_session_id: Start recording into an existing calendar session
 
         Returns:
             Started Session instance
         """
-        if processing_mode == PROCESSING_LIGHT:
-            enable_live_transcription = False
-        session = self.create_session(name, enable_live_transcription=enable_live_transcription,
-                                      processing_mode=processing_mode)
-        session.start()
-        self.current_session = session
+        if not self._starting_session.acquire(blocking=False):
+            raise RuntimeError('A recording is already starting.')
+        try:
+            if self.current_session and self.current_session.status in (
+                Session.STATUS_ACTIVE, Session.STATUS_PAUSED,
+            ):
+                raise RuntimeError('Stop the current session before starting another.')
+            enable_live_transcription = enable_live_transcription and processing_mode != PROCESSING_LIGHT
+            if prepared_session_id is not None:
+                return self._start_prepared_session(prepared_session_id, processing_mode,
+                                                    enable_live_transcription)
+            session = self.create_session(name, enable_live_transcription=enable_live_transcription,
+                                          processing_mode=processing_mode)
+            session.start()
+            self.current_session = session
+            if enable_live_transcription:
+                self._worker.preload()
+            if auto_record:
+                self.start_recording(label='main')
+            self._sync_priority()
+            self._update_status(f'Started session {session.id}: {session.name}')
+            return session
+        finally:
+            self._starting_session.release()
 
-        # Load the speech model while the first chunk is being recorded.
-        if enable_live_transcription:
-            self._worker.preload()
+    def _start_prepared_session(self, session_id, processing_mode, enable_live_transcription):
+        row = self.db.get_session(session_id)
+        if not row or row['status'] != Session.STATUS_PREPARED:
+            raise ValueError('This calendar session has already started or was removed.')
 
-        # Auto-start recording if enabled
-        if auto_record:
+        previous_session, previous_timeline = self.current_session, self.current_timeline
+        session = None
+        try:
+            if processing_mode is not None:
+                self.set_session_processing_mode(session_id, processing_mode)
+            session = self.load_session(session_id, enable_live_transcription=enable_live_transcription)
+            session.start()
+            self.db.update_session(session_id, start_time=int(session.start_time.timestamp()))
+            self.current_timeline = Timeline(session_id, session.start_time)
+            self.current_session = session
+            if enable_live_transcription:
+                self._worker.preload()
             self.start_recording(label='main')
-
+        except Exception:
+            if session is not None:
+                try:
+                    session.dual_recorder.stop()
+                except Exception:
+                    logger.exception('Could not stop the recorder after a failed calendar start')
+            self.current_session, self.current_timeline = previous_session, previous_timeline
+            self._worker.forget_session(session_id)
+            self.db.update_session(session_id, status=Session.STATUS_PREPARED,
+                                   start_time=row['start_time'])
+            self._sync_priority()
+            raise
         self._sync_priority()
         self._update_status(f'Started session {session.id}: {session.name}')
         return session

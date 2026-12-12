@@ -752,6 +752,8 @@ class _RecordingSessionManager(TemplateSessionManager):
         def make_processor(session_path, db):
             session_path = Path(session_path)
             language = self._session_language(session_path)
+            if self._starting_language is not None:
+                language = self._store_session_language(session_path)
             return processor_factory(str(session_path), db=db,
                                      engine=LanguageHintEngine(get_engine(), language))
 
@@ -772,16 +774,13 @@ class _RecordingSessionManager(TemplateSessionManager):
         finally:
             self._starting_language = None
 
-    def create_session(self, *args, **kwargs):
-        session = super().create_session(*args, **kwargs)
-        if self._starting_language is not None:
-            file = session.session_path / "transcription_language.json"
-            language = self._starting_language or None
-            temporary = file.with_suffix(".tmp")
-            temporary.write_text(json.dumps(language), encoding="utf-8")
-            temporary.replace(file)
-            session.transcription_processor.engine.language = language
-        return session
+    def _store_session_language(self, session_path):
+        file = session_path / "transcription_language.json"
+        language = self._starting_language or None
+        temporary = file.with_suffix(".tmp")
+        temporary.write_text(json.dumps(language), encoding="utf-8")
+        temporary.replace(file)
+        return language
 
     def _live_callback_for(self, session_id):
         # BU180: Live forces this computer, Live (cloud) the cloud service.
@@ -3639,6 +3638,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if not theme.is_pixel():
             self._build_empty_chat_state(layout)
         layout.addLayout(input_bar_container, 0)
+        self.chat_calendar = QWidget()
+        self.chat_calendar.setLayout(QVBoxLayout())
+        self.chat_calendar.layout().setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.chat_calendar)
+        self.chat_calendar.hide()
         self.home_actions = QWidget()
         actions = QHBoxLayout(self.home_actions)
         actions.addStretch()
@@ -3750,6 +3754,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._empty_chat_shown = empty
         if hasattr(self, 'home_actions'):
             self.home_actions.setVisible(empty)
+        if hasattr(self, "chat_calendar"):
+            self.chat_calendar.setVisible(empty and self.chat_calendar.layout().count() > 0)
         if hasattr(self, "chat_input_bar"):
             self.chat_input_bar.setFixedHeight(124 if empty else 74)
         self._answer_scroll_area.setVisible(not empty)
@@ -5216,21 +5222,21 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._refresh_recording_indicator()
         self._sync_companion()  # BU223
 
-    def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None, transcription_language=None):
+    def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None,
+                          transcription_language=None, *, prepared_session_id=None):
         """Start a session, attaching ``documents`` (already extracted
         ``ExtractedDocument``s from the Start Session popover) in the
         popover's processing ``mode`` (BU180)."""
         try:
-            # Clear live transcription display for new session
-            self._clear_transcription_view()
-
             session_name = (session_name or '').strip() or default_session_name()
 
             # Start session via manager (auto-starts recording)
             enable_live = self.live_transcription_action.isChecked() and mode != PROCESSING_LIGHT
+            options = {} if prepared_session_id is None else {'prepared_session_id': prepared_session_id}
             self.session_manager.start_session(session_name, auto_record=True, enable_live_transcription=enable_live,
                                                processing_mode=mode,
-                                               transcription_language=transcription_language)
+                                               transcription_language=transcription_language, **options)
+            self._clear_transcription_view()
             
             # Update UI
             self._update_ui_state()
@@ -5250,10 +5256,29 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 self._update_scope_label()
                 self._load_session_transcripts_for_current_session(allow_live=True)
             
+            return active_session
         except Exception as e:
             self._on_status_update(f'Failed to start session: {str(e)}', is_error=True)
             QMessageBox.critical(self, 'Error', f'Failed to start session: {str(e)}')
     
+    def _start_calendar_recording(self, session_id):
+        """Start the linked session with the same preferences as quick record."""
+        active = self.session_manager.get_active_session()
+        if active is not None and active.status in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED):
+            if active.id != session_id:
+                self._on_status_update('Stop the current session before starting another.', is_error=True)
+                return False
+        else:
+            started = self._on_start_session(
+                mode=default_processing_mode(self._read_preferences()),
+                transcription_language=self._get_preference('transcription_language'),
+                prepared_session_id=session_id,
+            )
+            if started is None:
+                return False
+        self._open_session_overview(session_id)
+        return True
+
     def _attach_start_documents(self, session, documents) -> int:
         """Store the popover's documents on the new session; returns how many."""
         if session is None or not documents:

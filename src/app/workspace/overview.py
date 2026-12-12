@@ -1,6 +1,7 @@
 """Selected A overview, retained source destinations and compact session history."""
 from datetime import datetime
 import re
+from ..session import Session
 from PySide6.QtCore import Qt, QEvent, QTimer, QSize
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -127,6 +128,9 @@ class SessionOverview(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout()
         top.addWidget(label(self.row['name'], 'font-size: 28px; font-weight: 700;'), 1)
+        self.record_button = QPushButton('Start recording')
+        self.record_button.clicked.connect(lambda: self.host._start_calendar_recording(self.sid))
+        top.addWidget(self.record_button)
         library = QPushButton('Sessions')
         library.clicked.connect(lambda: self.host._show_workspace('sessions'))
         top.addWidget(library)
@@ -164,10 +168,8 @@ class SessionOverview(QWidget):
         properties = QFrame()
         pl = QVBoxLayout(properties)
         pl.addWidget(label('Session details', f'font-weight: 700; font-size: 16px; background: {theme.semantic("olive")}; padding: 6px;'))
-        started = datetime.fromtimestamp(self.row['start_time'])
-        duration = max(0, int(((self.row.get('end_time') or self.row['start_time']) - self.row['start_time']) / 60))
-        folder = self.db.get_folder(self.row['folder_id']) if self.row.get('folder_id') else None
-        pl.addWidget(label(f"{started:%B %d, %Y · %H:%M}\n{duration} minutes · {self.row.get('status', 'unknown')}\n{(folder or {}).get('name', 'No folder')}\n{self.row.get('speaker_count', 0)} speakers"))
+        self.session_details = label('')
+        pl.addWidget(self.session_details)
         rail_layout.addWidget(properties)
         rail_layout.addWidget(self.card('Documents', 'beige'))
         history = QFrame(); hl = QVBoxLayout(history)
@@ -213,6 +215,7 @@ class SessionOverview(QWidget):
 
     def refresh_sources(self):
         if not self.isVisible(): return
+        self.refresh_recording()
         for name, preview in self.previews.items():
             text = self.preview_text(name)
             limit = 650 if name == 'Summary' else 230
@@ -298,7 +301,28 @@ class SessionOverview(QWidget):
         docs = self.db.list_session_documents(self.sid)
         return '\n'.join(d.get('name') or d.get('filename') or 'Document' for d in docs) or 'No documents yet. Open Documents to manage this session’s files.'
 
+    def refresh_recording(self):
+        row = self.db.get_session(self.sid)
+        if row is None:
+            self.record_button.hide()
+            return
+        self.row = row
+        self.record_button.setVisible(row['status'] == Session.STATUS_PREPARED)
+        active = self.host.session_manager.get_active_session()
+        busy = active is not None and active.status in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
+        self.record_button.setEnabled(not busy)
+        self.record_button.setToolTip('Stop the current recording first.' if busy else '')
+        started = datetime.fromtimestamp(row['start_time'])
+        duration = max(0, int(((row.get('end_time') or row['start_time']) - row['start_time']) / 60))
+        folder = self.db.get_folder(row['folder_id']) if row.get('folder_id') else None
+        timing = ('Ready to record' if row['status'] == Session.STATUS_PREPARED
+                  else f"{started:%B %d, %Y · %H:%M}\n{duration} minutes · {row['status']}")
+        self.session_details.setText(
+            f"{timing}\n{(folder or {}).get('name', 'No folder')}\n{row.get('speaker_count', 0)} speakers"
+        )
+
     def refresh(self):
+        self.refresh_recording()
         for name, preview in self.previews.items():
             text = self.preview_text(name)
             preview.setText(text[:650 if name == 'Summary' else 230] + ('…' if len(text) > (650 if name == 'Summary' else 230) else ''))

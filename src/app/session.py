@@ -15,6 +15,7 @@ class Session:
     session state.
     """
     
+    STATUS_PREPARED = 'prepared'
     STATUS_ACTIVE = 'active'
     STATUS_PAUSED = 'paused'
     STATUS_STOPPED = 'stopped'

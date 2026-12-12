@@ -44,6 +44,19 @@ class WorkspaceNavigation:
         if hasattr(self, '_empty_chat_heading'):
             self._empty_chat_heading.setText(self._home_greeting())
 
+    def _set_chat_calendar_occurrences(self, occurrences):
+        """Display provider-supplied (occurrence, can_start) pairs in Chat."""
+        from .calendar_session import CalendarSessionActions
+
+        layout = self.chat_calendar.layout()
+        while layout.count():
+            widget = layout.takeAt(0).widget()
+            widget.hide()
+            widget.deleteLater()
+        for event, can_start in occurrences:
+            layout.addWidget(CalendarSessionActions(self, event, can_start=can_start))
+        self.chat_calendar.setVisible(layout.count() > 0 and self._chat_is_empty())
+
     def _build_sessions_workspace(self):
         from .sessions import SessionsExplorer
         self.sessions_explorer = SessionsExplorer(self)
