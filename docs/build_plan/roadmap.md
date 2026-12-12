@@ -34,7 +34,7 @@ Use this order for redesign work. BU239 and BU240 produce previews only. An owne
   playback controls. Transcript timestamps can still navigate transcript text.
 
 - [BU251](BU251.md) — Add documents to the companion's session (Lane B, 🟡).
-  Pending; requires BU148, BU241 and BU248. Future companion Add document control;
+  Pending; requires BU148, BU241 and BU248. Future attachments through the existing companion +;
   static mockups do not implement upload/attachment behaviour.
 
 ## Phase P — PRIORITY: Companion window and new UI (owner decision, 2026-12-07)
