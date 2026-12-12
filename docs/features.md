@@ -41,6 +41,15 @@ All saved conversations remain in the sidebar, with the selected session's first
 The sidebar shows recording state, session name and elapsed time in both workspaces;
 browsing older sessions does not redirect the companion or interrupt capture.
 
+**Calendar session preparation (BU246, owner check pending).** On a Chat agenda
+event, **Prepare session** opens a local session with the event name and
+description. Add meeting files in the overview's **Documents** view. **Start
+recording** on the overview or the event records into that session, with the
+same files after a restart or a retry. Quick start on an unprepared event uses
+its name. Recurring occurrences and different connected accounts have separate
+sessions. Browsing events creates no sessions. Connecting accounts and loading
+the real agenda require BU247.
+
 **Sessions explorer (BU244, owner check pending).** **List / Cards** share the
 same left folder explorer. **All sessions** includes unfiled sessions; named
 folders filter in place and there is no Unfiled sidebar row. Search session

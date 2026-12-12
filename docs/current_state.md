@@ -2,6 +2,13 @@
 
 ## Execution Status
 
+- **BU246 — Prepare calendar sessions and reuse on record: Done (owner check pending, 2026-12-12)**.
+  Claim `b18486e`,
+  schema 18 `55a7c8e`, implementation `8c8d943`. Chat agenda fixture actions
+  prepare or record into one local session per provider, account and occurrence.
+  An existing recording stays active while another event is prepared. See
+  `docs/build_plan/BU246.md` for validation and pending desktop checks.
+
 - **BU245 — Session overview and focused views: Done (owner check pending, 2026-12-12)**.
   Claim `3d19e39`, schema migration `268b3fe`, implementation and 20 actual Qt
   captures `cc7b64e`. Sessions opens overview A with editable description,
@@ -586,13 +593,10 @@ None
 - BU186 - **Settings > AI** (replaces the "Model" and "API Key" pages; `SettingsDialog.PAGES` has "AI"). Preferences: `ai_provider`, `ai_base_urls` {service: url}, `ai_models` {service: main model; OpenRouter keeps using `selected_model`}, `ai_task_models` {service: {summary|assistant|live_answer|vision: model}}, `ai_temperature` (None = per-feature default), `assistant_custom_instructions`. `settings_dialog.apply_ai_preferences(prefs)` (called from `MainWindow._load_preferences` and after each change) sets `config.set_ai_provider`, `config.AI_BASE_URLS` (read by `config.get_ai_base_url(name)`: setting > `url_env` > default), `config.TASK_MODELS` (non-OpenRouter: main model for every task, detector follows live_answer; OpenRouter: only explicit overrides, detector untouched), `config.AI_TEMPERATURE`, `config.ASSISTANT_CUSTOM_INSTRUCTIONS`. Keys: `secrets.get/set/clear_provider_key(name)` (keyring user = service name; OpenRouter keeps user `openrouter`, so upgrades keep the key; env var still wins) and `providers.provider_api_key` uses them. `check_ai_connection(name, key, url)` runs on `AiConnectionThread` (OpenRouter: key check, model list = ALLOWED_MODELS; others: `/models`). Routing: summaries via `OpenRouterClient(task="summary")` (fallback model only on OpenRouter without an override), assistant `task="assistant"`, live answers `task="live_answer"` (`AssistantQueryThread(task=)`, `ask_async(task=)`), detector `task="live_detector"`, screenshots `task="vision"`. `MISSING_KEY_MESSAGE` now says "Settings > AI".
 
 
-## Coordination checkpoint — 2026-12-12, worker usage limit
-- BU239 completed/pushed `9aaee7a`; BU240 claim `b9f4779`, completion `b7b9707`.
-- BU241 claim `e3a0a09` is pushed; implementation remains **In Progress**, not complete.
-- Worker chat `01a26968-a083-7070-8fa2-7a80b8b1ced9` stopped with an account usage-limit error. No duplicate worker should claim BU241.
-- Uncommitted implementation is preserved in `/tmp/chronicle-uiux-BU241`; tracked patch backup `/tmp/chronicle-bu241-interrupted.patch`, new-file backup `/tmp/chronicle-bu241-new-files.tar.gz`. Main checkout owner changes untouched.
-- Changes cover theme mapping, semantic tokens/ui_kit, General theme controls and companion styling/accessibility. Review and finish before marking Done; no runtime dependent started.
-- Latest worker validation `/tmp/bu241-verified2.log`: 115 passed. Coordinator separately reran `tests/test_bu241.py` : **22 passed in 1.80s**. Temporary headless configuration `/tmp/chronicle-bu241-alsa.conf`: `pcm.!default { type null }`, `ctl.!default { type hw card 999 }`; use `ALSA_CONFIG_PATH` and `QT_QPA_PLATFORM=offscreen` to avoid PortAudio discovery stalls.
-- Baseline unchanged BU240 suite log `/tmp/bu241-baseline-full.log`: 1687 passed, 5 skipped, 6 failed, 2 collection errors, 43 subtests. Failures concern single-instance/socket permissions and Calendar OAuth socket permissions; errors require populated local database and PulseAudio. Modified suite crashed in Qt garbage collection; attribution/comparison remains unfinished. Do not claim full-suite pass.
-- Resume BU241 worker after usage becomes available; review diff, finish legacy native styling and baseline comparison, rerun targeted/full validation, render/inspect both modes, update BU/index/features/current state/devlog and push small commits. Then create BU242 independent chat, followed serially by BU243, BU244, BU245, BU246, BU248, BU249 (shared-file serialization). BU247 remains blocked on real OAuth/provider setup. Skip BU229/230, BU250/251 and archived cloud/mobile.
-- Two-hour continuation heartbeat `5a09025e-0155-4d68-a603-ac4a6e193d61` deleted because account usage requires external availability; no automatic continuation is currently scheduled. Real Windows/hardware owner checks remain pending.
+## Coordination checkpoint — 2026-12-12
+
+- BU246 worker chat `01a26c20-f01e-7a21-97c0-c8924c26e09a`, isolated clone
+  `/tmp/chronicle-uiux-BU246`, implementation `8c8d943`.
+- Next eligible redesign work is BU248, then BU249. BU247 awaits the required
+  OAuth/provider setup and its BU200 prerequisite. BU250 and BU251 are deferred
+  desktop work outside this redesign coordination.

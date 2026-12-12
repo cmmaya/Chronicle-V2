@@ -2653,3 +2653,19 @@ Companion design:
 - Schema 17 preserves existing sessions and defaults the description to empty.
   Light and Dark Qt captures, full-suite limitations and pending Windows owner
   checks are documented in `src/app/workspace/validation/BU245.md`.
+
+## 2026-12-12 — BU246 · Prepare calendar sessions and reuse on record
+
+- Schema 18 stores a unique provider, account and occurrence key. Preparing an
+  event opens its existing or newly created overview. Uploaded Documents and
+  local edits stay with that session through restart, recording and retry.
+- Both agenda and overview actions use the regular recording preferences.
+  Attempting to start while another session is recording or paused leaves that
+  capture alone. A startup exception restores the prepared session for retry.
+- Fixture agenda actions create sessions only in response to Prepare or Start.
+  Live providers and actual agenda retrieval are part of BU247. Desktop owner
+  checks are listed in `docs/build_plan/BU246.md`.
+- Targeted tests passed 3 and the related run passed 39 with 1 skip. Full
+  headless pytest reported 1,742 passed, 20 failed, 9 skipped, 2 collection
+  errors and 43 passing subtests. Failure and error IDs match the BU245
+  baseline. Done (owner check pending).
