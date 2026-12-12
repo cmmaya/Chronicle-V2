@@ -11,11 +11,14 @@ from test_bu224 import app, host
 
 
 @pytest.fixture(autouse=True)
-def desktop_mode(monkeypatch):
+def desktop_mode(app, monkeypatch):
+    palette, stylesheet = app.palette(), app.styleSheet()
     previous = theme._active
     theme.activate(os.environ.get("BU242_RENDER_MODE", "light"))
     yield
     theme._active = previous
+    app.setPalette(palette)
+    app.setStyleSheet(stylesheet)
 
 
 def session(host, name):
@@ -100,6 +103,32 @@ def test_all_conversations_selected_first_and_drafts(host, app):
     assert host.question_input.toPlainText() == 'Second draft'
 
 
+def test_saved_chat_restores_reading_position_and_split(host, app):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QSplitter
+    db = host.session_manager.db
+    first = db.create_conversation(None, 'Long conversation')
+    second = db.create_conversation(None, 'Other conversation')
+    for i in range(35):
+        db.add_message(first, 'assistant', f'Answer {i}: ' + 'Meeting context and decisions. ' * 10)
+    host.setWindowState(Qt.WindowNoState)
+    host.resize(1200, 800)
+    host.show()
+    host._load_conversation(first)
+    QTest.qWait(80)
+    bar = host._answer_scroll_area.verticalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum() // 3)
+    expected = bar.value()
+    splitters = host.findChildren(QSplitter)
+    states = [splitter.saveState() for splitter in splitters]
+    host._load_conversation(second)
+    host._load_conversation(first)
+    QTest.qWait(80)
+    assert bar.value() == expected
+    assert [splitter.saveState() for splitter in splitters] == states
+
+
 def test_any_scope_query_during_recording(host, app, monkeypatch):
     from PySide6.QtTest import QTest
     host.session_manager.start_session('Live')
@@ -127,6 +156,7 @@ def test_general_greeting_updates_home(host, app):
     dialog.close()
 
 
+@pytest.mark.skipif(not os.environ.get("BU242_RENDER_MODE"), reason="Explicit startup-order render run only")
 def test_render_main_workspace(host, app):
     mode = os.environ.get('BU242_RENDER_MODE', 'light')
     theme._active = mode

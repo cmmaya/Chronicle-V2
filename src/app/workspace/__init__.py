@@ -1,10 +1,28 @@
 """Main workspace navigation, deliberately independent of live capture."""
 from datetime import datetime
-from PySide6.QtGui import QPainter, QColor
+from PySide6.QtGui import QPainter, QColor, QPixmap, QIcon
 from .. import theme
+from ... import paths
+import re
 from ..pixel_widgets import PixelPanel
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QInputDialog, QSplitter
+
+
+def semantic_icon(filename):
+    """Reuse shipped sans-serif icons with the current readable text colour."""
+    from PySide6.QtSvg import QSvgRenderer
+    path = paths.asset_path("themes", "boring_corporate", "icons", filename)
+    if not path.is_file():
+        return None
+    source = re.sub(r"#[0-9A-Fa-f]{6}\b", theme.semantic("text"), path.read_text())
+    renderer = QSvgRenderer(source.encode())
+    pixmap = QPixmap(48, 48)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    return QIcon(pixmap)
 
 
 class WorkspaceSidebar(PixelPanel):

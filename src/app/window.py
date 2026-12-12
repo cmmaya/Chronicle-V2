@@ -961,7 +961,7 @@ class FolderSidebar(QListWidget):
         self.session_dropped.emit(session_id, None if key == "unfiled" else key)
 
 
-from .workspace import WorkspaceNavigation, WorkspaceSidebar
+from .workspace import WorkspaceNavigation, WorkspaceSidebar, semantic_icon
 
 
 class MainWindow(WorkspaceNavigation, QMainWindow):
@@ -2684,6 +2684,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     def _make_icon(self, filename: str) -> QIcon:
         """Load a pixel SVG icon from src/assets/pixel."""
         try:
+            if not theme.is_pixel():
+                icon = semantic_icon(filename)
+                if icon is not None:
+                    return icon
             return QIcon(asset_path(filename))
         except Exception:
             return QIcon()
@@ -3173,7 +3177,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             history_layout.setContentsMargins(0, 18, 0, 0)
             history_layout.setSpacing(2)
             layout.addSpacing(6)
-        history_layout.addWidget(PixelSectionTitle("PAST CONVERSATIONS", alt=True))
+        history_label = QLabel("Conversations")
+        history_label.setStyleSheet("font-size: 12px; font-weight: 600; letter-spacing: 0px;")
+        history_layout.addWidget(history_label)
 
         self.conversations_list = QListWidget()
         self.conversations_list.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -3266,6 +3272,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         """
         self._sidebar_collapsed = collapsed
 
+        self.chat_workspace_button.setText("C" if collapsed else "Chat")
+        self.sessions_workspace_button.setText("S" if collapsed else "Sessions")
+        self.recording_indicator.setVisible(True)
         if collapsed:
             self.left_shell.setMinimumWidth(self._sidebar_collapsed_width)
             self.left_shell.setMaximumWidth(self._sidebar_collapsed_width)
@@ -3611,7 +3620,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.home_actions.setVisible(self._chat_is_empty())
         self.chat_input_bar.setFixedHeight(124 if self._chat_is_empty() else 74)
         if not theme.is_pixel():
-            layout.addWidget(self._empty_chat_bottom, 1)
+            layout.addWidget(self._empty_chat_bottom, 3)
 
         self.candidate_group = PixelPanel(inner=True)
         candidate_layout = QVBoxLayout(self.candidate_group)
@@ -3676,7 +3685,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._empty_chat_heading.setAlignment(Qt.AlignCenter)
         self._empty_chat_heading.setStyleSheet(theme.NATIVE_QSS + (
             f"QLabel {{ color: {theme.semantic('text')}; background: transparent; border: none;"
-            f" font-family: '{theme.display_font_family()}'; font-size: 28px;"
+            f" font-family: '{theme.display_font_family()}'; font-size: 25px;"
             " font-weight: 400; padding-bottom: 22px; }"))
         self._empty_chat_bottom = QWidget()
         self._empty_chat_bottom.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
