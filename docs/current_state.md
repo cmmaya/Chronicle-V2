@@ -8,7 +8,9 @@
   Preference controls apply together with Save. Closing a changed draft offers
   Save, Discard or Keep editing. Separate account, key, cleanup and template
   actions apply when explicitly invoked. Validation and native checks are in
-  `docs/build_plan/BU248.md`.
+  `docs/build_plan/BU248.md`. Triage commit `af134fe` preserves edits when
+  switching answer modes, guards AI connection discovery and opens the workspace
+  layout menu over Settings. Legacy test updates require a scope decision.
 
 - **BU246 — Prepare calendar sessions and reuse on record: Done (owner check pending, 2026-12-12)**.
   Claim `b18486e`,
@@ -604,7 +606,8 @@ None
 ## Coordination checkpoint — 2026-12-12
 
 - Active worker for BU248 is chat `01a26c2b-6f2c-70f1-80ca-ef13a7c99777`,
-  isolated clone `/tmp/chronicle-uiux-BU248`, latest implementation `658f01c`.
-- Next eligible redesign work is BU249. BU247 awaits the required
+  isolated clone `/tmp/chronicle-uiux-BU248`, latest implementation `af134fe`.
+- BU249 stays queued while the coordinator reviews the BU248 legacy test scope.
+  BU247 awaits the required
   OAuth/provider setup and its BU200 prerequisite. BU250 and BU251 are deferred
   desktop work outside this redesign coordination.

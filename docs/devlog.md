@@ -2684,3 +2684,12 @@ Companion design:
   additional failures assert superseded Settings behavior or use fixtures
   without a draft. Native desktop checks remain open in
   `docs/build_plan/BU248.md`.
+
+### BU248 follow-up triage
+
+- Preserved answer-mode edits on selection changes, limited quiet AI discovery
+  to local addresses and kept the layout menu above Settings.
+- 35 targeted tests passed. Full pytest reported 1,733 passed, 45 failed,
+  9 skipped and 2 collection errors. Its failure and error IDs matched the
+  prior BU248 run. The BU spec lists all 25 additional failures by group.
+  BU249 remains queued while the coordinator reviews the legacy test scope.
