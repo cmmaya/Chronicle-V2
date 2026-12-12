@@ -2,6 +2,26 @@
 
 ## Execution Status
 
+- **BU244 — Sessions explorer and search: Done (owner check pending, 2026-12-12)**.
+  Verified BU242 `cd39981` / BU243 `36e3225`; claim `946c56d`, runtime/evidence
+  `0c02cd8`, owned scroll-timer follow-up `e4e3345`. List/Cards share the same
+  folder explorer; All includes unfiled, no Unfiled row. Name/status/tag filters,
+  matching-only recording/paused pin then newest date, independent content search
+  with visible transcript destination, retained session/import/folder actions.
+  General exposes remembered layout; list defaults to compact 96 px rows.
+  Plain navigation preserves filters/selection/scroll and dock/draft/scope;
+  explicit session opening resets browser state on return, retaining layout.
+  BU245 will supply its overview destination; no later BU/playback/attachments
+  started. Main owner checkout untouched. Light/Dark focused: 41 passed/2 skips
+  each; final focused with BU233: 44 passed/3 skips. Final full: 1728 passed,
+  18 failed, 8 skipped, 2 collection errors, 43 subtests; exact same failure
+  identities as BU243. An intermediate Qt crash at BU233 deferred deletion is
+  retained; isolated follow-up and final full retry completed. No claim of full
+  suite pass or proof that every historic Qt lifetime issue is solved.
+  Twelve final actual Light/Dark captures, logs, reproduction and Windows/
+  keyboard/accessibility/real recording/import owner steps:
+  `src/app/workspace/validation/BU244.md`.
+
 - **BU243 — Dock Chat, Notes and Transcript: Done (owner check pending, 2026-12-12)**.
   Dependency `cd39981`, claim `3a64dba`, implementation/evidence `16b00e3`.
   Two retained panes, all pairs, equal/compact edge splits, top merge, preview/

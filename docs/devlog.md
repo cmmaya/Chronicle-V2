@@ -2597,3 +2597,48 @@ Companion design:
   screen readers, clear/reselect/navigation restoration, and real microphone/system
   recording with independent session browsing and Notes save/Enhance/Undo/restart.
   Delegated design decisions are not unperformed owner/hardware validation.
+
+
+## BU244 — Sessions explorer and search (2026-12-12)
+
+- Verified remote BU242 completion `cd39981`, BU243 completion `36e3225` and
+  runtime `16b00e3`; claimed `946c56d` in isolated `/tmp/chronicle-uiux-BU244`.
+  Implemented/pushed `0c02cd8`, followed by `e4e3345` for an owned scroll timer.
+  Main owner checkout was not edited. Only this BU's Allowed Files changed.
+- Replaced the temporary workspace list with a retained List/Cards explorer and
+  shared folder sidebar. All includes unfiled sessions; no Unfiled sidebar row.
+  Name, Transcribed/Summarized and tag filters combine; actual active/paused
+  recording pins only after matching, followed by descending date/id. Content
+  search remains global and opening a transcript hit exposes the proper pane.
+- Preserved processing/import workflows and progress, session actions, folder
+  organisation/drag/drop, tags, retention pin/Text only, exports/study/action
+  items. General exposes Sessions layout with its explanation. Default list
+  rows are 96 px, with larger text/processing room; cards remain at least 224 px.
+- Ordinary Chat/Sessions switching retains browsing state and the live dock,
+  conversation draft/scope/reading/split. Explicit opening marks a reset boundary:
+  next Sessions entry clears folder/name/status/tag/selection/scroll, keeps
+  layout. BU245 will replace the existing scoped destination with its approved
+  overview. No BU245/246, playback, attachments, cloud/mobile or other BU started.
+- Twelve actual-widget 1440 × 960 Light/Dark captures were regenerated with theme
+  activation before widget imports and inspected. Neutral Light/Dark reading,
+  readable selected/filtered/empty states, compact rows, no doubled borders or
+  folder horizontal scrollbar, accurate fixture recording and stopped status.
+  Final evidence and reproduction: `src/app/workspace/validation/BU244.md`.
+- Light/Dark focused integration runs: 41 passed/2 render skips each. Final
+  default focused run including BU233: 44 passed/3 skips. Final full command
+  `python -m pytest --continue-on-collection-errors -q` under the documented
+  offscreen/null-ALSA/plugin-disabled environment: 1728 passed, 18 failed,
+  8 skipped, 2 collection errors, 43 subtests, 67.91 s, exit 1. Failure/error
+  identity set exactly matches BU243: six environment/socket failures, twelve
+  superseded theme/Appearance/pixel assertions, existing database/PulseAudio
+  collection errors. Existing null-device recording numerical warnings remain.
+- The initial pre-tag-preservation full run completed (1727 passed; same failing
+  identities). A subsequent run crashed at BU233 `app.processEvents()` before
+  BU244 tests; preserved its log. BU233 + BU244 alone passed 15/1 skip. Replaced
+  an unowned deferred scroll callback with an explorer-owned single-shot timer;
+  focused checks and the final full retry completed without crash. This does
+  not establish attribution or claim every historical Qt GC issue is solved.
+- Done (owner check pending). Exact Windows scaling/focus/screen-reader/keyboard,
+  real imports/folder drag/drop, reset/retain navigation and concurrent real
+  microphone/system recording checks are in the evidence document. Delegated
+  design choices are implemented, not claimed as unperformed owner validation.
