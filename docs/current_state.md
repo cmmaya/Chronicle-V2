@@ -13,6 +13,9 @@
   separate rectangular panes, denser messages, subtle composer and explicit Scope label;
   BU242 records Any session with no selection. Audio playback controls removed from
   previews; future BU250 is Pending after the redesign (BU173/BU245/BU249 dependencies).
+  Scope toolbar is now 48 px, aligned to the pane content, with no oversized white
+  header. Owner-requested early BU240 proposals A/B/C are in `docs/design/uiux/overview/`
+  (summary first, equal columns, compact rows). BU240 remains Pending, selection open.
   Final review, Light/Dark tokens, interaction
   states and Dark preview remain pending. BU240 is blocked until BU239 completion.
 - **BU237 — Old transcripts window removed: done (owner check pending)**. `DetachedTranscriptsDialog` and every

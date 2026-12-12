@@ -128,3 +128,12 @@ radii, shadows, motion), document loading/empty/error/focus/hover/pressed/disabl
 states, check contrast, and present the chosen direction in Dark. These deliverables
 remain pending; they must reflect the selected direction. BU240 remains blocked until
 explicit approval and the BU239 deliverables are complete.
+
+## Compact Scope toolbar (2026-12-12)
+
+Owner found the upper Scope area oversized and misaligned. Both tabbed views now
+use a single 48 px neutral toolbar, aligned to the panes' 24 px content inset, with
+Scope label, selected value and chevron on one baseline. Removed the large white
+header area and moved panes 24 px upward. Local workspace status shares the row.
+Three owner-requested early session overview proposals live in `../overview/`;
+BU239 final theme checks and BU240 approval are still pending.

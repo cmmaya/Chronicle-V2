@@ -62,7 +62,7 @@ def chat(x,w,split):
     ui.text(ax,y+42,'Copy    ·    Retry',11,'#777168')
     assert y+61<760, (split,y)
     # Low-contrast composer surface and border; scope is an explicit context control.
-    cy=854;ui.rect(left,cy,cw,74,'#FAF9F7',5,'#E4E0D9')
+    cy=878;ui.rect(left,cy,cw,74,'#FAF9F7',5,'#E4E0D9')
     ui.text(left+14,cy+11,'Ask a follow-up…',14,'#777168')
     ui.icon(left+12,cy+46,'plus',size=16)
     ui.text(left+40,cy+47,'Scope: Chronicle API review  ⌄',11,'#625E57')
@@ -97,20 +97,33 @@ def transcript(x,w):
     ui.text(left,902,'5 passages shown · Transcript ready',11,'#777168')
 
 
+def compact_scope():
+    # A 48 px toolbar, aligned to the pane's 24 px content inset. No oversized card.
+    ui.rect(252,0,1188,49,'#F1F0EC')
+    ui.text(288,17,'Scope',11,'#777168')
+    ui.text(338,15,'Chronicle API review',13,weight=500)
+    ui.text(489,16,'⌄',12,'#625E57')
+    ui.rect(1270,21,6,6,'#638071',3)
+    ui.text(1285,15,'Local workspace',11,'#625E57')
+
+
 def render(split):
-    im=selected.shell('chat','Scope / Chronicle API review')
+    im=selected.shell('chat','')
+    compact_scope()
+    ui.p.save();ui.p.translate(0,-24)
     # Separate squared panels on a quiet gutter, with tab groups inside each panel.
-    ui.rect(252,73,1188,887,'#F1F0EC')
+    ui.rect(252,73,1188,911,'#F1F0EC')
     if split:
         panes=[(264,576),(852,576)]
-        for x,w in panes:ui.rect(x,84,w,864,'#FFFFFF',4,'#DDD9D2')
+        for x,w in panes:ui.rect(x,84,w,888,'#FFFFFF',4,'#DDD9D2')
         tabs(265,574,['Chat','Notes'],'Chat');tabs(853,574,['Transcript'],'Transcript')
         chat(264,576,True);transcript(852,576)
         ui.rect(845,499,2,29,'#A69C8F',1)
     else:
-        ui.rect(264,84,1164,864,'#FFFFFF',4,'#DDD9D2')
+        ui.rect(264,84,1164,888,'#FFFFFF',4,'#DDD9D2')
         tabs(265,1162,['Chat','Notes','Transcript'],'Chat');chat(264,1164,False)
         ui.icon(1395,96,'panel',size=17)
+    ui.p.restore()
     selected.save(im,'chat-tabs-split.png' if split else 'chat-tabs-single.png')
 
 if __name__=='__main__':

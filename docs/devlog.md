@@ -2348,3 +2348,15 @@ Validation and Recovery:
 - Updated theme generator/README, BU239, current state and this log. No runtime changes.
 - Validation: regenerated both 1440 × 960 images and visually inspected; planning links
   and new BU dependencies checked. Final BU239 tokens/states/Dark remain pending.
+
+## BU239 — Compact Scope bar; early overview proposals (2026-12-12)
+
+- Replaced oversized Scope header with 48 px neutral toolbar aligned to pane content;
+  moved panes upward and kept composer bottom alignment. Both tabbed previews refreshed.
+- Owner explicitly requested three overview proposals: summary-first A, equal-column B,
+  compact-row C, all with the same completed-session fixture and all overview sections.
+- Added `docs/design/uiux/overview/` generator, three images and tradeoff/validation notes.
+- Updated BU239, BU240 and current-state notes. BU240 remains Pending on BU239;
+  initial proposals do not close the theme gate or imply layout approval.
+- Validation: regenerated previews, checked dimensions, inspected full-size layout.
+  No runtime changes. Chosen prepared/completed examples follow owner selection.
