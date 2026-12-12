@@ -1308,6 +1308,17 @@ class SettingsDialog(QDialog):
 
     def _build_general(self, layout) -> str:
         w = self._window
+        for key, title, detail, default in (
+            ("home_display_name", "Chat home name", "The name used in your home greeting. Leave empty for a neutral greeting.", ""),
+            ("home_greeting", "Chat home greeting", "The greeting shown after Hi on your Chat home.", "how should we start exploring?"),
+        ):
+            field = QLineEdit(w._get_preference(key, default))
+            field.setAccessibleName(title)
+            def save_greeting(k=key, f=field):
+                w._set_preference(k, f.text().strip())
+                w._refresh_home_greeting()
+            field.editingFinished.connect(save_greeting)
+            layout.addWidget(_SettingCard(title, detail, field))
         self.live_toggle = self._action_toggle(w.live_transcription_action)
         self.summary_toggle = self._action_toggle(w.auto_summary_action)
         self.logs_toggle = self._action_toggle(w.show_app_logs_action)

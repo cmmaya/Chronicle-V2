@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout,
                                 QFrame, QAbstractItemView, QSplitter, QLineEdit, QCompleter,
                                 QToolButton, QToolBar, QBoxLayout, QSizePolicy, QInputDialog,
                                 QTabWidget, QButtonGroup, QGraphicsOpacityEffect, QFileDialog,
-                                QProgressBar, QSpinBox, QKeySequenceEdit)
+                                QProgressBar, QSpinBox, QKeySequenceEdit, QStackedWidget)
 from PySide6.QtCore import (Qt, QTimer, Slot, QThread, Signal,
                              QStringListModel, QSize, QPoint, QStandardPaths,
                              QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData, QTranslator, QSignalBlocker)
@@ -961,7 +961,10 @@ class FolderSidebar(QListWidget):
         self.session_dropped.emit(session_id, None if key == "unfiled" else key)
 
 
-class MainWindow(QMainWindow):
+from .workspace import WorkspaceNavigation, WorkspaceSidebar
+
+
+class MainWindow(WorkspaceNavigation, QMainWindow):
     """Main application window with session controls."""
 
     # Floor for the main window - small enough that the user can scale the
@@ -1262,47 +1265,23 @@ class MainWindow(QMainWindow):
         right_shell = getattr(self, 'right_shell', None)
         if right_shell is None:
             return
-        should_show = (self._is_full_size()
+        should_show = (getattr(self, "_workspace_name", "chat") == "chat"
+                       and self._is_full_size()
                        and not getattr(self, '_right_wing_user_hidden', False))
         if right_shell.isVisible() != should_show:
             right_shell.setVisible(should_show)
     
     def _clear_scope(self):
         """Clear the current scope and reset to default state."""
-        # Check if there's an active session
-        has_active_session = False
-        if self.session_manager:
-            active_session = self.session_manager.get_active_session()
-            has_active_session = active_session is not None
-        
-        # Suppress the redundant transcript clear/reload that setCurrentIndex
-        # would trigger via _on_scope_changed; this method reloads explicitly.
+        self._selected_session_id = None
         self._clearing_scope = True
         try:
-            if has_active_session:
-                # Case 1: There's an active session - set scope to "Specific Session"
-                active_session = self.session_manager.get_active_session()
-                self._selected_session_id = active_session.id
-                self.scope_combo.setCurrentIndex(0)  # "Specific Session"
-                self.session_search_input.setText(active_session.name)
-                self._search_input_shows_session = True
-                self._clear_transcription_view()
-                self._load_transcripts_for_session(active_session.id, allow_live=True)
-            else:
-                # Case 2: No active session - clear selection and set scope to "Any Session"
-                self._selected_session_id = None
-                self._clear_transcription_view()
-
-                # Reset scope combo to "Any Session" (index 1)
-                self.scope_combo.setCurrentIndex(1)
-
-                # Clear the session search input
-                self.session_search_input.clear()
-                self._search_input_shows_session = False
+            self.scope_combo.setCurrentIndex(self.scope_combo.findData("any"))
+            self.session_search_input.clear()
+            self._search_input_shows_session = False
+            self._clear_transcription_view()
         finally:
             self._clearing_scope = False
-
-        # Update the scope label
         self._update_scope_label()
 
         logger.info("Scope cleared via ESC key")
@@ -1467,6 +1446,8 @@ class MainWindow(QMainWindow):
         try:
             conversations = self.session_manager.db.list_conversations()
             
+            selected = getattr(self, '_selected_session_id', None)
+            conversations.sort(key=lambda c: (selected is not None and c.get('session_id') == selected), reverse=True)
             self.conversations_list.clear()
             
             for conv in conversations:
@@ -1484,7 +1465,7 @@ class MainWindow(QMainWindow):
                 item = QListWidgetItem(title_text)
                 item.setData(PixelConversationDelegate.DATE_ROLE, date_str)
                 item.setData(Qt.UserRole, conv_id)
-                scope_hint = "Session-specific" if session_id else "All sessions"
+                scope_hint = "Session-specific" if session_id else "Any session"
                 item.setToolTip(f"{title_text}\n{scope_hint}")
                 self.conversations_list.addItem(item)
             
@@ -1507,6 +1488,9 @@ class MainWindow(QMainWindow):
         # Load this conversation in the assistant panel
         # First, get the conversation messages
         try:
+            self._remember_chat_view()
+            conversation = self.session_manager.db.get_conversation(conv_id)
+            self._restore_chat_scope(conversation)
             messages = self.session_manager.db.get_messages(conv_id)
             
             # Clear the current answer display
@@ -1550,6 +1534,10 @@ class MainWindow(QMainWindow):
             
             # Store conversation ID for follow-up questions
             self._current_conversation_id = conv_id
+            if hasattr(self, 'chat_name_label'):
+                self.chat_name_label.setText(conversation.get('title') or f"Conversation #{conv_id}")
+            self._restore_chat_view(conv_id)
+            self._show_workspace("chat")
             
             self._on_status_update(f"Loaded conversation #{conv_id}")
             
@@ -2850,7 +2838,11 @@ class MainWindow(QMainWindow):
             central_layout.setSpacing(0)
             self._sidebar_divider = self._make_column_divider()
             central_layout.addWidget(self._sidebar_divider, 0)
-        central_layout.addWidget(self.center_shell, 1)
+        self.workspace_stack = QStackedWidget()
+        self.workspace_stack.addWidget(self.center_shell)
+        self.workspace_stack.addWidget(self._build_sessions_workspace())
+        self._workspace_name = "chat"
+        central_layout.addWidget(self.workspace_stack, 1)
         if not theme.is_pixel():
             central_layout.addWidget(self._make_column_divider(), 0)
         central_layout.addWidget(self.right_shell, 0)
@@ -3074,7 +3066,7 @@ class MainWindow(QMainWindow):
 
     def _build_left_sidebar(self) -> QWidget:
         """Build the left Chronicle sidebar: brand, actions, history, controls."""
-        panel = PixelPanel()
+        panel = WorkspaceSidebar()
         panel.setMinimumWidth(self._sidebar_expanded_min_width)
         panel.setMaximumWidth(self._sidebar_expanded_max_width)
         # Same type as the session cards in the All Sessions window:
@@ -3086,7 +3078,8 @@ class MainWindow(QMainWindow):
         corporate = not theme.is_pixel()
         if corporate:
             panel.setStyleSheet(theme.NATIVE_QSS + (
-                "QListWidget { font-size: 14px; font-weight: 400; color: #ECECEC; }"))
+                "QWidget { background: transparent; }"
+                f"QListWidget {{ font-size: 14px; font-weight: 400; color: {theme.semantic('text')}; }}"))
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(2 if corporate else 10)
@@ -3116,6 +3109,30 @@ class MainWindow(QMainWindow):
         layout.addLayout(header)
         if corporate:
             layout.addSpacing(14)
+
+        switch = QHBoxLayout()
+        self.chat_workspace_button = QPushButton("Chat")
+        self.sessions_workspace_button = QPushButton("Sessions")
+        for button, name in ((self.chat_workspace_button, "chat"),
+                             (self.sessions_workspace_button, "sessions")):
+            button.setCheckable(True)
+            button.setMinimumHeight(40)
+            button.setAccessibleName(name.title() + " workspace")
+            button.clicked.connect(lambda checked=False, n=name: self._show_workspace(n))
+            switch.addWidget(button)
+        self.chat_workspace_button.setChecked(True)
+        for button in (self.chat_workspace_button, self.sessions_workspace_button):
+            button.setStyleSheet(theme.NATIVE_QSS + (
+                f"QPushButton {{ background: {theme.semantic('navigation')}; color: {theme.semantic('text')}; }}"
+                f"QPushButton:checked {{ background: {theme.semantic('pressed')}; font-weight: 600; }}"))
+        layout.addLayout(switch)
+        self.recording_indicator = QLabel("Not recording")
+        self.recording_indicator.setWordWrap(True)
+        self.recording_indicator.setAccessibleName("Recording status")
+        layout.addWidget(self.recording_indicator)
+        self._recording_status_timer = QTimer(self)
+        self._recording_status_timer.timeout.connect(self._refresh_recording_indicator)
+        self._recording_status_timer.start(1000)
 
         self.new_chat_button = PixelButton("  New Chat", sidebar=True)
         self.new_chat_button.setIcon(self._make_icon(
@@ -3340,7 +3357,7 @@ class MainWindow(QMainWindow):
         top_bar.setContentsMargins(12, 4, 8, 4)
         top_bar.setSpacing(8)
         if not theme.is_pixel():
-            top_bar_frame.setFixedHeight(46)
+            top_bar_frame.setFixedHeight(48)
             top_bar.setContentsMargins(14, 0, 6, 0)
 
         self.scope_combo = QComboBox()
@@ -3410,23 +3427,21 @@ class MainWindow(QMainWindow):
         header_grid.addWidget(self._build_mute_toggle_row(), 0, 0, Qt.AlignRight | Qt.AlignTop)
         # Centred, but free to widen up to its cap: an AlignHCenter cell would
         # pin it to its size hint, which is narrower than the chat column.
-        top_bar_frame.setMaximumWidth(self._search_bar_max_width)
+        top_bar_frame.setMaximumWidth(16777215)
         search_row = QHBoxLayout()
         search_row.setContentsMargins(0, 0, 0, 0)
-        search_row.addStretch(1)
-        search_row.addWidget(top_bar_frame, 10)
-        search_row.addStretch(1)
+        search_row.addWidget(top_bar_frame, 1)
         header_grid.addLayout(search_row, 1, 0, Qt.AlignTop)
         layout.addLayout(header_grid, 0)
 
         # Tab buttons removed - keeping UI cleaner
         # Original tabs: ANSWERS and CHAT
 
-        self._scope_label = QLabel("")
+        self._scope_label = QLabel("Scope: Any session")
         self._scope_label.setObjectName("ScopeLabel")
         self._scope_label.setAlignment(Qt.AlignCenter)
         self._scope_label.setStyleSheet("color: #0078d4; font-weight: bold;")
-        self._scope_label.setVisible(False)
+        self._scope_label.setVisible(True)
         # "📄 N documents" (BU150): beside the label, only for a Specific
         # Session that has documents.
         self._documents_chip = PixelDocumentsChip()
@@ -3434,7 +3449,6 @@ class MainWindow(QMainWindow):
         scope_row = QHBoxLayout()
         scope_row.setContentsMargins(0, 0, 0, 0)
         scope_row.addStretch(1)
-        scope_row.addWidget(self._scope_label)
         scope_row.addWidget(self._documents_chip)
         self._notes_button = QPushButton("Notes")
         self._notes_button.setToolTip("Open notes for the displayed session")
@@ -3442,7 +3456,25 @@ class MainWindow(QMainWindow):
         self._notes_button.hide()
         scope_row.addWidget(self._notes_button)
         scope_row.addStretch(1)
+        top_bar.insertWidget(0, self._scope_label, 1)
+        self._scope_label.setMinimumWidth(100)
+        self._scope_label.setWordWrap(True)
+        self._scope_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self._scope_label.setStyleSheet("font-size: 16px; font-weight: 600;")
+        self.scope_combo.setMinimumWidth(110)
+        self.scope_combo.setMaximumWidth(130)
+        self.session_search_input.setMaximumWidth(220)
+        self.scope_combo.setItemText(0, "Selected session")
+        self.scope_combo.setItemText(1, "Any session")
+        clear_scope = QPushButton("Clear")
+        clear_scope.setFixedWidth(60)
+        clear_scope.setToolTip("Search across any session, including while recording")
+        clear_scope.clicked.connect(self._clear_scope)
+        top_bar.addWidget(clear_scope)
         layout.addLayout(scope_row)
+        self.chat_name_label = QLabel("New conversation")
+        self.chat_name_label.setStyleSheet("font-size: 12px;")
+        layout.addWidget(self.chat_name_label)
 
         self.session_name_label = QLabel("Session Name:")
         self.session_name_label.setVisible(False)
@@ -3479,6 +3511,7 @@ class MainWindow(QMainWindow):
         self.answer_display = None
 
         input_bar = QFrame()
+        self.chat_input_bar = input_bar
         input_bar.setObjectName("ChatInputBar")
         input_bar.setMinimumWidth(360)
         input_bar.setMaximumWidth(self._center_control_max_width)
@@ -3526,7 +3559,8 @@ class MainWindow(QMainWindow):
         if not theme.is_pixel():
             self.send_button = QToolButton()
             self.send_button.setObjectName("SendButton")
-            self.send_button.setIcon(self._make_icon("icon_send.svg"))
+            self.send_button.setText("↑")
+            self.send_button.setAccessibleName("Send question")
             self.send_button.setIconSize(QSize(18, 18))
             self.send_button.setFixedSize(36, 36)
             self.send_button.setCursor(Qt.PointingHandCursor)
@@ -3560,6 +3594,22 @@ class MainWindow(QMainWindow):
         if not theme.is_pixel():
             self._build_empty_chat_state(layout)
         layout.addLayout(input_bar_container, 0)
+        self.home_actions = QWidget()
+        actions = QHBoxLayout(self.home_actions)
+        actions.addStretch()
+        for label, callback in (("Record", self._on_play_stop_clicked),
+                                ("Import", self._home_import),
+                                ("Search sessions", lambda: self._show_workspace("sessions")),
+                                ("Study a folder", self._choose_study_folder)):
+            button = QPushButton(label)
+            button.setMinimumHeight(36)
+            button.setMinimumWidth(95)
+            button.clicked.connect(callback)
+            actions.addWidget(button)
+        actions.addStretch()
+        layout.addWidget(self.home_actions)
+        self.home_actions.setVisible(self._chat_is_empty())
+        self.chat_input_bar.setFixedHeight(124 if self._chat_is_empty() else 74)
         if not theme.is_pixel():
             layout.addWidget(self._empty_chat_bottom, 1)
 
@@ -3621,10 +3671,11 @@ class MainWindow(QMainWindow):
         """
         self._empty_chat_top = QWidget()
         self._empty_chat_top.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
-        self._empty_chat_heading = QLabel("Hello Boss, how can I help?")
+        self._empty_chat_heading = QLabel(self._home_greeting())
+        self._empty_chat_heading.setWordWrap(True)
         self._empty_chat_heading.setAlignment(Qt.AlignCenter)
         self._empty_chat_heading.setStyleSheet(theme.NATIVE_QSS + (
-            "QLabel { color: #ECECEC; background: transparent; border: none;"
+            f"QLabel {{ color: {theme.semantic('text')}; background: transparent; border: none;"
             f" font-family: '{theme.display_font_family()}'; font-size: 28px;"
             " font-weight: 400; padding-bottom: 22px; }"))
         self._empty_chat_bottom = QWidget()
@@ -3652,6 +3703,10 @@ class MainWindow(QMainWindow):
         if empty == self._empty_chat_shown:
             return
         self._empty_chat_shown = empty
+        if hasattr(self, 'home_actions'):
+            self.home_actions.setVisible(empty)
+        if hasattr(self, "chat_input_bar"):
+            self.chat_input_bar.setFixedHeight(124 if empty else 74)
         self._answer_scroll_area.setVisible(not empty)
         self._empty_chat_top.setVisible(empty)
         self._empty_chat_heading.setVisible(empty)
@@ -5087,6 +5142,7 @@ class MainWindow(QMainWindow):
             active_session and active_session.status in (
                 Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
         ))
+        self._refresh_recording_indicator()
         self._sync_companion()  # BU223
 
     def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None, transcription_language=None):
@@ -5813,6 +5869,10 @@ class MainWindow(QMainWindow):
 
     def _on_new_chat_clicked(self):
         """Handle the New Chat button click - resets conversation context."""
+        self._remember_chat_view()
+        self._show_workspace("chat")
+        if hasattr(self, 'chat_name_label'):
+            self.chat_name_label.setText("New conversation")
         self._current_conversation_id = None
         self._screenshot_refs_shown = False
         self.question_input.clear()
@@ -6467,14 +6527,19 @@ class MainWindow(QMainWindow):
                     active_session = self.session_manager.get_active_session()
                     session_id = active_session.id if active_session else None
                 name = self._session_name_for_id(session_id)
-                detail = name if name else "(no session selected)"
+                detail = name if name else "Any session"
                 self._scope_label.setText(f"Scope: {detail}")
                 self._scope_label.setStyleSheet("color: #0078d4; font-weight: bold;")
                 self._scope_label.setVisible(True)
             else:
-                # The scope combo/search bar already conveys "Any Session";
-                # the label is only shown to name the specific session in scope.
-                self._scope_label.setVisible(False)
+                folder = scope_folder_id(scope_value)
+                detail = self.scope_combo.currentText() if folder is not None else "Any session"
+                self._scope_label.setText(f"Scope: {detail}")
+                self._scope_label.setVisible(True)
+            self._scope_label.setToolTip(self._scope_label.text())
+            self._scope_label.setStyleSheet("font-size: 16px; font-weight: 600;")
+            if hasattr(self, 'conversations_list'):
+                self._load_past_conversations()
             self._save_session_scope()  # BU119
         except Exception as e:
             logger.error(f"Failed to update scope label: {e}")
