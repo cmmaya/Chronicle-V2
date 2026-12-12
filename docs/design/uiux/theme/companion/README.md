@@ -12,7 +12,7 @@ pending; these are design studies only, not the running app or a new BU claim.
 - `companion-views.png`: full-size three-view board (1324 × 820).
 
 Common shell: Stop + elapsed time top left, Home, pin and native minimize/close;
-prominent session title with date/folder and local status; one content view at a time;
+prominent session title with date and local status; one content view at a time;
 compact Notes/Transcript/Chat icon switch; unread badge; quiet bottom Ask this session input. Sending
 from any view switches to Chat. No model pickers, settings, main-window sidebar,
 splitting or unsupported playback controls in this narrow shell. Start replaces Stop
@@ -28,7 +28,8 @@ remain white; answers use neutral text with no coloured answer blocks. Switch wi
 is reduced from 156 to 110 px, with neutral selected-segment emphasis. View identity remains understandable through selected
 icon state/accessibility labels, not colour alone.
 
-Add document beside the switch is a proposed future BU251 control. BU251 is Pending
+Owner removed the redundant Add document button and sample CS 451 course/folder
+chip. The existing composer + is the sole attachment entry. BU251 remains Pending
 on roadmap/index: reuse session document ingestion via bridge, bind imports to the
 captured session ID, keep extraction off the UI thread and preserve existing privacy
 behaviour. It is deliberately shown in the design without claiming runtime support.

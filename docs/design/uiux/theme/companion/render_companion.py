@@ -29,7 +29,6 @@ def shell(active):
     label(335,19,'−',16,'#625E57');label(383,20,'×',16,'#625E57')
     label(20,70,'Distributed systems',23,weight=650)
     ui.rect(20,108,57,24,'#ECEEDF',4);label(31,114,'Today',10,'#585A45',500)
-    ui.rect(85,108,71,24,'#D9C4B0',4);label(97,114,'CS 451',10,'#584838',500)
     ui.rect(299,116,6,6,'#638071',3);label(313,112,'Local',11,'#625E57')
     accent={'Notes':'#ECEEDF','Transcript':'#D9C4B0','Chat':'#BBDCE5'}[active]
     ui.rect(12,152,396,506,'#08000000',5)
@@ -50,9 +49,6 @@ def shell(active):
             for yy in [168,173,178]:
                 ui.rect(xx+8,yy,2,2,color,0);ui.line(xx+13,yy+1,xx+25,yy+1,color)
         if name=='Chat' and active!='Chat':ui.rect(xx+25,164,4,4,'#625E57',2)
-    # Planned BU251 affordance: attaches a document to the current session.
-    ui.rect(268,158,126,34,'#FFFFFF',5,'#D8D0C5')
-    ui.icon(278,167,'import','#625E57',15);label(300,169,'Add document',10,'#625E57',500)
     ui.line(13,200,407,200,'#E4DED5')
     ui.rect(16,675,388,67,'#FAF9F7',6,'#DED8CF')
     label(30,687,'Ask this session…',13,'#777168')

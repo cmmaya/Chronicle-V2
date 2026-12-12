@@ -2419,3 +2419,11 @@ Companion design:
 - Reduced icon switch from 156 to 110 px, keeping selected-state emphasis and unread indicator.
 - Updated generator/four previews and BU239/BU241/current-state/design notes.
 - Generated and visually inspected the comparison board; no runtime changes. BU251 remains future.
+
+## Companion design — Remove duplicate upload control and course chip (2026-12-12)
+
+- Owner requested removing Add document because composer + already provides the entry.
+- Removed the sample brown CS 451 course/folder chip; it had no special status meaning.
+- Updated BU251 to use existing + for future session attachments, with no second button.
+- Regenerated/visually checked companion views; updated BU239/BU241, current state and design notes.
+- No runtime changes; future document behaviour remains Pending.
