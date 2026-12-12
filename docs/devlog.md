@@ -2272,3 +2272,27 @@ Checked with two real calls on the owner's answer model.
   non-maximised main window: a Notes window opens, never "Transcriptions". Change Settings → AI → Live answers and
   "Only questions aimed at me" and see both take effect.
 
+
+## BU239 — Initial Chat home theme previews (2026-12-12)
+
+Summary:
+- Claimed Solo UI/UX unit and produced four 1440 × 960 static Light studies with
+  identical developer/student fixtures, conversation history, composer, quick actions and agenda.
+- Reviewed all five owner-provided references; documented layout tradeoffs and reproduction.
+
+Files Changed:
+- `docs/design/uiux/theme/` (generator, four previews, selection notes)
+- `docs/build_plan/BU239.md`, `docs/build_plan/index.md`, `docs/current_state.md`, `docs/devlog.md`
+
+Important Decisions:
+- No application changes or new dependencies. No owner approval inferred.
+- BU239 remains In Progress; BU240 remains blocked. Final tokens/states/Dark follow selection.
+
+Validation:
+- Generated using the shared `.venv312` PySide6 environment and visually inspected all four previews.
+- No runtime code changed; full application suite is deferred until BU completion as required.
+
+Recovery Notes:
+- Owner must select or combine options before final theme deliverables.
+- Owner approved committing existing UI/UX planning docs and references. Pre-existing
+  environment/preferences changes were preserved separately for repository sync.
