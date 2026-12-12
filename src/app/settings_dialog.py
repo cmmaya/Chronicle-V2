@@ -107,7 +107,8 @@ def is_local_url(url: str) -> bool:
 
 def ai_is_offline(name: str, url: str = "") -> bool:
     """True when every AI feature runs on this computer (the "Offline" badge)."""
-    return name in LOCAL_AI_SERVICES or (name == "custom" and is_local_url(url))
+    return ((name in LOCAL_AI_SERVICES and not url)
+            or (name in (*LOCAL_AI_SERVICES, "custom") and is_local_url(url)))
 
 
 def ai_allows_feature_models(name: str) -> bool:
@@ -2265,6 +2266,7 @@ class SettingsDialog(WorkspaceModal):
         }
         self._ai_model_lists = {"openrouter": list(ALLOWED_MODELS)}
         self._ai_thread = None
+        self._ai_request = None
         self._ai_filling = False
 
         # Step 1: the service.
@@ -2478,8 +2480,8 @@ class SettingsDialog(WorkspaceModal):
         self._ai_filling = True
         try:
             self.model_combo.clear()
-            if not models:
-                self.model_combo.addItem("Test the connection to load models", "")
+            if not current:
+                self.model_combo.addItem("Choose a model" if models else "Test the connection to load models", "")
             for model in models:
                 self.model_combo.addItem(model, model)
             self.model_combo.setCurrentIndex(max(0, self.model_combo.findData(current)))
@@ -2569,7 +2571,9 @@ class SettingsDialog(WorkspaceModal):
         self.key_test_button.setEnabled(False)
         self.ai_refresh_button.setEnabled(False)
         self.key_result_label.setText("Loading models..." if quiet else "Testing...")
-        thread = AiConnectionThread(name, self.key_input.text().strip(), self._draft_ai_url(name))
+        address = self._draft_ai_url(name)
+        self._ai_request = (address, quiet)
+        thread = AiConnectionThread(name, self.key_input.text().strip(), address)
         thread.result_signal.connect(self._on_ai_tested)
         _settings_threads.add(thread)
         thread.finished.connect(lambda: _settings_threads.discard(thread))
@@ -2581,16 +2585,20 @@ class SettingsDialog(WorkspaceModal):
         self._start_ai_test(quiet=False)
 
     def _on_ai_tested(self, name: str, ok: bool, message: str, models: list):
+        request, self._ai_request = self._ai_request, None
         self._ai_thread = None
         self.key_test_button.setEnabled(True)
         self.ai_refresh_button.setEnabled(True)
-        if name != self._ai_service():
-            return  # the user moved on to another service meanwhile
+        if name != self._ai_service() or (request and request[0] != self._draft_ai_url(name)):
+            self.key_result_label.clear()
+            return
+        quiet = request is not None and request[1]
         self.key_result_label.setText(("✓ " if ok else "✗ ") + message)
         if not ok or not models:
             return
         self._ai_model_lists[name] = list(models)
-        if name != "openrouter" and not self._ai["ai_models"].get(name):
+        if (name != "openrouter" and not self._ai["ai_models"].get(name)
+                and (not quiet or "ai_provider" in self.draft.changes)):
             # Friendly default: the first model, so the service works at once.
             self._ai["ai_models"][name] = models[0]
             self._save_ai("ai_models")
@@ -3167,7 +3175,7 @@ class _AnswerModesCard(_SettingCard):
         self.list.setFixedHeight(130)
         self.list.setToolTip("Drag a mode to change its place in the answer box's list.")
         self.list.model().rowsMoved.connect(self._on_reordered)
-        self.list.currentRowChanged.connect(self._show_current)
+        self.list.currentItemChanged.connect(self._on_current_changed)
         self.body.addWidget(self.list)
 
         buttons = QHBoxLayout()
@@ -3274,6 +3282,20 @@ class _AnswerModesCard(_SettingCard):
         row = self.list.currentRow()
         return self.modes[row] if 0 <= row < len(self.modes) else None
 
+    def _on_current_changed(self, item, previous):
+        if self._draft is not self._window and previous is not None and item is not None:
+            previous_id = previous.data(Qt.UserRole)
+            row = next((i for i, mode in enumerate(self.modes) if mode.id == previous_id), None)
+            if row is not None and self._fields_changed(self.modes[row]):
+                if not self._save_fields(row):
+                    with QSignalBlocker(self.list):
+                        self.list.setCurrentItem(previous)
+                    return
+                mode = self.modes[row]
+                previous.setText(mode.name + ("   (auto-answers)" if mode.id == self.auto_id else ""))
+                previous.setToolTip(mode.tooltip)
+        self._show_current()
+
     def _show_current(self, _row=None) -> None:
         mode = self.current()
         if mode is None:
@@ -3319,6 +3341,8 @@ class _AnswerModesCard(_SettingCard):
         return True
 
     def add_mode(self) -> None:
+        if self._draft is not self._window and self.has_unsaved_fields() and not self.save_current():
+            return
         mode = self._am.AnswerMode(self._am.new_id("New mode", {m.id for m in self.modes}),
                                    "New mode", "Answer the question clearly.")
         self.modes.append(mode)
@@ -3326,6 +3350,8 @@ class _AnswerModesCard(_SettingCard):
         self._fill_list(len(self.modes) - 1)
 
     def duplicate_mode(self) -> None:
+        if self._draft is not self._window and self.has_unsaved_fields() and not self.save_current():
+            return
         source = self.current()
         if source is None:
             return
@@ -3360,6 +3386,8 @@ class _AnswerModesCard(_SettingCard):
         self._fill_list(row)
 
     def use_for_auto(self) -> None:
+        if self._draft is not self._window and self.has_unsaved_fields() and not self.save_current():
+            return
         mode = self.current()
         if mode is None:
             return
@@ -3370,7 +3398,10 @@ class _AnswerModesCard(_SettingCard):
 
     def has_unsaved_fields(self):
         mode = self.current()
-        return mode is not None and (
+        return mode is not None and self._fields_changed(mode)
+
+    def _fields_changed(self, mode):
+        return (
             self.name_input.text().strip() != mode.name
             or self.instructions_input.toPlainText().strip() != mode.instructions
             or [key for key, box in self.source_boxes.items() if box.isChecked()] !=
@@ -3379,9 +3410,14 @@ class _AnswerModesCard(_SettingCard):
         )
 
     def save_current(self) -> bool:
-        mode = self.current()
-        if mode is None:
+        row = self.list.currentRow()
+        if self.current() is None or not self._save_fields(row):
             return False
+        self._fill_list(row)
+        return True
+
+    def _save_fields(self, row) -> bool:
+        mode = self.modes[row]
         name = self.name_input.text().strip()
         if not name:
             self.status_label.setText("Give the mode a name; it is shown in the answer box's list.")
@@ -3390,19 +3426,23 @@ class _AnswerModesCard(_SettingCard):
         if not sources:
             self.status_label.setText("Pick at least one source.")
             return False
-        row = self.list.currentRow()
         model = self.model_combo.currentData() if self.model_combo.isEnabled() else mode.model
         self.modes[row] = replace(mode, name=name, sources=sources, model=model,
                                   instructions=self.instructions_input.toPlainText().strip())
         if not self._persist("Saved." if self._draft is self._window else "Ready to save with Settings."):
             self.modes[row] = mode
             return False
-        self._fill_list(row)
         return True
 
     def try_mode(self) -> None:
         """Ask a sample question about the last session, in the background."""
         question = self.try_input.text().strip()
+        if (self._draft is not self._window and self._draft.changes.keys() &
+                {"ai_provider", "ai_base_urls", "ai_models", "ai_task_models", "selected_model"}):
+            self.try_result.setText("Save Settings before trying a mode with the new AI connection.")
+            return
+        if self._draft is not self._window and self.has_unsaved_fields() and not self.save_current():
+            return
         mode = self.current()
         service = getattr(self._window, "assistant_service", None)
         if not question or mode is None:

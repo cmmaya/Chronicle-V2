@@ -253,10 +253,11 @@ class WorkspaceNavigation:
         row._reading_width = watcher
         bubble.set_max_width(max(80, min(self._chat_bubble_width(role), scroll_area.viewport().width() - 84)))
 
-    def _show_dock_layout_menu(self):
+    def _show_dock_layout_menu(self, anchor=None):
         from PySide6.QtWidgets import QMenu
         self._show_workspace('chat')
-        menu = QMenu(self)
+        anchor = anchor or self.dock_workspace.tabs[0]
+        menu = QMenu(anchor.window())
         self.dock_workspace.populate_menu(menu, 0)
-        menu.exec(self.dock_workspace.tabs[0].mapToGlobal(
-            self.dock_workspace.tabs[0].rect().bottomLeft()))
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(anchor.mapToGlobal(anchor.rect().bottomLeft()))

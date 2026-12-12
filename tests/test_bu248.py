@@ -209,3 +209,68 @@ def test_retention_confirmation_stages_policy_until_save(setup, monkeypatch):
     assert editor.save()
     assert owner._read_preferences()["audio_retention"] == "7_days"
     owner.session_manager.queue_audio_retention.assert_called_once_with()
+
+
+def test_switching_answer_modes_keeps_edits_in_settings_draft(setup):
+    _, owner, editor, _, _ = setup
+    card = editor.answer_modes_card
+    mode_id = card.current().id
+    card.name_input.setText("My revised assistant")
+    card.list.setCurrentRow(1)
+    assert card.current().id != mode_id
+    assert owner._read_preferences() == {}
+    card.list.setCurrentRow(0)
+    assert card.name_input.text() == "My revised assistant"
+    card.name_input.clear()
+    card.list.setCurrentRow(1)
+    assert card.current().id == mode_id
+    card.name_input.setText("My final assistant")
+    card.list.setCurrentRow(1)
+    assert editor.save()
+    assert next(mode["name"] for mode in owner._read_preferences()["answer_modes"]
+                if mode["id"] == mode_id) == "My final assistant"
+
+
+def test_quiet_ai_results_do_not_dirty_settings_on_open(setup):
+    _, owner, editor, _, _ = setup
+    owner._write_preferences({"ai_provider": "ollama"})
+    dialog = SettingsDialog(owner)
+    dialog._ai_request = (dialog._draft_ai_url("ollama"), True)
+    dialog._on_ai_tested("ollama", True, "Connected.", ["local-model"])
+    assert dialog.model_combo.findData("local-model") >= 0
+    assert not dialog.has_unsaved_changes()
+    dialog.model_combo.setCurrentIndex(dialog.model_combo.findData("local-model"))
+    assert dialog.draft.changes == {"ai_models": {"ollama": "local-model"}}
+    assert "ai_models" not in owner._read_preferences()
+    editor.done(0)
+
+
+def test_remote_ollama_endpoint_requires_explicit_connection_test(setup):
+    _, _, editor, _, _ = setup
+    editor.ai_service_combo.setCurrentIndex(editor.ai_service_combo.findData("ollama"))
+    editor._start_ai_test.reset_mock()
+    editor.ai_url_input.setText("https://models.example.test")
+    editor._on_ai_url_edited()
+    editor._refresh_ai()
+    editor._start_ai_test.assert_not_called()
+    assert editor.ai_offline_badge.isHidden()
+    editor._ai_request = ("http://localhost:11434", True)
+    editor._on_ai_tested("ollama", True, "Connected.", ["stale-model"])
+    assert editor.model_combo.findData("stale-model") == -1
+
+
+
+def test_workspace_layout_menu_is_owned_by_open_settings(setup):
+    _, owner, editor, _, _ = setup
+    owner._show_workspace = Mock()
+    anchor = QPushButton("Arrange workspace panes", editor.surface)
+    opened = []
+
+    def populate_menu(menu, _pane):
+        opened.append(menu)
+        menu.addAction("Close menu")
+
+    owner.dock_workspace = SimpleNamespace(populate_menu=populate_menu)
+    owner._show_dock_layout_menu(anchor=anchor)
+    assert opened[0].parentWidget() is editor
+    opened[0].close()

@@ -602,7 +602,7 @@ class SpeakerSettingsDialog(SettingsDialog):
         position_detail = 'Choose where Notes opens beside the transcript.'
         if hasattr(window, 'dock_workspace') and not theme.is_pixel():
             position = QPushButton('Arrange workspace panes')
-            position.clicked.connect(window._show_dock_layout_menu)
+            position.clicked.connect(lambda: window._show_dock_layout_menu(anchor=position))
             position_title = 'Workspace layout'
             position_detail = 'Use each pane’s Layout menu or drag tabs to split, resize or merge Chat, Notes and Transcript.'
         size = QSpinBox()
