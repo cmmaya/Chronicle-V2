@@ -2371,3 +2371,14 @@ Validation and Recovery:
 - Updated BU239/BU240/current state and design notes. No runtime changes.
 - Generated and visually inspected both 1440 × 960 previews. Final modal/layout review,
   prepared-event example and remaining BU239 theme work are still outstanding.
+
+## BU240 exploration — Stronger hierarchy and compact list-only history (2026-12-12)
+
+- Owner corrected the large history dialog: conversation list only, compact fit.
+  Revised fixture is 540 × 460 px, four rows with activity/message counts and Close;
+  row click/Enter resumes the chat directly. Removed body preview and Open chat button.
+- Overview A uses full palette header accents, bold/semibold sans-serif labels,
+  selective italics and restrained shadows; main reading surfaces remain white.
+- Updated refined generator/previews, BU240/BU245 behaviour, design notes/current state.
+- Validation: regenerated and visually inspected both 1440 × 960 images; no runtime changes.
+  Scope approval preserved. Final layout approval and prepared-event example remain open.

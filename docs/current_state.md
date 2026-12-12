@@ -14,10 +14,10 @@
   BU242 records Any session with no selection. Audio playback controls removed from
   previews; future BU250 is Pending after the redesign (BU173/BU245/BU249 dependencies).
   Scope toolbar (48 px, aligned) is explicitly approved. Owner selected overview A;
-  `docs/design/uiux/overview/overview-a-refined.png` adds subtle palette/shadows and
-  taller previous conversations. `overview-a-history.png` shows proposed embedded
-  modal expansion (read-only preview, Open chat/Close, inactive background); behaviour
-  noted in BU245. Final history/layout review and prepared-event example pending.
+  `docs/design/uiux/overview/overview-a-refined.png` uses visible palette accents,
+  bold sans-serif hierarchy, selective italics, light shadows and taller history.
+  `overview-a-history.png` is now a compact list-only modal: click a conversation
+  to resume, or Close/Escape; inactive background. No chat-body preview. BU245 updated. Final history/layout review and prepared-event example pending.
   BU240 remains Pending on BU239's remaining theme gate.
   Final review, Light/Dark tokens, interaction
   states and Dark preview remain pending. BU240 is blocked until BU239 completion.

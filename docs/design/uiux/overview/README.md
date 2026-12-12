@@ -40,21 +40,20 @@ overview composer; Back restores the same overview. These images show overview o
 
 ## Selected A — palette and previous conversations (2026-12-12)
 
-Owner approved the Scope toolbar and selected A, requesting subtle colour/shadows
-and a taller conversation history. `overview-a-refined.png` adds very pale tints
-from the blue, olive and beige palette to headers, with restrained 1–3 px low-opacity
-shadow layers. Main reading surfaces remain white; composer remains quiet.
-Previous conversations grows from 122 to 274 px, showing three titles with activity
-and message counts plus View all. Four fictional saved chats populate the example.
+Owner approved the Scope toolbar and selected A. Latest refinement uses visible
+palette fills (#BBDCE5, #ECEEDF, #D9C4B0, #CFA88D) on section headers, restrained
+shadows, bold sans-serif title/section labels, semibold summary labels and selective
+italic description, follow-up and transcript quotations. Main reading surfaces stay
+white and the composer stays subtle. Previous conversations remains 274 px tall.
 
-`overview-a-history.png` proposes the expansion UI: embedded modal with dimmed,
-noninteractive background, a searchable conversation list, read-only selected-chat
-preview, and Close/Open chat actions. Preview supports selection/scrolling, but source
-labels do not navigate away. Open chat resumes saved context in the Chat workspace;
-Close/Escape restores the overview, draft and focus. The dialog cannot be dragged or
-minimized; backdrop clicks do nothing. Focus stays inside while open. No editable
-composer, destructive actions or unsupported audio controls in the history modal.
-Behaviour recorded in BU245; Settings-style visual presentation references BU248.
+Owner corrected the earlier expanded-history proposal: only the conversation list
+is needed. `overview-a-history.png` now shows a 540 × 460 px dialog for four rows,
+with a coloured header, readable title/activity/message count rows and Close. No
+message-body preview, snippets, search box, separate Open button or composer. Clicking
+a row (or keyboard Enter) opens that chat with its saved session scope/draft/scroll.
+Close/Escape returns to the unchanged overview; backdrop clicks do nothing; focus
+stays inside. Long lists scroll within a capped height; shorter lists shrink to fit.
+This supersedes the earlier large split modal. Behaviour updated in BU245.
 
 Reproduce:
 
