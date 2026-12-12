@@ -3197,14 +3197,11 @@ class _AnswerModesCard(_SettingCard):
         self.instructions_input.setFixedHeight(140)
         self.body.addWidget(self.instructions_input)
         self.body.addWidget(_label("Sources - what the answer may use", MUTED, 9.5))
-        row = QHBoxLayout()
         self.source_boxes = {}
         for key in am.SOURCES:
             box = QCheckBox(am.SOURCE_LABELS[key].replace("&", "&&"))
             self.source_boxes[key] = box
-            row.addWidget(box)
-        row.addStretch(1)
-        self.body.addLayout(row)
+            self.body.addWidget(box)
         self.body.addWidget(_label("Model - for this mode only; another choice overrides the "
                                    "default model for its answers", MUTED, 9.5, wrap=True))
         row = QHBoxLayout()
