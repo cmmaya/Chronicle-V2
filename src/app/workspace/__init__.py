@@ -100,8 +100,9 @@ class WorkspaceNavigation:
         self.sessions_workspace_button.setChecked(name == 'sessions')
         # Keep the original widgets alive: no reconstruction, scope change, draft,
         # scroll reset or splitter movement on a round trip.
-        self.right_shell.setVisible(name == 'chat' and getattr(
-            self, '_chat_right_visible', not self.right_shell.isHidden()))
+        if not hasattr(self, 'dock_workspace'):
+            self.right_shell.setVisible(name == 'chat' and getattr(
+                self, '_chat_right_visible', not self.right_shell.isHidden()))
         self._refresh_recording_indicator()
 
     def _ask_workspace_session(self):
@@ -146,6 +147,10 @@ class WorkspaceNavigation:
             return
         if not hasattr(self, '_chat_view_states'):
             self._chat_view_states = {}
+        if hasattr(self, 'dock_workspace'):
+            if not hasattr(self, '_chat_dock_states'):
+                self._chat_dock_states = {}
+            self._chat_dock_states[self._current_conversation_id] = self.dock_workspace.state()
         self._chat_view_states[self._current_conversation_id] = (
             self.question_input.toPlainText(), self._answer_scroll_area.verticalScrollBar().value(),
             getattr(self, '_answer_autoscroll', False),
@@ -154,6 +159,9 @@ class WorkspaceNavigation:
     def _restore_chat_view(self, conversation_id):
         draft, scroll, follow, splitters = getattr(self, '_chat_view_states', {}).get(
             conversation_id, ("", 0, False, []))
+        if hasattr(self, 'dock_workspace'):
+            self.dock_workspace.restore(getattr(self, '_chat_dock_states', {}).get(
+                conversation_id, (['Chat'], [], None)))
         self.question_input.setPlainText(draft)
         self._answer_autoscroll = follow
         for splitter, state in splitters:
@@ -166,3 +174,82 @@ class WorkspaceNavigation:
             self._clear_scope()
         else:
             self._switch_scope_to_specific(session_id)
+
+    def _sync_dock_session(self):
+        dock = getattr(self, 'dock_workspace', None)
+        if dock is None:
+            return
+        session_id = self._scoped_session_id()
+        if not theme.is_pixel():
+            name = self._session_name_for_id(session_id) if session_id is not None else ''
+            self._scope_label.hide()
+            self.scope_combo.setItemText(self.scope_combo.findData('current'), name or 'Selected session')
+            self.workspace_session_heading.setText(name or '')
+            self.workspace_session_heading.setVisible(bool(name))
+            if getattr(self, '_search_input_shows_session', False):
+                self.session_search_input.clear()
+                self._search_input_shows_session = False
+            self.session_search_input.setPlaceholderText('Find a session…')
+        if session_id is not None and not hasattr(self, '_workspace_notes'):
+            from ..notepad import SessionNotepad
+            self._workspace_notes = SessionNotepad(self.session_manager.db, self)
+            self._workspace_notes.set_font_size(self._get_preference('notepad_font_size', 12))
+            self._workspace_notes.timestamps = self._get_preference('notepad_timestamps', True)
+            self._workspace_notes.screenshot_saved.connect(self._on_note_screenshot_saved)
+            self._workspace_notes.font_size_requested.connect(
+                lambda size: self._set_notepad_preference('notepad_font_size', size))
+            if self._notepad is not None:
+                self._workspace_notes.link_peer(self._notepad)
+            dock.add_notes(self._workspace_notes)
+        notes = getattr(self, '_workspace_notes', None)
+        if notes is not None:
+            notes.set_session(session_id)
+        dock.set_session(session_id)
+
+    def _prepare_reading_row(self, row, role, transcript=False):
+        """Give rich text a pane-derived reading width, including short answers."""
+        if theme.is_pixel():
+            return
+        from ..pixel_widgets import PixelBubble
+        from PySide6.QtCore import QEvent, QObject
+        from PySide6.QtWidgets import QSizePolicy
+
+        scroll_area = self._transcription_scroll_area if transcript else self._answer_scroll_area
+        reading_layout = self._transcription_layout if transcript else self._answer_layout
+
+        class ReadingWidth(QObject):
+            def eventFilter(watcher, watched, event):
+                if event.type() in (QEvent.Resize, QEvent.Show):
+                    margins = reading_layout.contentsMargins()
+                    available = scroll_area.viewport().width() - margins.left() - margins.right()
+                    width = max(80, min(self._chat_bubble_width(role), available))
+                    bubble.set_max_width(width)
+                    bubble.setFixedWidth(width)
+                    bubble.label.setMinimumWidth(0)
+                return False
+
+        bubble = row.findChild(PixelBubble)
+        if bubble is None:
+            return
+        if role == 'user':
+            bubble.variant = 'plain'
+            bubble.setObjectName('WorkspaceQuestion')
+            bubble.setAttribute(Qt.WA_StyledBackground, True)
+            bubble.setStyleSheet(f"QWidget#WorkspaceQuestion {{ background: {theme.semantic('surface')}; border: 1px solid {theme.semantic('border')}; border-radius: 4px; }}")
+        aligned_row = bubble.parentWidget()
+        aligned_row.layout().setAlignment(bubble, Qt.Alignment())
+        aligned_row.layout().setStretch(aligned_row.layout().indexOf(bubble), 1)
+        row.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
+        watcher = ReadingWidth(row)
+        row.installEventFilter(watcher)
+        scroll_area.viewport().installEventFilter(watcher)
+        row._reading_width = watcher
+        bubble.set_max_width(max(80, min(self._chat_bubble_width(role), scroll_area.viewport().width() - 84)))
+
+    def _show_dock_layout_menu(self):
+        from PySide6.QtWidgets import QMenu
+        self._show_workspace('chat')
+        menu = QMenu(self)
+        self.dock_workspace.populate_menu(menu, 0)
+        menu.exec(self.dock_workspace.tabs[0].mapToGlobal(
+            self.dock_workspace.tabs[0].rect().bottomLeft()))

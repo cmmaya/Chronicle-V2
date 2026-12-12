@@ -588,6 +588,13 @@ class SpeakerSettingsDialog(SettingsDialog):
             window._get_preference("notepad_position", "tab"))))
         position.currentIndexChanged.connect(
             lambda: window._set_notepad_preference("notepad_position", position.currentData()))
+        position_title = 'Notepad position'
+        position_detail = 'Choose where Notes opens beside the transcript.'
+        if hasattr(window, 'dock_workspace') and not theme.is_pixel():
+            position = QPushButton('Arrange workspace panes')
+            position.clicked.connect(window._show_dock_layout_menu)
+            position_title = 'Workspace layout'
+            position_detail = 'Use each pane’s Layout menu or drag tabs to split, resize or merge Chat, Notes and Transcript.'
         size = QSpinBox()
         size.setRange(8, 32)
         size.setValue(window._get_preference("notepad_font_size", 12))
@@ -618,7 +625,7 @@ class SpeakerSettingsDialog(SettingsDialog):
 
         hotkey.editingFinished.connect(save_hotkey)
         for title, detail, control in (
-            ("Notepad position", "Choose where Notes opens beside the transcript.", position),
+            (position_title, position_detail, position),
             ("Notepad font size", "Set the size of the text you type in Notes.", size),
             ("Show note timestamps", "Hover over a note to see its time and nearby transcript.", timestamps),
         ):
@@ -962,6 +969,7 @@ class FolderSidebar(QListWidget):
 
 
 from .workspace import WorkspaceNavigation, WorkspaceSidebar, semantic_icon
+from .workspace.docking import DockWorkspace
 
 
 class MainWindow(WorkspaceNavigation, QMainWindow):
@@ -1262,6 +1270,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         A wing hidden for an explicit reason stays hidden whatever the window
         size.
         """
+        if hasattr(self, 'dock_workspace'):
+            return
         right_shell = getattr(self, 'right_shell', None)
         if right_shell is None:
             return
@@ -2843,13 +2853,17 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._sidebar_divider = self._make_column_divider()
             central_layout.addWidget(self._sidebar_divider, 0)
         self.workspace_stack = QStackedWidget()
-        self.workspace_stack.addWidget(self.center_shell)
+        self.dock_workspace = DockWorkspace(self.center_shell, self.right_shell)
+        workspace_page = QWidget()
+        workspace_layout = QVBoxLayout(workspace_page)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(0)
+        workspace_layout.addWidget(self.workspace_header)
+        workspace_layout.addWidget(self.dock_workspace, 1)
+        self.workspace_stack.addWidget(workspace_page)
         self.workspace_stack.addWidget(self._build_sessions_workspace())
         self._workspace_name = "chat"
         central_layout.addWidget(self.workspace_stack, 1)
-        if not theme.is_pixel():
-            central_layout.addWidget(self._make_column_divider(), 0)
-        central_layout.addWidget(self.right_shell, 0)
 
         self._wire_pane_focus()
         self._wire_find_bar()
@@ -3441,7 +3455,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         search_row.setContentsMargins(0, 0, 0, 0)
         search_row.addWidget(top_bar_frame, 1)
         header_grid.addLayout(search_row, 1, 0, Qt.AlignTop)
-        layout.addLayout(header_grid, 0)
+        self.workspace_header = QWidget()
+        self.workspace_header.setLayout(header_grid)
+        layout.addWidget(self.workspace_header, 0)
 
         # Tab buttons removed - keeping UI cleaner
         # Original tabs: ANSWERS and CHAT
@@ -3465,13 +3481,19 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._notes_button.hide()
         scope_row.addWidget(self._notes_button)
         scope_row.addStretch(1)
-        top_bar.insertWidget(0, self._scope_label, 1)
+        if theme.is_pixel():
+            top_bar.insertWidget(0, self._scope_label, 1)
+        else:
+            top_bar.insertWidget(0, QLabel('Scope'))
         self._scope_label.setMinimumWidth(100)
         self._scope_label.setWordWrap(True)
         self._scope_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self._scope_label.setStyleSheet("font-size: 16px; font-weight: 600;")
-        self.scope_combo.setMinimumWidth(110)
-        self.scope_combo.setMaximumWidth(130)
+        self.scope_combo.setMinimumWidth(180)
+        self.scope_combo.setMaximumWidth(420)
+        self.scope_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.scope_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.scope_combo.setMinimumContentsLength(16)
         self.session_search_input.setMaximumWidth(220)
         self.scope_combo.setItemText(0, "Selected session")
         self.scope_combo.setItemText(1, "Any session")
@@ -3481,6 +3503,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         clear_scope.clicked.connect(self._clear_scope)
         top_bar.addWidget(clear_scope)
         layout.addLayout(scope_row)
+        self.workspace_session_heading = QLabel()
+        self.workspace_session_heading.setStyleSheet('font-size: 21px; font-weight: 600;')
+        self.workspace_session_heading.setWordWrap(True)
+        self.workspace_session_heading.hide()
+        layout.addWidget(self.workspace_session_heading)
         self.chat_name_label = QLabel("New conversation")
         self.chat_name_label.setStyleSheet("font-size: 12px;")
         layout.addWidget(self.chat_name_label)
@@ -3745,7 +3772,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         """Build the right transcripts panel."""
         panel = PixelPanel()
         panel.setMinimumWidth(300)
-        panel.setMaximumWidth(340)
+        panel.setMaximumWidth(16777215)
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(10)
@@ -3774,14 +3801,15 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         top.addWidget(self.detach_transcription_button)
         layout.addLayout(top)
 
-        layout.addWidget(PixelSectionTitle("TRANSCRIPTS WINDOW", center=True))
-
         # BU138: shown only while an inserted transcript is displayed.
         self._inserted_transcript_caption = self._make_inserted_caption(Qt.AlignCenter)
         layout.addWidget(self._inserted_transcript_caption)
 
         transcription_view = self._create_transcription_view()
         self._notes_tabs = self._add_transcript_tabs(layout, transcription_view)
+        self._notes_tabs.tabBar().hide()
+        if not theme.is_pixel():
+            self._notes_tabs.setStyleSheet(f"QTabWidget::pane {{ border: 0; background: {theme.semantic('canvas')}; }}")
         return panel
 
     def _add_transcript_tabs(self, layout, transcript):
@@ -3804,6 +3832,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             return
         self._notepad.set_font_size(self._get_preference("notepad_font_size", 12))
         self._notepad.timestamps = self._get_preference("notepad_timestamps", True)
+        workspace_notes = getattr(self, '_workspace_notes', None)
+        if workspace_notes is not None:
+            workspace_notes.set_font_size(self._get_preference("notepad_font_size", 12))
+            workspace_notes.timestamps = self._notepad.timestamps
         companion = self._companion_notes_host()
         if companion is not None:
             companion.apply_preferences()
@@ -3828,6 +3860,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     def _dock_notepad(self, position=None):
         notes = getattr(self, "_notepad", None)
         if notes is None or self._companion_notes_host() is not None:
+            return
+        if hasattr(self, "dock_workspace"):
+            notes.hide()
             return
         tabs = self._notes_tabs
         position = position or self._get_preference("notepad_position", "tab")
@@ -3874,6 +3909,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             notes.set_session(session_id)
 
     def _open_notes(self):
+        if hasattr(self, 'dock_workspace'):
+            if self._scoped_session_id() is not None:
+                self.dock_workspace.arrange('Notes', 'right', False)
+                self._workspace_notes.focus_editor()
+            return
         companion = self._companion_notes_host()
         if companion is not None:
             companion.focus_notes()
@@ -4074,6 +4114,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._transcription_layout.setContentsMargins(12, 14, 12, 14)
         self._transcription_layout.addStretch()
 
+        if not theme.is_pixel():
+            canvas = theme.semantic('canvas')
+            self._transcription_scroll_area.setStyleSheet(f"QScrollArea {{ background: {canvas}; border: none; }}")
+            self._transcription_scroll_area.viewport().setStyleSheet(f"background: {canvas};")
+            self._transcription_container.setStyleSheet(f"background: {canvas};")
         wrapper_layout.addWidget(self._transcription_filter_combo)
         wrapper_layout.addWidget(self._transcription_scroll_area, 1)
         return wrapper
@@ -4126,6 +4171,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             bubble_time = ''
         display_source, align, variant, tag = bubble_look(source, speaker, self._speaker_layout)
         display_text = text if tag else f"{display_source}: {text}"
+        if not theme.is_pixel() and isinstance(getattr(self, 'dock_workspace', None), DockWorkspace):
+            align, variant = 'left', 'plain'
 
         editable_speaker = tag is not None and speaker_session_id is not None
         row = aligned_bubble_with_time(
@@ -4149,6 +4196,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             row
         )
 
+        self._prepare_reading_row(row, 'assistant', transcript=True)
         if speaker:
             self._transcript_groups.clear()  # the next speaker closes this bubble
         self._transcript_groups[key] = {
@@ -4231,6 +4279,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         grouping (BU138)."""
         row = aligned_bubble_with_time(
             text, variant='cream', align='left', max_width=250, time_text='')
+        self._prepare_reading_row(row, 'assistant', transcript=True)
         row.setProperty('source', 'inserted')
         row.setProperty('find_text', text)
         self._transcription_layout.insertWidget(self._transcription_layout.count() - 1, row)
@@ -4281,6 +4330,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             row
         )
 
+        self._prepare_reading_row(row, role)
         self._scroll_answer_to_bottom()
 
         if hasattr(self, '_detached_answer_layout') and self._detached_answer_layout:
@@ -4353,6 +4403,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             row
         )
         self._thinking_message_widget = None
+        self._prepare_reading_row(row, 'assistant')
 
         self._scroll_answer_to_bottom()
 
@@ -6558,6 +6609,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
 
         self._update_documents_chip()
         self._sync_notepad_session()
+        self._sync_dock_session()
 
         # Also update summary icon state
         self._update_summary_icon_state()
@@ -9636,6 +9688,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 event.ignore()
                 return
 
+        workspace_notes = getattr(self, '_workspace_notes', None)
+        if workspace_notes is not None and not workspace_notes.prepare_close(self.close):
+            event.ignore()
+            return
         notes = getattr(self, "_notepad", None)
         if notes is not None and not notes.prepare_close(self.close):
             event.ignore()

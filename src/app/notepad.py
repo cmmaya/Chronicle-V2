@@ -186,6 +186,41 @@ class SessionNotepad(QWidget):
         self._poll.timeout.connect(self._collect_jobs)
         self.editor.document().contentsChange.connect(self._on_contents_change)
 
+    def link_peer(self, peer):
+        """Keep two window editors coherent without changing their session scopes.
+
+        Both database queues use the original editor's serial worker so an older
+        save cannot finish after a newer one from the other window.
+        """
+        self._peer = peer
+        peer._peer = self
+        self._database_worker = peer._worker
+        self.editor.textChanged.connect(self._publish_peer)
+        peer.editor.textChanged.connect(peer._publish_peer)
+
+    def _publish_peer(self):
+        peer = getattr(self, '_peer', None)
+        if (peer is None or self._loading or getattr(self, '_peer_updating', False)
+                or self.session_id is None or peer.session_id != self.session_id):
+            return
+        blocks = self._editor_blocks()
+        cursor = peer.editor.textCursor().position()
+        scroll = peer.editor.verticalScrollBar().value()
+        peer._peer_updating = True
+        try:
+            peer._load_request = object()  # ignore a superseded asynchronous read
+            peer._load(blocks)
+            restored = peer.editor.textCursor()
+            restored.setPosition(min(cursor, peer.editor.document().characterCount() - 1))
+            peer.editor.setTextCursor(restored)
+            peer.editor.verticalScrollBar().setValue(scroll)
+            peer._dirty = True
+            if peer.session_id in peer._drafts:
+                peer._drafts[peer.session_id] = blocks
+            peer._autosave.start()
+        finally:
+            peer._peer_updating = False
+
     def set_font_size(self, size):
         size = max(self.MIN_FONT_SIZE, min(self.MAX_FONT_SIZE, int(size)))
         self._font_size = size
@@ -258,7 +293,8 @@ class SessionNotepad(QWidget):
             finally:
                 self.db.release_thread_connection()
 
-        self._jobs.append((self._worker.submit(run), completed))
+        worker = getattr(self, "_database_worker", self._worker)
+        self._jobs.append((worker.submit(run), completed))
         self._poll.start()
 
     def _collect_jobs(self):
@@ -294,6 +330,11 @@ class SessionNotepad(QWidget):
         if session_id is None:
             self._loading = False
             self._set_note_status("Choose a session to take notes.")
+            return
+        peer = getattr(self, '_peer', None)
+        if peer is not None and peer.session_id == session_id and not peer._loading:
+            self._load(peer._editor_blocks())
+            self._check_undo_available(session_id)
             return
         if session_id in self._drafts:
             self._load(self._drafts[session_id])
@@ -580,6 +621,7 @@ class SessionNotepad(QWidget):
                 return
             self._load(polished)
             self._dirty = True
+            self._publish_peer()
             self.flush()
             self._undo_enhance = (session_id, [b["text"] for b in polished])
             self.undo_enhance_button.show()
@@ -621,6 +663,7 @@ class SessionNotepad(QWidget):
             self.undo_enhance_button.hide()
             self._load(backup["original"])
             self._dirty = True
+            self._publish_peer()
             self.flush()
             self._submit(enhance.clear_backup, (session_id,), lambda *_: None)
             self._set_note_status("Your original notes are back.")
