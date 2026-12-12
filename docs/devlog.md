@@ -2296,3 +2296,19 @@ Recovery Notes:
 - Owner must select or combine options before final theme deliverables.
 - Owner approved committing existing UI/UX planning docs and references. Pre-existing
   environment/preferences changes were preserved separately for repository sync.
+
+## BU239 — Selected direction and session/chat context (2026-12-12)
+
+Summary:
+- Owner selected option A with Chat/Sessions at the top of the left panel as in D.
+- Added revised home, illustrative focused-session overview and started session chat.
+- Session chats appear first; the started chat retains explicit session scope and source links.
+
+Files Changed:
+- `docs/design/uiux/theme/` (selected preview generator, three PNGs, selection notes)
+- `docs/build_plan/BU239.md`, `docs/current_state.md`, `docs/devlog.md`
+
+Validation:
+- Regenerated all three 1440 × 960 selected previews with PySide6 and visually inspected them.
+- No runtime changes; BU239 remains In Progress pending final review, Dark and token/state work.
+- Session overview is theme context only; BU240 layout approval is still required separately.

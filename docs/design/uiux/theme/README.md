@@ -1,6 +1,6 @@
 # BU239 — Chat home selection
 
-Status: four initial Light previews ready for owner selection. No direction approved.
+Status: owner selected option A with the Chat/Sessions switch at the top of the left panel as in D. Revised Light previews ready for review.
 BU239 remains In Progress (Lane Solo); BU240 stays blocked.
 
 All four images are 1440 × 960 with identical fixture content: Moncho's greeting,
@@ -45,11 +45,35 @@ only the four option PNGs next to itself. Each preview was inspected at full siz
 for clipping, readable titles, composer position and matching fixture content.
 Static images do not demonstrate keyboard interactions or responsive layout.
 
+## Owner direction and revised previews (2026-12-12)
+
+Owner: “option 1 makes more sense” with the switch “in the left panel on top like option D”.
+This selects A's visual direction with D's switch placement. The new previews retain
+A's 252 px sidebar and centred home content, adding the switch below the brand and
+keeping New chat and conversation search immediately below it.
+
+- `selected-home.png`: revised home.
+- `selected-session.png`: illustrative completed-session overview with session chats first.
+- `selected-chat.png`: a started session-scoped chat, readable answer, source links and bottom composer.
+
+Reproduce with:
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv312/bin/python docs/design/uiux/theme/render_selected.py
+```
+
+The session/chat screens use fictional example content to assess theme continuity.
+The overview is a contextual study, not a BU240 layout approval. No BU240 or runtime
+implementation is started. Chat is active after sending; its session scope stays visible
+in the composer and the session link returns to the overview. Opening focused Notes,
+Transcript, Documents or Summary will hide the overview composer (later BU245).
+
+All three revised previews were rendered and visually inspected at 1440 × 960.
+
 ## Approval gate and remaining work
 
-Ask the owner to choose A/B/C/D or combine specific parts, iterate, and record the exact
-approval here before marking BU239 Done. Do not infer approval from a recommendation.
-After selection: derive Light/Dark semantic tokens (type, spacing, colours, borders,
+The A+D direction is selected; review refinements with the owner before marking BU239 Done.
+Remaining: derive Light/Dark semantic tokens (type, spacing, colours, borders,
 radii, shadows, motion), document loading/empty/error/focus/hover/pressed/disabled
 states, check contrast, and present the chosen direction in Dark. These deliverables
 remain pending; they must reflect the selected direction. BU240 remains blocked until

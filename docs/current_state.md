@@ -3,10 +3,11 @@
 ## Execution Status
 - **BU239 — Chat home theme: In Progress (Lane Solo)**. UI/UX track is the current
   redesign path, superseding BU229/BU230. Four full-size Light previews in
-  `docs/design/uiux/theme/` are ready for owner selection (A balanced sidebar,
-  B compact rail, C right agenda, D workspace navigation). No runtime changes.
-  Explicit selection, semantic Light/Dark tokens, interaction states and a chosen
-  Dark preview remain pending. BU240 is blocked until BU239 approval/completion.
+  `docs/design/uiux/theme/` were reviewed: owner selected A with D's Chat/Sessions
+  switch at the top of the left panel. Revised home, session overview context and
+  started session chat are in `selected-*.png`. No runtime changes or BU240 layout
+  approval. Final review, Light/Dark tokens, interaction states and Dark preview
+  remain pending. BU240 is blocked until BU239 completion.
 - **BU237 — Old transcripts window removed: done (owner check pending)**. `DetachedTranscriptsDialog` and every
   `_detached_*` transcript/answers method are gone from `window.py` (~1,900 lines), with the main window's own
   question detector (it only ran while that window was open). The companion does live answers. Notes opened from a
