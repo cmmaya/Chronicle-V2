@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 _SYNC_TABLES = (
     'sessions', 'transcripts', 'diarized_transcripts', 'session_speakers',
@@ -775,6 +775,17 @@ class Database:
             # BU245: explicit, locally persisted meeting description.
             self._add_column(cursor, 'sessions', "description TEXT NOT NULL DEFAULT ''")
             conn.commit()
+
+        if from_version < 18:
+            # BU246: one local session per provider/account/event occurrence.
+            with conn:
+                cursor.execute('BEGIN IMMEDIATE')
+                for column in ('calendar_provider', 'calendar_account', 'calendar_occurrence'):
+                    self._add_column(cursor, 'sessions', f'{column} TEXT')
+                cursor.execute(
+                    'CREATE UNIQUE INDEX IF NOT EXISTS sessions_calendar_occurrence '
+                    'ON sessions (calendar_provider, calendar_account, calendar_occurrence)'
+                )
 
     @staticmethod
     def _migrate_template_sections(cursor: sqlite3.Cursor) -> None:
