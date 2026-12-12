@@ -2,6 +2,14 @@
 
 ## Execution Status
 
+- **BU248 — Simplify Settings and modal editing: Done (owner check pending, 2026-12-12)**.
+  Claim `e69a963`, implementation `2063266`, narrow-window layout `658f01c`.
+  Settings and the summary-template editor sit over their current view.
+  Preference controls apply together with Save. Closing a changed draft offers
+  Save, Discard or Keep editing. Separate account, key, cleanup and template
+  actions apply when explicitly invoked. Validation and native checks are in
+  `docs/build_plan/BU248.md`.
+
 - **BU246 — Prepare calendar sessions and reuse on record: Done (owner check pending, 2026-12-12)**.
   Claim `b18486e`,
   schema 18 `55a7c8e`, implementation `8c8d943`. Chat agenda fixture actions
@@ -595,8 +603,8 @@ None
 
 ## Coordination checkpoint — 2026-12-12
 
-- BU246 worker chat `01a26c20-f01e-7a21-97c0-c8924c26e09a`, isolated clone
-  `/tmp/chronicle-uiux-BU246`, implementation `8c8d943`.
-- Next eligible redesign work is BU248, then BU249. BU247 awaits the required
+- Active worker for BU248 is chat `01a26c2b-6f2c-70f1-80ca-ef13a7c99777`,
+  isolated clone `/tmp/chronicle-uiux-BU248`, latest implementation `658f01c`.
+- Next eligible redesign work is BU249. BU247 awaits the required
   OAuth/provider setup and its BU200 prerequisite. BU250 and BU251 are deferred
   desktop work outside this redesign coordination.

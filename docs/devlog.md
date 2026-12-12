@@ -2669,3 +2669,18 @@ Companion design:
   headless pytest reported 1,742 passed, 20 failed, 9 skipped, 2 collection
   errors and 43 passing subtests. Failure and error IDs match the BU245
   baseline. Done (owner check pending).
+
+## 2026-12-12 — BU248 · Simplify Settings and modal editing
+
+- Settings groups recording and library choices by task. Preference edits
+  apply together on Save, including live callbacks that formerly applied
+  immediately. Retention preserves its preview and confirmation steps.
+- Settings and the template editor dim the active view. Close, Escape and
+  outside click share one flow for keeping, saving or discarding a draft.
+  Help works on hover, with the keyboard and through the help buttons.
+- Inspected Light and Dark renders. 31 targeted tests passed. Full headless
+  pytest reported 1,729 passed, 45 failed, 9 skipped, 2 collection errors
+  and 43 passing subtests. All BU246 failure and error IDs recur. The 25
+  additional failures assert superseded Settings behavior or use fixtures
+  without a draft. Native desktop checks remain open in
+  `docs/build_plan/BU248.md`.
