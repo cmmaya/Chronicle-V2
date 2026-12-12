@@ -243,8 +243,8 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU226 | Companion Notes View With Enhance | Done (owner check pending) | BU223 | BU228 |
 | BU227 | Companion Chat View | Done (owner check pending) | BU223 | BU228 |
 | BU228 | Custom Answer Modes | Done (owner check pending) | BU227 | BU229 |
-| BU229 | Corporate Design System And Companion Restyle | Pending (🔴 needs reference images) | BU223–BU227 | BU230 |
-| BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Pending (🔴) | BU229 | None |
+| BU229 | Corporate Design System And Companion Restyle | Superseded by UI/UX track | BU223–BU227 | BU230 |
+| BU230 | Corporate Restyle Of The Main Window, Settings And Dialogs | Superseded by UI/UX track | BU229 | None |
 | BU231 | Templates Made Of Sections | Done | BU193 | BU232 |
 | BU232 | Template Editor With Section Rows | Done (owner check pending) | BU231 | BU233 |
 | BU233 | Settings → Summary Page | Done (owner check pending) | BU232 | BU235 |
@@ -253,3 +253,19 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU236 | One-Click Enhance: Polish Notes Without Changing Them | Done (owner check pending) | BU192, BU226 | None |
 | BU237 | Remove The Old Transcripts Window | Done (owner check pending) | BU224, BU225 | None |
 | BU238 | Each Section Chooses Its Context | Done (owner check pending) | BU231, BU232, BU233, BU235 | None |
+
+## UI/UX — Desktop redesign
+
+| BU | Name | Status | Required | Blocks |
+|---|---|---|---|---|
+| [BU239](BU239.md) | Choose the Chat home theme | Pending | None | BU240 |
+| [BU240](BU240.md) | Choose the session overview layout | Pending | BU239 | BU241 |
+| [BU241](BU241.md) | Shared desktop design system | Pending | BU240 | BU242, BU248 |
+| [BU242](BU242.md) | Chat home and workspace navigation | Pending | BU241 | BU243, BU244 |
+| [BU243](BU243.md) | Dock Chat, Notes and Transcript | Pending | BU242 | BU245, BU249 |
+| [BU244](BU244.md) | Sessions explorer and search | Pending | BU242 | BU245 |
+| [BU245](BU245.md) | Session overview and focused views | Pending | BU243, BU244 | BU246, BU249 |
+| [BU246](BU246.md) | Prepare calendar sessions and reuse on record | Pending | BU245 | BU247 |
+| [BU247](BU247.md) | Connected agenda and five-minute reminder | Pending | BU246, BU200 | None |
+| [BU248](BU248.md) | Simplify Settings and modal editing | Pending | BU241 | BU249 |
+| [BU249](BU249.md) | Recording responsiveness and motion audit | Pending | BU243, BU245, BU248 | None |

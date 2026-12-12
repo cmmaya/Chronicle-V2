@@ -1,4 +1,4 @@
-# Roadmap Execution Order (BU171–BU237)
+# Roadmap Execution Order (BU171–BU249)
 
 This file decides **what to build next and who builds it**. BU numbers are identifiers, not the order.
 Two AIs can work at once: one on **Lane A**, one on **Lane B**. Inside a lane, go top to bottom.
@@ -10,6 +10,22 @@ A BU may start when its `Dependencies: Required` are Done and it is not claimed 
 | 🟢 Autonomous | An AI can build and validate it alone. |
 | 🟡 Owner check | An AI builds and tests it (mocks/fixtures); you do a short real-world check, collected in Phase 4 (or at the end of its phase for 6–7). The BU can be marked Done (pending owner check) so later BUs are not blocked. |
 | 🔴 Needs owner setup | Do not start until you provide what is listed (accounts, keys, hardware, decisions). Kept at the end. |
+
+## UI/UX — Desktop redesign
+
+Use this order for redesign work. BU239 and BU240 produce previews only. An owner selection closes each gate. These units replace the execution path of the older BU229/BU230 design proposals; skip those two entries below. BU247 can wait for account setup while independent work proceeds.
+
+- [BU239](BU239.md) — Choose the Chat home theme
+- [BU240](BU240.md) — Choose the session overview layout
+- [BU241](BU241.md) — Shared desktop design system
+- [BU242](BU242.md) — Chat home and workspace navigation
+- [BU243](BU243.md) — Dock Chat, Notes and Transcript
+- [BU244](BU244.md) — Sessions explorer and search
+- [BU245](BU245.md) — Session overview and focused views
+- [BU246](BU246.md) — Prepare calendar sessions and reuse on record
+- [BU247](BU247.md) — Connected agenda and five-minute reminder
+- [BU248](BU248.md) — Simplify Settings and modal editing
+- [BU249](BU249.md) — Recording responsiveness and motion audit
 
 ## Phase P — PRIORITY: Companion window and new UI (owner decision, 2026-12-07)
 
