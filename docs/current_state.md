@@ -1,6 +1,23 @@
 # Current State
 
 ## Execution Status
+
+- **BU242 — Chat home and workspace navigation: Done (owner check pending, 2026-12-12)**.
+  Claim `47b4ac7`, runtime `c803efb`, semantic polish/evidence `06c89f0` on remote.
+  A+D Chat/Sessions navigation retains live Chat widgets, draft, scroll and split;
+  General edits home name/greeting; compact Scope explicitly says Any session and
+  clearing does so even while recording. Saved chat scope and in-memory drafts/
+  reading/split restore; all conversations remain listed, selected session first.
+  Recording identity/status stays visible and browsing leaves capture/companion
+  independent. Ten actual Light/Dark renders in
+  `src/app/workspace/validation/bu242-renders/` supersede earlier stale `/tmp` images.
+  Targeted 92 passed/1 explicit-render skip; final full suite 1708 passed, 18 failed,
+  6 skipped, 2 errors, 43 subtests: same failure identities as BU241 (details BU242).
+  Windows/scaling/accessibility and real concurrent recording remain owner checks.
+  Narrow short-answer width reproduced unchanged at BU241 (174 px in 1150 px pane);
+  BU243 should apply approved pane/reading geometry while preserving Scope hierarchy.
+  No later BU started here; earlier execution/checkpoint statements are historical.
+
 - **BU241 — Shared desktop design system: Done (owner check pending, 2026-12-12)**.
   Runtime `1175b8f` implements BU239 tokens, reusable Qt foundations, General →
   Light/Dark/Follow system (restart) and Reduce motion, legacy preference mapping,

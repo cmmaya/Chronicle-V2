@@ -121,6 +121,7 @@ def test_saved_chat_restores_reading_position_and_split(host, app):
     bar.setValue(bar.maximum() // 3)
     expected = bar.value()
     splitters = host.findChildren(QSplitter)
+    assert splitters, "Exercise an actual existing pane splitter"
     states = [splitter.saveState() for splitter in splitters]
     host._load_conversation(second)
     host._load_conversation(first)
@@ -174,6 +175,11 @@ def test_render_main_workspace(host, app):
         from PySide6.QtTest import QTest
         QTest.qWait(80)
         app.processEvents()
+        if "recording" in state:
+            host._refresh_recording_indicator()
+            assert host.session_manager.get_active_session() is not None
+            assert "Recording" in host.recording_indicator.text()
+            app.processEvents()
         assert host.grab().save(str(target / f'{mode}-{state}.png'))
     save('home')
     sid = session(host, 'Algorithms · Lecture 12')

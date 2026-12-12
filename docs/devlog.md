@@ -2531,3 +2531,33 @@ Companion design:
   and a live session's notes/save/Enhance/transcript/auto-answers/ask/stop/reopen.
   Remaining design choices were delegated, not new owner approvals. No next BU
   started. Full evidence and exact limitations are recorded in BU241.
+
+
+## 2026-12-12 — BU242 Chat home and workspace navigation
+
+- Verified BU241 remote completion `b8097c2` / runtime `1175b8f` before claim
+  `47b4ac7`; implemented `c803efb`, polished/evidenced `06c89f0` in isolated
+  `/tmp/chronicle-uiux-BU242`. Main owner preferences/environment left untouched.
+- Added A+D Chat/Sessions switch with retained widgets, above-center editable home
+  greeting, 124 px home composer and compact quick actions. Semantic main surfaces
+  and existing sans-serif icons now match Light/Dark; compact 48 px Scope explicitly
+  says Any session. General has explanatory name/greeting controls.
+- Saved chat scope, draft, reading/split restoration; all conversations selected-first;
+  independent session browsing and visible recording identity/elapsed status.
+  No explorer drag/drop, docking, overview, agenda/provider, playback or attachment
+  work. Remaining design choices delegated, not new owner visual approvals.
+- Targeted 92 passed/1 render skip; BU242 alone 6 passed/1 skip. Explicit mode runs
+  pass seven tests each. Ten real Qt captures committed under allowed workspace
+  validation subtree, inspected in both modes. Rejected stale navy/neon temporary
+  Light images caused by overlapping earlier full run; explicit render gating and
+  startup-order reproduction prevent replacement by ordinary suite runs.
+- Full final: 1708 passed, 18 failed, 6 skipped, 2 collection errors, 43 subtests,
+  59.56 s. Same six environment/socket and twelve superseded theme assertion
+  identities as BU241; database/PulseAudio errors unchanged. `/tmp/bu242-full-final.log`.
+  No full-suite pass claimed. Prior pre-polish full run also completed, same failures.
+- Coordinator's narrow-answer observation reproduced on untouched BU241: 174 px
+  plain bubble in 1150 px pane. Existing Maximum size policy / 720 px ceiling;
+  documented for BU243's rectangular reading panes, without prematurely docking.
+- Done (owner check pending): real Windows Light/Dark scaling, keyboard/screen reader,
+  collapsed sidebar, greeting persistence and home/chat/Sessions round trips during
+  real companion recording. Full evidence and exact scope steps in BU242.

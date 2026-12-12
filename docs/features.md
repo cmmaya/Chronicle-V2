@@ -22,6 +22,25 @@ Design rules for every feature:
 
 ---
 
+## Main workspace navigation (BU242)
+
+**Available, owner desktop check pending.** Top-left **Chat / Sessions** switches
+between your conversation and a session list. Returning to Chat keeps the same
+conversation, unsent question, reading position and pane split. The list's explicit
+**Start a chat about selected session** starts a new scoped conversation; existing
+session details and audio/transcript import tools remain available.
+
+Chat home has **Record**, **Import**, **Search sessions** and **Study a folder**
+shortcuts. Settings → General → **Chat home name** and **Chat home greeting** edit
+the greeting; leave the name blank for a neutral “Hi”. These stay on this device.
+The compact toolbar always names **Scope: Any session** or the selected session;
+the conversation title is separate. **Clear** queries across sessions even during
+recording. Reopening a saved conversation restores its session scope; revisiting
+chats keeps their unsent drafts and reading positions during the current app run.
+All saved conversations remain in the sidebar, with the selected session's first.
+The sidebar shows recording state, session name and elapsed time in both workspaces;
+browsing older sessions does not redirect the companion or interrupt capture.
+
 ## 1. Recording sessions
 
 | Feature | Status | Notes / Settings |

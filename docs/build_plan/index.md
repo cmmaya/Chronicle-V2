@@ -261,7 +261,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU239](BU239.md) | Choose the Chat home theme | Done | None | BU240 |
 | [BU240](BU240.md) | Choose the session overview layout | Done | BU239 | BU241 |
 | [BU241](BU241.md) | Shared desktop design system | Done (owner check pending) | BU240 | BU242, BU248 |
-| [BU242](BU242.md) | Chat home and workspace navigation | In Progress (Lane B) | BU241 | BU243, BU244 |
+| [BU242](BU242.md) | Chat home and workspace navigation | Done (owner check pending) | BU241 | BU243, BU244 |
 | [BU243](BU243.md) | Dock Chat, Notes and Transcript | Pending | BU242 | BU245, BU249 |
 | [BU244](BU244.md) | Sessions explorer and search | Pending | BU242 | BU245 |
 | [BU245](BU245.md) | Session overview and focused views | Pending | BU243, BU244 | BU246, BU249 |
