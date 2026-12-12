@@ -1,7 +1,8 @@
 # BU239 — Chat home selection
 
-Status: owner selected option A with the Chat/Sessions switch at the top of the left panel as in D. Revised Light previews ready for review.
-BU239 remains In Progress (Lane Solo); BU240 stays blocked.
+Status: Done (2026-12-12). Owner selected A with D’s top-left switch; subsequent Scope, overview and companion approvals are preserved. Remaining decisions were delegated to coordinator/workers. BU240’s theme dependency is cleared.
+
+Final contract: [semantic-theme.md](semantic-theme.md), [tokens.json](tokens.json), [contrast evidence](contrast.md). Chosen Dark home, single/split chat and three companion views are `*-dark.png`; reproduce with `render_theme.py`. Historical progress notes below describe earlier gates, superseded by this completion.
 
 All four images are 1440 × 960 with identical fixture content: Moncho's greeting,
 four conversations grouped into Today/Yesterday, All sessions composer scope,
@@ -140,3 +141,7 @@ BU239 final theme checks and BU240 approval are still pending.
 
 Scope area approval (2026-12-12): owner explicitly approved the compact Scope toolbar.
 Preserve its alignment and dimensions. This does not close remaining theme token/state/Dark work.
+
+## Completed design gate (2026-12-12)
+
+All requested tokens/states, contrast evidence and chosen Dark references are complete under the owner’s delegation. Six Dark renders inspected at full size; no runtime changes. See semantic-theme.md for exact values, limitations and implementation checks. Existing approved Light assets remain untouched.

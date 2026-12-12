@@ -2454,3 +2454,11 @@ Companion design:
 - Evidence: `docs/design/uiux/theme/companion/companion-views.png` and individual views.
 - Updated BU239/BU241, design README and current state. No runtime changes;
   implementation, idle/stopped/loading/error states and Dark remain outstanding.
+
+### 2026-12-12 — BU239 finished: semantic theme and Dark references
+- Continued the existing BU239 claim from remote in isolated `/tmp/chronicle-uiux-BU239`; main checkout owner preferences/.venv changes untouched. No duplicate claim or other BU started.
+- Preserved explicit A+D navigation, compact Scope, overview/history and companion recording approvals. Remaining Light/Dark/state decisions were explicitly delegated to coordinator/workers, not claimed as new owner approvals.
+- Added `semantic-theme.md`, `tokens.json`, `contrast.md` and reproducible `render_theme.py`. Includes type/spacing/colours/borders/radii/shadows/motion, all requested interaction states plus companion idle/stopped states. Stronger metadata colours correct historical Light contrast limitations without replacing approved artwork.
+- Rendered and visually inspected six Dark references: 1440×960 home/single/split chat and 420×760 Notes/Transcript/Chat companions. Neutral reading surfaces, header-only companion tint and compact hierarchy retained. 82 sRGB contrast assertions pass; image dimensions and `git diff --check` pass.
+- Full `QT_QPA_PLATFORM=offscreen .../.venv312/bin/python -m pytest` attempted: stalled without output for over five minutes, interrupted (130), no pass/fail claims. Bounded collection diagnostic timed out at 60 s (124); plugin-autoload-disabled retry reached pytest header then stalled in collection and was interrupted. No runtime source changed; no BU239-specific test module exists. Renderer/contrast validation passes independently.
+- BU239 Done, its BU240 theme gate cleared. No features.md edit (outside Allowed Files; no runtime/user feature change). Keyboard/screen-reader/resizing/Windows/reduced-motion checks remain with runtime implementing BUs; no new owner check is invented.

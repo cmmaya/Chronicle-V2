@@ -1,6 +1,9 @@
 # Current State
 
 ## Execution Status
+- **BU239 — Chat home theme: Done (2026-12-12)**. Explicit owner approvals preserved: A with D's top-left Chat/Sessions switch, compact 48 px Scope toolbar, overview A/history and companion recording views. Remaining theme/Dark/state choices were delegated to coordinator/workers, not separately owner-approved. `docs/design/uiux/theme/semantic-theme.md` defines typography, spacing, borders, radii, shadows, motion and idle/stopped/loading/empty/error/focus/hover/pressed/disabled states. `tokens.json` and `contrast.md` provide final accessible Light/Dark pairs; six `*-dark.png` studies rendered/inspected. Historical Light artwork retained; final tokens strengthen metadata contrast. No runtime changes. BU240's BU239 gate is cleared; BU240/BU241 runtime work not started here. Existing approvals and later BU250 playback / BU251 composer-plus attachment scope remain intact.
+
+Earlier BU239 preview progress below is historical; completion above supersedes its open gate.
 - **BU239 — Chat home theme: In Progress (Lane Solo)**. UI/UX track is the current
   redesign path, superseding BU229/BU230. Four full-size Light previews in
   `docs/design/uiux/theme/` were reviewed: owner selected A with D's Chat/Sessions
