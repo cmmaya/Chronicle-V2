@@ -265,7 +265,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU243](BU243.md) | Dock Chat, Notes and Transcript | Done (owner check pending) | BU242 | BU245, BU249 |
 | [BU244](BU244.md) | Sessions explorer and search | Done (owner check pending) | BU242 | BU245 |
 | [BU245](BU245.md) | Session overview and focused views | Done (owner check pending) | BU243, BU244 | BU246, BU249 |
-| [BU246](BU246.md) | Prepare calendar sessions and reuse on record | Pending | BU245 | BU247 |
+| [BU246](BU246.md) | Prepare calendar sessions and reuse on record | In Progress (Lane B) | BU245 | BU247 |
 | [BU247](BU247.md) | Connected agenda and five-minute reminder | Pending | BU246, BU200 | None |
 | [BU248](BU248.md) | Simplify Settings and modal editing | Pending | BU241 | BU249 |
 | [BU249](BU249.md) | Recording responsiveness and motion audit | Pending | BU243, BU245, BU248 | None |
