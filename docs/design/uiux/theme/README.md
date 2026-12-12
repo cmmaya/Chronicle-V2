@@ -76,7 +76,7 @@ Owner requested browser/VS Code-style tabs for Chat, Notes and Transcript, with
 internal drag-and-drop redistribution. Two new 1440 × 960 static previews:
 
 - `chat-tabs-single.png`: one full-width pane, Chat active, Notes/Transcript inactive.
-- `chat-tabs-split.png`: equal 594 px panes in the content area (sidebar excluded),
+- `chat-tabs-split.png`: equal panes in the content area (sidebar and panel gutter excluded),
   Chat/Notes tab group left and Transcript active right. Same chat content in both.
 
 The six-dot grips communicate draggable tabs. The active tab joins the white pane;
@@ -100,9 +100,25 @@ QT_QPA_PLATFORM=offscreen .venv312/bin/python docs/design/uiux/theme/render_tabs
 Both images generated and visually reviewed at full size. Owner likes the tab presentation and requested two refinements: a smaller composer
 and swapped heading hierarchy. Updated previews place **Chronicle API review** as
 the prominent session heading and **Cache decisions** beneath as the chat name.
-Composer height is reduced from 116 px to 88 px, keeping its bottom alignment and
+Composer height was reduced from 116 px to 88 px, keeping its bottom alignment and
 controls. “Box” is interpreted as the message composer. Final Light/Dark token and
 state work remains open.
+
+## Scope, squared panels and deferred playback (2026-12-12)
+
+Latest owner refinements are reflected in both `chat-tabs-*.png` images:
+- Separate rectangular panes with a narrow neutral gutter and restrained 3–5 px corners.
+- Compact bounded message sections and transcript passages, tighter text spacing.
+- Subtle 74 px composer with a quiet surface, fine border and muted send control.
+- Explicit **Scope: Chronicle API review** context control/header; chat name remains
+  secondary below the prominent session title. The Chat workspace/tab is still the view.
+- BU242 records **Scope: Any session** when no session is selected, with the matching
+  cross-session query context and restoration/clearing checks.
+- No audio playback controls. BU250 is a separate Pending later desktop BU, added to
+  roadmap/index after the redesign. Timestamps in these previews navigate transcript
+  text; they do not start audio playback. This supersedes the previous playback mockup.
+
+Both revised images were generated and visually inspected. No runtime changes.
 
 ## Approval gate and remaining work
 

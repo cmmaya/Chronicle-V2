@@ -1,4 +1,4 @@
-# Roadmap Execution Order (BU171–BU249)
+# Roadmap Execution Order (BU171–BU250)
 
 This file decides **what to build next and who builds it**. BU numbers are identifiers, not the order.
 Two AIs can work at once: one on **Lane A**, one on **Lane B**. Inside a lane, go top to bottom.
@@ -26,6 +26,12 @@ Use this order for redesign work. BU239 and BU240 produce previews only. An owne
 - [BU247](BU247.md) — Connected agenda and five-minute reminder
 - [BU248](BU248.md) — Simplify Settings and modal editing
 - [BU249](BU249.md) — Recording responsiveness and motion audit
+
+## Later desktop — after the redesign
+
+- [BU250](BU250.md) — Local session audio playback (Lane A, 🟡). Pending; requires
+  BU173, BU245 and BU249. Explicitly deferred: current UI/UX work must not include
+  playback controls. Transcript timestamps can still navigate transcript text.
 
 ## Phase P — PRIORITY: Companion window and new UI (owner decision, 2026-12-07)
 

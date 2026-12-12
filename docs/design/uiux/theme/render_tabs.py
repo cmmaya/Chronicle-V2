@@ -20,15 +20,15 @@ def grip(x,y):
 
 
 def tabs(x,w,labels,active):
-    ui.rect(x,73,w,44,'#F5F3EF');ui.line(x,116,x+w,116)
+    ui.rect(x,85,w,38,'#F5F3EF');ui.line(x,122,x+w,122)
     widths={'Chat':148,'Notes':134,'Transcript':162}
     for label in labels:
         tw=widths[label];on=label==active
-        if on:ui.rect(x,73,tw,44,'#FFFFFF');ui.line(x,73,x+tw,73,'#CFA88D')
-        ui.line(x+tw,78,x+tw,110,'#E5E1DA')
-        grip(x+14,91)
-        ui.icon(x+32,87,'chat' if label=='Chat' else 'panel',size=16)
-        ui.text(x+57,87,label,13,'#292825' if on else '#777168',500 if on else 400)
+        if on:ui.rect(x,85,tw,38,'#FFFFFF');ui.line(x,85,x+tw,85,'#CFA88D')
+        ui.line(x+tw,89,x+tw,117,'#E5E1DA')
+        grip(x+14,100)
+        ui.icon(x+32,96,'chat' if label=='Chat' else 'panel',size=16)
+        ui.text(x+57,96,label,13,'#292825' if on else '#777168',500 if on else 400)
         x+=tw
 
 
@@ -39,78 +39,78 @@ STEPS=[('1. Add the cache to /sessions.','Keep the change narrow so the first ro
 
 
 def chat(x,w,split):
-    left=x+(28 if split else 112);cw=w-(56 if split else 224)
-    ui.text(left,143,'Chronicle API review',21,weight=600)
-    ui.text(left,178,'Cache decisions',12,'#777168')
-    bubblew=cw if split else 618;bx=left+cw-bubblew
-    ui.rect(bx,223,bubblew,81,'#F4F1EC',14)
-    paragraph(bx+20,242,bubblew-40,QUESTION,14)
-    ui.rect(left,340,25,25,'#292825',7);ui.text(left+6,342,'c',17,'#FFFFFF',500)
-    ui.text(left+40,343,'Chronicle',13,weight=600);ui.text(left+140,344,'From this session',11,'#777168')
-    ax=left+40;aw=cw-40;y=389
-    y=paragraph(ax,y,aw,INTRO,15,weight=500)+18
-    y=paragraph(ax,y,aw,BODY,14)+22
+    left=x+24 if split else x+104;cw=w-48 if split else w-208
+    ui.text(left,145,'Chronicle API review',21,weight=600)
+    ui.text(left,179,'Cache decisions',12,'#777168')
+    ui.line(left,210,left+cw,210)
+    bw=cw if split else 618;bx=left+cw-bw
+    ui.rect(bx,229,bw,62,'#F7F5F1',4,'#E9E5DE')
+    paragraph(bx+16,244,bw-32,QUESTION,14)
+    # One bounded response section rather than widely separated text islands.
+    ui.rect(left,307,cw,354 if split else 338,'#FFFFFF',4,'#E6E3DD')
+    ui.rect(left+16,322,22,22,'#EAE5DC',4);ui.text(left+22,324,'c',15,'#49443B',500)
+    ui.text(left+49,324,'Chronicle',12,weight=600)
+    ui.text(left+148,325,'From this session',11,'#777168')
+    ax=left+18;aw=cw-36;y=361
+    y=paragraph(ax,y,aw,INTRO,14,weight=500)+10
+    y=paragraph(ax,y,aw,BODY,13)+12
     for title,body in STEPS:
-        y=paragraph(ax,y,aw,title,14,weight=500)+4
-        y=paragraph(ax,y,aw,body,13,'#625E57')+16
-    selected.button(ax,y+2,211,'↗  Transcript · 12:48–14:10')
-    selected.button(ax+222,y+2,132,'↗  Session notes')
-    ui.text(ax,y+49,'Copy    ·    Retry',11,'#777168')
-    # The narrower composer keeps its context on a separate compact row.
-    cy=856;ui.rect(left,cy,cw,88,'#FFFFFF',14,'#C8C2B9')
-    ui.text(left+18,cy+13,'Ask a follow-up…',15,'#777168')
-    ui.icon(left+17,cy+52,'plus',size=18)
-    ui.rect(left+48,cy+47,205,28,'#F4F1EC',6)
-    ui.text(left+59,cy+54,'Chronicle API review',12)
-    ui.text(left+cw-154,cy+54,'Local AI  ⌄',11,'#625E57')
-    ui.rect(left+cw-48,cy+45,32,32,'#292825',16)
-    ui.icon(left+cw-41,cy+52,'arrow','#FFFFFF',18)
-    assert y+68<cy, (split,y)
+        y=paragraph(ax,y,aw,title,13,weight=500)+2
+        y=paragraph(ax,y,aw,body,12,'#625E57')+10
+    ui.line(ax,y+1,left+cw-18,y+1)
+    ui.text(ax,y+13,'↗ Transcript · 12:48–14:10     ↗ Notes',11,'#625E57')
+    ui.text(ax,y+42,'Copy    ·    Retry',11,'#777168')
+    assert y+61<760, (split,y)
+    # Low-contrast composer surface and border; scope is an explicit context control.
+    cy=854;ui.rect(left,cy,cw,74,'#FAF9F7',5,'#E4E0D9')
+    ui.text(left+14,cy+11,'Ask a follow-up…',14,'#777168')
+    ui.icon(left+12,cy+46,'plus',size=16)
+    ui.text(left+40,cy+47,'Scope: Chronicle API review  ⌄',11,'#625E57')
+    ui.text(left+cw-125,cy+47,'Local AI  ⌄',10,'#625E57')
+    ui.rect(left+cw-38,cy+39,26,26,'#E6E1D8',5)
+    ui.icon(left+cw-33,cy+44,'arrow','#49443B',16)
 
 
 def transcript(x,w):
-    left=x+28;cw=w-56
-    ui.text(left,143,'Transcript',20,weight=500)
-    ui.text(left,177,'Chronicle API review · 32 min',11,'#777168')
-    ui.rect(left,219,cw,36,'#F8F7F4',8,'#E6E3DF');ui.icon(left+12,229,'search',size=15)
-    ui.text(left+38,229,'Find in transcript',12,'#777168')
-    ui.text(left,278,'All speakers  ⌄',12,'#625E57');ui.text(left+cw-113,278,'Copy    ·    •••',12,'#625E57')
-    ui.line(left,310,left+cw,310)
+    left=x+24;cw=w-48
+    ui.text(left,145,'Transcript',20,weight=500)
+    ui.text(left,179,'Chronicle API review · 32 min',11,'#777168')
+    ui.rect(left,222,cw,32,'#FAF9F7',4,'#E6E3DD')
+    ui.icon(left+10,231,'search',size=14);ui.text(left+34,230,'Find in transcript',12,'#777168')
+    ui.text(left,271,'All speakers  ⌄',11,'#625E57');ui.text(left+cw-99,271,'Copy    ·    •••',11,'#625E57')
     rows=[('12:24','Ana','The list endpoints are doing the same database reads over and over. We should start with the sessions endpoint.'),
           ('12:48','Moncho','Let’s use Redis for the read-heavy endpoints, starting with /sessions. We can expand once we have measured the impact.'),
           ('13:16','Ana','Agreed. Invalidate on writes, and keep a five-minute TTL as a fallback. I’ll confirm where the invalidation hooks should go.'),
           ('14:10','Moncho','Before we roll it out further, compare p95 latency with our baseline. That’s our first check.'),
           ('14:36','Ana','I’ll add the proposal to the session documents. Let’s follow up before the next review.')]
-    y=334
+    y=306
     for time,speaker,body in rows:
         focus=time in ['12:48','13:16','14:10']
-        # Linked source passage from Chat highlighted without covering surrounding context.
-        f=QFont('DejaVu Sans');f.setPixelSize(14)
-        bh=QFontMetricsF(f).boundingRect(QRectF(0,0,cw-32,1000),Qt.TextFlag.TextWordWrap,body).height()
-        height=bh+55
-        if focus:
-            ui.rect(left-10,y-9,cw+20,height,'#F0F6F7',8)
-            ui.rect(left-10,y-9,3,height,'#BBDCE5',1)
-        ui.text(left+6,y,time,11,'#625E57');ui.text(left+64,y,speaker,12,weight=500)
-        paragraph(left+6,y+27,cw-12,body,14)
-        y+=height+15
-    ui.line(left,877,left+cw,877)
-    ui.rect(left,901,30,30,'#292825',15);ui.text(left+10,906,'▶',12,'#FFFFFF')
-    ui.text(left+43,910,'12:48 / 32:00',11,'#625E57')
-    ui.rect(left+160,915,cw-221,3,'#E6E3DF',1);ui.rect(left+160,915,90,3,'#8A8071',1)
-    ui.text(left+cw-33,909,'1×',12,'#625E57')
+        f=QFont('DejaVu Sans');f.setPixelSize(13)
+        bh=QFontMetricsF(f).boundingRect(QRectF(0,0,cw-28,1000),Qt.TextFlag.TextWordWrap,body).height()
+        height=bh+48
+        ui.rect(left,y,cw,height,'#F3F7F7' if focus else '#FFFFFF',3,'#DFE8E9' if focus else '#E6E3DD')
+        ui.text(left+14,y+10,time,11,'#625E57');ui.text(left+71,y+10,speaker,12,weight=500)
+        paragraph(left+14,y+32,cw-28,body,13)
+        y+=height+8
+    # No playback UI: audio reproduction is deferred to its own future BU.
+    ui.text(left,902,'5 passages shown · Transcript ready',11,'#777168')
 
 
 def render(split):
-    im=selected.shell('chat','Chat / Chronicle API review')
+    im=selected.shell('chat','Scope / Chronicle API review')
+    # Separate squared panels on a quiet gutter, with tab groups inside each panel.
+    ui.rect(252,73,1188,887,'#F1F0EC')
     if split:
-        tabs(252,594,['Chat','Notes'],'Chat');tabs(846,594,['Transcript'],'Transcript')
-        chat(252,594,True);transcript(846,594)
-        ui.rect(844,117,4,843,'#E9E5DE')
-        ui.rect(845,493,2,29,'#A69C8F',1)
+        panes=[(264,576),(852,576)]
+        for x,w in panes:ui.rect(x,84,w,864,'#FFFFFF',4,'#DDD9D2')
+        tabs(265,574,['Chat','Notes'],'Chat');tabs(853,574,['Transcript'],'Transcript')
+        chat(264,576,True);transcript(852,576)
+        ui.rect(845,499,2,29,'#A69C8F',1)
     else:
-        tabs(252,1188,['Chat','Notes','Transcript'],'Chat');chat(252,1188,False)
-        ui.icon(1398,87,'panel',size=17)
+        ui.rect(264,84,1164,864,'#FFFFFF',4,'#DDD9D2')
+        tabs(265,1162,['Chat','Notes','Transcript'],'Chat');chat(264,1164,False)
+        ui.icon(1395,96,'panel',size=17)
     selected.save(im,'chat-tabs-split.png' if split else 'chat-tabs-single.png')
 
 if __name__=='__main__':

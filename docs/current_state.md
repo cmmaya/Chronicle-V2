@@ -9,7 +9,11 @@
   approval. New `chat-tabs-single.png` / `chat-tabs-split.png` show the owner's
   requested draggable browser-style tabs and equal Chat/Transcript panes (static
   previews; BU243 remains unstarted). Owner likes the tabs; refined with a shorter
-  composer and prominent session title above the secondary chat name. Final review, Light/Dark tokens, interaction
+  composer and prominent session title above the secondary chat name. Latest iteration:
+  separate rectangular panes, denser messages, subtle composer and explicit Scope label;
+  BU242 records Any session with no selection. Audio playback controls removed from
+  previews; future BU250 is Pending after the redesign (BU173/BU245/BU249 dependencies).
+  Final review, Light/Dark tokens, interaction
   states and Dark preview remain pending. BU240 is blocked until BU239 completion.
 - **BU237 — Old transcripts window removed: done (owner check pending)**. `DetachedTranscriptsDialog` and every
   `_detached_*` transcript/answers method are gone from `window.py` (~1,900 lines), with the main window's own

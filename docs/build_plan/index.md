@@ -269,3 +269,9 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU247](BU247.md) | Connected agenda and five-minute reminder | Pending | BU246, BU200 | None |
 | [BU248](BU248.md) | Simplify Settings and modal editing | Pending | BU241 | BU249 |
 | [BU249](BU249.md) | Recording responsiveness and motion audit | Pending | BU243, BU245, BU248 | None |
+
+## Later desktop — after the redesign
+
+| BU | Name | Status | Required | Blocks |
+|---|---|---|---|---|
+| [BU250](BU250.md) | Local session audio playback | Pending | BU173, BU245, BU249 | None |

@@ -2337,3 +2337,14 @@ Validation and Recovery:
 - Session title now occupies the prominent heading; chat name occupies the secondary line.
 - Updated `render_tabs.py`, both tabbed PNGs, theme README, BU239 and current-state docs.
 - Regenerated and visually inspected both full-size previews; no runtime changes.
+
+## BU239 — Scope, compact panels and deferred audio (2026-12-12)
+
+- Owner requested Scope terminology, Any session with no selected session, separate
+  squared sections, tighter text and a subtle composer. Updated both tabbed previews.
+- Recorded scope behaviour and validation in BU242. Chat still names the workspace/view.
+- Removed unsupported playback controls from current previews; created Pending BU250
+  for local session audio playback after the redesign, added to roadmap and index.
+- Updated theme generator/README, BU239, current state and this log. No runtime changes.
+- Validation: regenerated both 1440 × 960 images and visually inspected; planning links
+  and new BU dependencies checked. Final BU239 tokens/states/Dark remain pending.
