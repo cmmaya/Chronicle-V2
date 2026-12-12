@@ -2,6 +2,21 @@
 
 ## Execution Status
 
+- **BU243 — Dock Chat, Notes and Transcript: Done (owner check pending, 2026-12-12)**.
+  Dependency `cd39981`, claim `3a64dba`, implementation/evidence `16b00e3`.
+  Two retained panes, all pairs, equal/compact edge splits, top merge, preview/
+  Escape and keyboard Layout menus. Global 48 px Scope, prominent session title,
+  secondary chat name, pane reading widths and neutral Light/Dark Transcript.
+  Clear/reselect restores split; Chat/Sessions and saved chats retain draft,
+  scroll/scope/layout. Browsing Notes is independent of capture; same-session
+  editors mirror changes with serialized saves. General explains Workspace layout.
+  Targeted 54 passed/2 render skips; BU243 9 passed/1 skip; explicit modes 10 each.
+  Final full: 1717 passed, 18 failed, 7 skipped, 2 errors, 43 subtests; identical
+  failure identities to BU242. Twelve actual Light/Dark captures, reproduction,
+  full logs and owner steps in `src/app/workspace/validation/BU243.md`.
+  Windows scaling/accessibility/real drag and concurrent hardware capture/Notes
+  checks remain pending. Main owner checkout untouched. No other BU started.
+
 - **BU242 — Chat home and workspace navigation: Done (owner check pending, 2026-12-12)**.
   Claim `47b4ac7`, runtime `c803efb`, semantic polish/evidence `06c89f0` on remote.
   A+D Chat/Sessions navigation retains live Chat widgets, draft, scroll and split;

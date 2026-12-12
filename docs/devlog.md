@@ -2561,3 +2561,39 @@ Companion design:
 - Done (owner check pending): real Windows Light/Dark scaling, keyboard/screen reader,
   collapsed sidebar, greeting persistence and home/chat/Sessions round trips during
   real companion recording. Full evidence and exact scope steps in BU242.
+
+
+## 2026-12-12 — BU243 Dock Chat, Notes and Transcript
+
+- Verified remote BU242 `cd39981` before claim `3a64dba`; implemented `16b00e3`
+  in isolated `/tmp/chronicle-uiux-BU243`. Never edited/stashed/restored the owner
+  checkout. No other BU, explorer/overview, playback or attachments implemented.
+- Added two retained reading panes with browser-style tabs, all view pairs,
+  equal/compact left/right native drop targets, pre-drop preview, Escape rollback
+  and top merge. Accessible tab/menu keyboard alternatives and direct divider
+  resizing. Clearing session disables Notes/Transcript, shows Any session Chat,
+  remembers split for reselection; chat/navigation keep draft/scroll/scope/layout.
+- Kept Scope at 48 px, removed duplicate pinned-name display/clipped selector,
+  added prominent session heading above secondary chat title. Pane-derived text
+  widths address inherited short answers within allowed window/workspace files.
+  Neutral Light/Dark Transcript, rectangular question sections, selected-tab
+  underline/weight/join and focus. No disallowed pixel_widgets changes.
+- Independent browsing Notes editor; same-session peers mirror text and use one
+  serial database queue to prevent stale saves. Existing Notes font/timestamp
+  controls apply to both; General's Workspace layout card explains arranging tabs.
+- Targeted 54 passed/2 render skips; BU243 pre-commit 9 passed/1 skip. Explicit
+  Light/Dark startup-order runs each 10 passed; twelve actual 1440×960 captures
+  inspected and committed in allowed workspace validation subtree. Corrected early
+  black/narrow Transcript and missing tab indication before accepting evidence.
+- Final full: 1717 passed, 18 failed, 7 skipped, 2 collection errors, 43 subtests,
+  62.75 s, exit 1. Same identities as BU242 (6 socket/environment, 12 superseded
+  theme/Appearance assertions; existing database/PulseAudio collection errors).
+  First investigation run exposed two style checks outside the dock and an
+  asynchronous fixed-delay test: scoped presentation to actual DockWorkspace and
+  waited on Notes database queues; final run has no new failures.
+- Reproduction, captures, logs and owner checklist:
+  `src/app/workspace/validation/BU243.md`. Done (owner check pending): Windows
+  scaling/fonts, actual drag to both edges/inward/top, Escape/tab/menu/focus and
+  screen readers, clear/reselect/navigation restoration, and real microphone/system
+  recording with independent session browsing and Notes save/Enhance/Undo/restart.
+  Delegated design decisions are not unperformed owner/hardware validation.

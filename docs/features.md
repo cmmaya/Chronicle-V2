@@ -22,7 +22,7 @@ Design rules for every feature:
 
 ---
 
-## Main workspace navigation (BU242)
+## Main workspace navigation (BU242–BU243)
 
 **Available, owner desktop check pending.** Top-left **Chat / Sessions** switches
 between your conversation and a session list. Returning to Chat keeps the same
@@ -33,13 +33,30 @@ session details and audio/transcript import tools remain available.
 Chat home has **Record**, **Import**, **Search sessions** and **Study a folder**
 shortcuts. Settings → General → **Chat home name** and **Chat home greeting** edit
 the greeting; leave the name blank for a neutral “Hi”. These stay on this device.
-The compact toolbar always names **Scope: Any session** or the selected session;
+The compact **Scope** picker always names **Any session** or the selected session;
 the conversation title is separate. **Clear** queries across sessions even during
 recording. Reopening a saved conversation restores its session scope; revisiting
 chats keeps their unsent drafts and reading positions during the current app run.
 All saved conversations remain in the sidebar, with the selected session's first.
 The sidebar shows recording state, session name and elapsed time in both workspaces;
 browsing older sessions does not redirect the companion or interrupt capture.
+
+**Dock reading panes (BU243, owner check pending).** Each pane has **Chat / Notes /
+Transcript** tabs. Use any pair, including Notes + Transcript. Drag a tab to an
+outer left/right edge for a compact session pane beside Chat, inward for equal
+widths, or to the top to merge full width. A preview appears before release;
+**Escape** cancels the drag. Resize the divider directly. Keyboard users can
+select tabs with arrows and open each pane's **Layout** menu for full width,
+equal left/right or compact left/right arrangements. Settings → General →
+**Workspace layout** explains and opens these controls.
+
+The same 48 px Scope toolbar stays above all layouts. Chat shows the session title
+above the smaller conversation name. Notes and Transcript require a selected
+session: clearing Scope returns to full-width cross-session Chat, then selecting
+a session restores the previous split. Changing session updates both reading
+panes. Browsing notes stays independent of live companion recording; when both
+windows edit the same session their text stays synchronized and saves in order.
+Light/Dark reading areas stay neutral, and answers use the available pane width.
 
 ## 1. Recording sessions
 
@@ -102,9 +119,9 @@ The recording bar shows a cloud icon naming the service that can receive live au
 |---|---|---|
 | All Sessions list with status (transcribed, summarised, speakers) | Available | |
 | Session documents (.txt, .md, .pdf, .docx) attached to a session and used by the assistant | Available | All Sessions → session menu → Documents |
-| Detached transcript window (stay-on-top) | Removed (BU237) | Replaced by the companion window. "Detach transcripts window" in the main window opens the companion's Transcript view; Notes opened from a small main window open in their own Notes window |
+| Detached transcript window (stay-on-top) | Removed (BU237) | Replaced by the companion window. "Detach transcripts window" in the main window opens the companion's Transcript view; main-window Notes now open in the dock workspace (BU243) |
 | Folders (projects, clients, courses), tags, folder-wide questions | Available (BU190, owner check pending) | All Sessions has a folder sidebar (All sessions, Unfiled, your folders with colour and icon). Click **+ New folder**, drag a session card onto a folder, or use the session menu → **Move to folder** / **Tags…**. Click a **#tag** chip on a card to filter by it. Right-click a folder to edit or delete it; deleting asks first and moves its sessions to Unfiled. The Start Session pop-up has a **Folder** picker that remembers the last folder. In the assistant, choose **Folder: …** in the scope list to ask about every session in that folder; answers never cite sessions outside it. Settings → General: default folder for new sessions, show tags on cards, and **Manage folders…** (name, colour, icon, kind: project, course or other). |
-| Live notepad with timestamped notes | Available (BU191) | Select a session and click **Notes** to write or edit Markdown. Notes save locally as you type. Hover over a paragraph for its time and nearby transcript. Settings → General controls position, font size, timestamps, and the focus shortcut. |
+| Live notepad with timestamped notes | Available (BU191) | Select a session and click **Notes** to write or edit Markdown. Notes save locally as you type. Hover over a paragraph for its time and nearby transcript. Settings → General controls workspace layout, font size, timestamps, and the focus shortcut. |
 | Notes render Markdown as you type; screenshots in notes | Available (owner check pending) | Typing `## ` makes a heading and the marks disappear; `- ` / `1. ` / `- [ ] ` make bullets, numbered items and checkboxes (click to tick), `> ` a quote, `---` then Enter a divider. `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` and `[text](url)` (Ctrl+click opens) apply when you close them. Backspace at the start of a line makes it a plain paragraph again; Tab / Shift+Tab nest list items. Notes are still saved as Markdown. **Snap** (companion) / **Screenshot** (main notepad) lets you select part of the screen; the picture is centred in your notes and also saved with the session's screenshots. Pasting an image does the same. Double-click a picture to open it. On Linux Wayland (Hyprland, Sway, GNOME, KDE) screenshots use `grim` and `slurp`, which must be installed: the screen dims with an orange frame, drag to pick an area (Esc or the button, now reading **Cancel**, stops). **Ctrl +** / **Ctrl −** (or Ctrl =) make the notes text bigger or smaller, from 8 to 32 pt; the size is saved as Settings → General → notes font size. |
 | Read the calendar to name and file sessions | Planned (BU200) | Calendars, matching rules |
 | Pre-meeting brief from related past sessions | Planned (BU201) | On/off, lead time |
