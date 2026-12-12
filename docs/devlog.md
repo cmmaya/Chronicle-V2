@@ -2329,3 +2329,11 @@ Validation and Recovery:
 - Static theme exploration only. Tab review pending; no runtime changes or BU243 claim.
 - Interaction proposal preserves BU243's two-pane limit, drop preview, Escape cancellation,
   top-strip merge and future keyboard equivalents. Final BU239 theme work remains open.
+
+## BU239 — Smaller composer and session-first title (2026-12-12)
+
+- Owner liked the tabbed workspace; requested a smaller box and swapped title hierarchy.
+- Interpreted box as the message composer: reduced height from 116 to 88 px, keeping bottom alignment.
+- Session title now occupies the prominent heading; chat name occupies the secondary line.
+- Updated `render_tabs.py`, both tabbed PNGs, theme README, BU239 and current-state docs.
+- Regenerated and visually inspected both full-size previews; no runtime changes.

@@ -8,7 +8,8 @@
   started session chat are in `selected-*.png`. No runtime changes or BU240 layout
   approval. New `chat-tabs-single.png` / `chat-tabs-split.png` show the owner's
   requested draggable browser-style tabs and equal Chat/Transcript panes (static
-  previews; BU243 remains unstarted). Final review, Light/Dark tokens, interaction
+  previews; BU243 remains unstarted). Owner likes the tabs; refined with a shorter
+  composer and prominent session title above the secondary chat name. Final review, Light/Dark tokens, interaction
   states and Dark preview remain pending. BU240 is blocked until BU239 completion.
 - **BU237 — Old transcripts window removed: done (owner check pending)**. `DetachedTranscriptsDialog` and every
   `_detached_*` transcript/answers method are gone from `window.py` (~1,900 lines), with the main window's own

@@ -40,8 +40,8 @@ STEPS=[('1. Add the cache to /sessions.','Keep the change narrow so the first ro
 
 def chat(x,w,split):
     left=x+(28 if split else 112);cw=w-(56 if split else 224)
-    ui.text(left,143,'Cache decisions',20,weight=500)
-    ui.text(left,177,'Chronicle API review · Session chat',11,'#777168')
+    ui.text(left,143,'Chronicle API review',21,weight=600)
+    ui.text(left,178,'Cache decisions',12,'#777168')
     bubblew=cw if split else 618;bx=left+cw-bubblew
     ui.rect(bx,223,bubblew,81,'#F4F1EC',14)
     paragraph(bx+20,242,bubblew-40,QUESTION,14)
@@ -57,14 +57,14 @@ def chat(x,w,split):
     selected.button(ax+222,y+2,132,'↗  Session notes')
     ui.text(ax,y+49,'Copy    ·    Retry',11,'#777168')
     # The narrower composer keeps its context on a separate compact row.
-    cy=828;ui.rect(left,cy,cw,116,'#FFFFFF',14,'#C8C2B9')
-    ui.text(left+18,cy+18,'Ask a follow-up…',15,'#777168')
-    ui.icon(left+17,cy+78,'plus',size=18)
-    ui.rect(left+48,cy+73,205,28,'#F4F1EC',6)
-    ui.text(left+59,cy+80,'Chronicle API review',12)
-    ui.text(left+cw-154,cy+80,'Local AI  ⌄',11,'#625E57')
-    ui.rect(left+cw-48,cy+71,32,32,'#292825',16)
-    ui.icon(left+cw-41,cy+78,'arrow','#FFFFFF',18)
+    cy=856;ui.rect(left,cy,cw,88,'#FFFFFF',14,'#C8C2B9')
+    ui.text(left+18,cy+13,'Ask a follow-up…',15,'#777168')
+    ui.icon(left+17,cy+52,'plus',size=18)
+    ui.rect(left+48,cy+47,205,28,'#F4F1EC',6)
+    ui.text(left+59,cy+54,'Chronicle API review',12)
+    ui.text(left+cw-154,cy+54,'Local AI  ⌄',11,'#625E57')
+    ui.rect(left+cw-48,cy+45,32,32,'#292825',16)
+    ui.icon(left+cw-41,cy+52,'arrow','#FFFFFF',18)
     assert y+68<cy, (split,y)
 
 

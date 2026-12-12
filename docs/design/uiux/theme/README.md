@@ -97,8 +97,12 @@ Reproduce:
 QT_QPA_PLATFORM=offscreen .venv312/bin/python docs/design/uiux/theme/render_tabs.py
 ```
 
-Both images generated and visually reviewed at full size. User review of this tab
-presentation remains pending; final Light/Dark token and state work remains open.
+Both images generated and visually reviewed at full size. Owner likes the tab presentation and requested two refinements: a smaller composer
+and swapped heading hierarchy. Updated previews place **Chronicle API review** as
+the prominent session heading and **Cache decisions** beneath as the chat name.
+Composer height is reduced from 116 px to 88 px, keeping its bottom alignment and
+controls. “Box” is interpreted as the message composer. Final Light/Dark token and
+state work remains open.
 
 ## Approval gate and remaining work
 
