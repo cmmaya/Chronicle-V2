@@ -565,6 +565,13 @@ class SpeakerSettingsDialog(SettingsDialog):
         default_folder.setCurrentIndex(max(0, default_folder.findData(window._new_session_folder_id())))
         default_folder.currentIndexChanged.connect(
             lambda: window._set_preference("new_session_folder_id", default_folder.currentData()))
+        explorer_layout = QComboBox()
+        explorer_layout.addItem("List", "list")
+        explorer_layout.addItem("Cards", "cards")
+        explorer_layout.setCurrentIndex(max(0, explorer_layout.findData(
+            window._get_preference("sessions_explorer_layout", "list"))))
+        explorer_layout.currentIndexChanged.connect(
+            lambda: window.sessions_explorer.set_layout(explorer_layout.currentData()))
         show_tags = PixelToggle(window._get_preference("show_tags_on_cards", True))
         show_tags.toggled.connect(window._set_show_tags_on_cards)
         manage = QPushButton("Manage folders…")
@@ -573,7 +580,8 @@ class SpeakerSettingsDialog(SettingsDialog):
             ("Default folder for new sessions",
              "Start Session files new sessions here; picking another folder there updates it.",
              default_folder),
-            ("Show tags on session cards", "Show each session's tags as chips in All Sessions.", show_tags),
+            ("Sessions layout", "Browse sessions as a list or cards; your last choice is remembered.", explorer_layout),
+            ("Show tags on session cards", "Show each session's tags in the Sessions explorer.", show_tags),
             ("Folders", "Rename folders and set their colour, icon and kind (project or course).", manage),
         ):
             control.setAccessibleName(title)
@@ -861,14 +869,15 @@ def scope_folder_id(scope_value) -> Optional[int]:
     return None
 
 
-def fill_folder_sidebar(sidebar, folders: list, sessions: list, selected):
+def fill_folder_sidebar(sidebar, folders: list, sessions: list, selected, include_unfiled=True):
     """Rebuild the All / Unfiled / folder rows with counts; returns the
     selected key ("all" when the selected folder is gone)."""
     counts = {}
     for session in sessions:
         counts[session.get('folder_id')] = counts.get(session.get('folder_id'), 0) + 1
-    rows = [("All sessions", "all", len(sessions), None),
-            ("Unfiled", "unfiled", counts.get(None, 0), None)]
+    rows = [("All sessions", "all", len(sessions), None)]
+    if include_unfiled:
+        rows.append(("Unfiled", "unfiled", counts.get(None, 0), None))
     rows += [(folder_label(f), f['id'], counts.get(f['id'], 0), f) for f in folders]
     if selected not in {key for _label, key, _count, _folder in rows}:
         selected = "all"
@@ -4906,6 +4915,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # An open All Sessions window won't otherwise notice a background
         # finalize completing (it only reloads on its own actions / the
         # 600ms live-indicator tick), so refresh it here too.
+        if hasattr(self, 'sessions_explorer'):
+            self.sessions_explorer.reload()
         if self._all_sessions_dialog is not None:
             self._refresh_all_sessions_window(self._all_sessions_dialog)
 
@@ -6870,6 +6881,12 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         "•••" actions menu; the session being recorded right now is marked
         with a pulsing LIVE (or PAUSED) badge and a running timer.
         """
+        if isinstance(getattr(self, 'sessions_explorer', None), QWidget):
+            if self._workspace_name == 'sessions':
+                self._refresh_workspace_sessions()
+            else:
+                self._show_workspace('sessions')
+            return
         from datetime import datetime
 
         dialog = QDialog(self)
@@ -7430,6 +7447,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         action.triggered.connect(toggle)
 
     def _refresh_audio_retention_cards(self):
+        if hasattr(self, 'sessions_explorer'):
+            self.sessions_explorer.reload()
         if self._all_sessions_dialog is not None:
             self._refresh_all_sessions_window(self._all_sessions_dialog)
 
@@ -7452,6 +7471,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
 
     def _set_show_tags_on_cards(self, enabled: bool):
         self._set_preference("show_tags_on_cards", bool(enabled))
+        if hasattr(self, 'sessions_explorer'):
+            self.sessions_explorer.reload()
         if self._all_sessions_dialog is not None:
             self._refresh_all_sessions_window(self._all_sessions_dialog)
 
@@ -7694,6 +7715,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     def _on_folders_changed(self):
         """Folders were created, edited or deleted: refresh what lists them."""
         self._refresh_folder_scope_items()
+        if hasattr(self, 'sessions_explorer'):
+            self.sessions_explorer.reload()
         if self._all_sessions_dialog is not None:
             self._refresh_all_sessions_window(self._all_sessions_dialog)
 
@@ -8072,6 +8095,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             card.progress.set_progress(*progress, animate=False)
 
     def _diarization_card(self, session_id: int):
+        explorer = getattr(self, 'sessions_explorer', None)
+        if explorer is not None and explorer.isVisible():
+            return explorer._card_for(session_id)
         dialog = self._all_sessions_dialog
         card_for = getattr(dialog, '_card_for', None) if dialog is not None else None
         return card_for(session_id) if card_for else None
@@ -8093,6 +8119,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             card.progress.set_progress(100, "Done")
         else:
             self._diarization_progress.pop(session_id, None)
+            if hasattr(self, 'sessions_explorer'):
+                self.sessions_explorer.reload()
             if self._all_sessions_dialog is not None:
                 self._refresh_all_sessions_window(self._all_sessions_dialog)
         if ok:
@@ -8106,6 +8134,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     def _on_diarization_strip_done(self, session_id: int):
         if self._diarization_progress.get(session_id, (0,))[0] >= 100:
             self._diarization_progress.pop(session_id, None)
+            if hasattr(self, 'sessions_explorer'):
+                QTimer.singleShot(0, self.sessions_explorer.reload)
             dialog = self._all_sessions_dialog
             if dialog is not None:
                 QTimer.singleShot(0, lambda: self._refresh_all_sessions_window(dialog))
@@ -9147,6 +9177,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         def open_hit(hit):
             self._remember_search(state['query'])
             dialog.accept()
+            if hasattr(self, 'sessions_explorer') and self._workspace_name == 'sessions':
+                self.sessions_explorer._opened_session = True
+                self._show_workspace('chat')
             if hit['kind'] == "transcript":
                 if hit['session_id'] is not None:
                     self._open_transcript_hit(hit['session_id'], hit['text'], state['query'])
@@ -9220,7 +9253,12 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         """
         # A highlight left on a row that the reload is about to delete.
         self._close_find_bar()
+        if hasattr(self, 'sessions_explorer') and self._workspace_name == 'sessions':
+            self.sessions_explorer._opened_session = True
+            self._show_workspace('chat')
         self._select_session_by_id(session_id)
+        if hasattr(self, 'dock_workspace') and 'Transcript' not in self.dock_workspace.views:
+            self.dock_workspace.arrange('Transcript', 'right')
         # Wait for the Search dialog to finish closing: focus returning to the
         # main window would otherwise move the active pane, and the find bar
         # closes whenever the active pane leaves it.

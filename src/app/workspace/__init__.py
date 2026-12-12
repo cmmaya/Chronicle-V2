@@ -45,48 +45,18 @@ class WorkspaceNavigation:
             self._empty_chat_heading.setText(self._home_greeting())
 
     def _build_sessions_workspace(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(24, 24, 24, 24)
-        heading = QLabel("Sessions")
-        heading.setStyleSheet("font-size: 21px; font-weight: 600;")
-        layout.addWidget(heading)
-        layout.addWidget(QLabel("Browse recordings without changing your conversation or live capture."))
-        self.workspace_session_search = QLineEdit()
-        self.workspace_session_search.setPlaceholderText("Search sessions")
-        self.workspace_session_search.setAccessibleName("Search sessions")
-        self.workspace_session_search.textChanged.connect(self._refresh_workspace_sessions)
-        layout.addWidget(self.workspace_session_search)
-        self.workspace_sessions = QListWidget()
-        self.workspace_sessions.setAccessibleName("Sessions")
-        layout.addWidget(self.workspace_sessions, 1)
-        ask = QPushButton("Start a chat about selected session")
-        ask.clicked.connect(self._ask_workspace_session)
-        layout.addWidget(ask)
-        # Retain the existing session tools until the explorer BU replaces them.
-        tools = QPushButton("Session details and import…")
-        tools.clicked.connect(self._show_all_sessions_window)
-        layout.addWidget(tools)
-        return page
+        from .sessions import SessionsExplorer
+        self.sessions_explorer = SessionsExplorer(self)
+        # Keep these public widget references for navigation integrations.
+        self.workspace_session_search = self.sessions_explorer.search
+        self.workspace_sessions = self.sessions_explorer.items
+        return self.sessions_explorer
 
     def _refresh_workspace_sessions(self, *_):
-        selected = self.workspace_sessions.currentItem()
-        selected_id = selected.data(Qt.UserRole) if selected else None
-        self.workspace_sessions.clear()
-        query = self.workspace_session_search.text().casefold()
-        for session in self.session_manager.db.list_sessions():
-            name = session.get('name') or "Unnamed session"
-            if query not in name.casefold():
-                continue
-            item = QListWidgetItem(name)
-            item.setData(Qt.UserRole, session['id'])
-            self.workspace_sessions.addItem(item)
-            if session['id'] == selected_id:
-                self.workspace_sessions.setCurrentItem(item)
-        if not self.workspace_sessions.count():
-            item = QListWidgetItem("No matching sessions" if query else "No sessions yet — record or import one to begin.")
-            item.setFlags(Qt.NoItemFlags)
-            self.workspace_sessions.addItem(item)
+        if self.sessions_explorer._opened_session:
+            self.sessions_explorer.reset()
+        else:
+            self.sessions_explorer.reload()
 
     def _show_workspace(self, name):
         if not hasattr(self, 'workspace_stack'):
