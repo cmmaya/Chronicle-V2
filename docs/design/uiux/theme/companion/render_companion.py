@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import render_previews as ui
 import render_tabs as tabs
-from PySide6.QtGui import QImage,QPainter,QColor,QFont
+from PySide6.QtGui import QImage,QPainter,QColor,QFont,QPen,QPainterPath
 from PySide6.QtCore import QRectF,Qt
 OUT=Path(__file__).parent
 
@@ -21,7 +21,15 @@ def shell(active):
     # Simple live controls: stop, elapsed time, home, pin and native window controls.
     ui.rect(14,12,72,31,'#EEDCD3',5,'#D9B9AA');ui.rect(26,23,9,9,'#8E4D3D',2)
     label(43,20,'Stop',12,'#733F34',600);label(96,21,'18:42',12,'#625E57',500)
-    ui.rect(176,12,64,31,'#FFFFFF',5,'#DED8CF');label(190,21,'Home',11)
+    ui.rect(206,12,34,31,'#FFFFFF',5,'#DED8CF')
+    # Rounded line house; runtime tooltip/accessibility name remains Home.
+    ui.p.save()
+    ui.p.setPen(QPen(QColor('#625E57'),1.6,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
+    ui.p.setBrush(Qt.BrushStyle.NoBrush)
+    house=QPainterPath();house.moveTo(214,26);house.lineTo(223,18);house.lineTo(232,26)
+    house.moveTo(216,25);house.lineTo(216,35);house.lineTo(220,35);house.lineTo(220,29)
+    house.lineTo(226,29);house.lineTo(226,35);house.lineTo(230,35);house.lineTo(230,25)
+    ui.p.drawPath(house);ui.p.restore()
     ui.rect(249,12,34,31,'#FFFFFF',5,'#DED8CF')
     # Pin as a restrained line icon (not an additional settings affordance).
     ui.line(261,21,271,21,'#625E57');ui.line(263,21,263,27,'#625E57');ui.line(269,21,269,27,'#625E57')

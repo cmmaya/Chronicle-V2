@@ -46,3 +46,6 @@ Generated and visually inspected at actual size. Three individual dimensions che
 at 420 × 760, comparison at 1324 × 820. No runtime code changed or application tests
 required for these static studies. Implementation belongs to BU241, with owner
 review of these views, idle/stopped/loading/error states and Dark still to follow.
+
+Home control refinement: replaced the text button with a 34 × 31 px button containing
+a rounded line house icon. Tooltip/accessibility name stays Home (opens main window).

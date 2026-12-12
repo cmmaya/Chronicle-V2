@@ -2427,3 +2427,9 @@ Companion design:
 - Updated BU251 to use existing + for future session attachments, with no second button.
 - Regenerated/visually checked companion views; updated BU239/BU241, current state and design notes.
 - No runtime changes; future document behaviour remains Pending.
+
+## Companion design — Home icon (2026-12-12)
+
+- Replaced Home text with a compact rounded line house icon; tooltip/accessible name
+  remains Home in implementation. Regenerated and inspected companion previews.
+- Updated generator, four images, design notes and BU241. Static design only.

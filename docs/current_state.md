@@ -22,7 +22,8 @@
   shows 420 × 760 Notes/Transcript/Chat; updated with compact icon switch from owner
   reference, narrowed to 110 px. Owner correction: only the top toolbar uses
   olive/beige/blue; reading areas stay white and chat answers have no colour. The separate Add document button and sample CS 451 chip are removed; existing +
-  handles future BU251 attachments (Pending on roadmap/index), not implemented. Companion review
+  handles future BU251 attachments (Pending on roadmap/index), not implemented.
+  Home is now a compact rounded house icon with its Home accessible label preserved. Companion review
   pending; BU241 handles styling later.
   BU240 remains Pending on BU239's remaining theme gate.
   Final review, Light/Dark tokens, interaction
