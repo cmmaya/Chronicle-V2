@@ -2462,3 +2462,21 @@ Companion design:
 - Rendered and visually inspected six Dark references: 1440×960 home/single/split chat and 420×760 Notes/Transcript/Chat companions. Neutral reading surfaces, header-only companion tint and compact hierarchy retained. 82 sRGB contrast assertions pass; image dimensions and `git diff --check` pass.
 - Full `QT_QPA_PLATFORM=offscreen .../.venv312/bin/python -m pytest` attempted: stalled without output for over five minutes, interrupted (130), no pass/fail claims. Bounded collection diagnostic timed out at 60 s (124); plugin-autoload-disabled retry reached pytest header then stalled in collection and was interrupted. No runtime source changed; no BU239-specific test module exists. Renderer/contrast validation passes independently.
 - BU239 Done, its BU240 theme gate cleared. No features.md edit (outside Allowed Files; no runtime/user feature change). Keyboard/screen-reader/resizing/Windows/reduced-motion checks remain with runtime implementing BUs; no new owner check is invented.
+
+## 2026-12-12 — BU240: complete session overview static design
+
+- Isolated clone `/tmp/chronicle-uiux-BU240`; verified BU239 Done at origin `9aaee7a`,
+  then pushed claim `b9f4779`. Preserved explicit approval of latest A and compact
+  list-only history. Remaining prepared/focused details are delegated worker decisions.
+- Added reproducible prepared-event fixture and Summary/Notes/Transcript/Documents
+  focused views without composer; Back destination matches completed A pixel for pixel.
+  Regenerated and retained all eleven overview PNGs; inspected new states and selected
+  completed/modal renders at full size. README records tradeoffs, semantics and limits.
+- Validation: all render commands passed, eleven image dimensions 1440×960 passed,
+  completed/Back QImage equality passed. Required shared-environment `python -m pytest`
+  attempted with `timeout 45s`; exit 124, no output, no result/collection total available.
+  No unbounded retry and no claim of a passing application suite. No runtime changes.
+- Updated spec/DoD, index and current state. features.md unchanged (no feature change,
+  outside Allowed Files). BU241 unblocked but not started. No BU240 owner check/blocker;
+  real Back draft/scroll/focus, modal blocking, scaling and accessibility remain BU245
+  implementation checks. No new owner approval is invented.

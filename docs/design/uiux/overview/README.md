@@ -1,4 +1,64 @@
-# Session overview — three initial layout proposals
+# Session overview — selected A (BU240 complete)
+
+## Completion record — 2026-12-12
+
+BU239 completed at remote `9aaee7a`; BU240 claimed only after verifying it.
+The owner explicitly approved latest overview A and compact list-only history.
+Prepared-event and focused-view details were delegated in the completion request;
+these are worker decisions, not additional owner approvals. The historical notes
+below describe the exploration, and their outstanding-work statements are superseded.
+A is the selected layout; the earlier recommendation of C is not the decision.
+
+### Prepared event
+
+`overview-a-prepared.png` retains A's scan order and reading widths. It shows a
+fictional Dec 14 event, scheduled length rather than elapsed duration, guests rather
+than detected speakers, attached documents and preparation notes. Summary/transcript
+are honestly empty; no recording, processing or generated content is invented.
+The session history and sidebar both say no conversations yet. Edit remains the
+single description-edit entry. The session composer can ask about preparation
+material without starting recording. Starting recording reuses this prepared session
+in BU246; no calendar or recording behaviour is implemented here.
+
+### Focused content and return contract
+
+`focused-{summary,notes,transcript,documents}.png` show full-width neutral reading
+views. Every focused content view removes the overview composer and its footer;
+Back to overview is visible above the same session title. Documents shows the local
+file list as the focused entry, not a fictional PDF viewer. No playback controls.
+`overview-a-back-restored.png` is pixel-identical to the approved completed overview:
+same properties, previews, history and composer. Implementation in BU245 must retain
+overview scroll, session identity, unsent draft and focus return to the opener;
+opening a source must not send the draft. Prepared-event Back returns to its prepared
+state, not the completed fixture. Modal rows resume saved chats; Close/Escape return
+to the same overview, with background inactive and focus restored.
+
+### Validation
+
+All eleven 1440 × 960 PNGs were regenerated. New prepared and all four focused
+views, completed A and history were visually inspected at full size: text fits,
+source reading widths are preserved, focused views have no composer, empty states
+are truthful, and the modal stays list-only. The renderer asserts dimensions and
+pixel equality of completed/Back destination. This proves static destinations only;
+it does not exercise navigation, draft retention, keyboard focus or modal blocking.
+
+Reproduce from repo root using the shared environment:
+
+```sh
+QT_QPA_PLATFORM=offscreen /home/moncho/work/app-projects/chronicle/.venv312/bin/python docs/design/uiux/overview/render_overviews.py
+QT_QPA_PLATFORM=offscreen /home/moncho/work/app-projects/chronicle/.venv312/bin/python docs/design/uiux/overview/render_refined.py
+QT_QPA_PLATFORM=offscreen /home/moncho/work/app-projects/chronicle/.venv312/bin/python docs/design/uiux/overview/render_states.py
+```
+
+BU239 semantic-theme.md/tokens.json governs implementation, including accessible
+metadata colours; original approved completed artwork remains unchanged. New text
+uses semantic tokens. No runtime feature/settings change, so features.md is unchanged
+and outside this BU's Allowed Files. Runtime checks (Windows scaling, keyboard and
+screen reader navigation, Back preserving draft/scroll, modal focus/background
+blocking, resizing) belong to BU245; there is no new owner selection gate here.
+
+## Historical exploration
+
 
 Owner requested these proposals while refining BU239. These are early static studies
 for BU240 using the selected Light theme; they do not complete BU239 or claim/complete

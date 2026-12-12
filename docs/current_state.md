@@ -1,6 +1,14 @@
 # Current State
 
 ## Execution Status
+- **BU240 — Session overview layout: Done (2026-12-12)**. BU239 dependency verified
+  at origin `9aaee7a`; approved latest overview A/compact history preserved. Prepared
+  event, four focused content views (composer hidden) and identical Back destination
+  rendered and inspected; `docs/design/uiux/overview/README.md` records evidence and
+  delegated decisions without inventing further owner approval. No runtime changes.
+  BU241 dependency is cleared; no later BU started. Runtime navigation/accessibility
+  checks remain in BU245. Older pending BU240 statements below are historical.
+
 - **BU239 — Chat home theme: Done (2026-12-12)**. Explicit owner approvals preserved: A with D's top-left Chat/Sessions switch, compact 48 px Scope toolbar, overview A/history and companion recording views. Remaining theme/Dark/state choices were delegated to coordinator/workers, not separately owner-approved. `docs/design/uiux/theme/semantic-theme.md` defines typography, spacing, borders, radii, shadows, motion and idle/stopped/loading/empty/error/focus/hover/pressed/disabled states. `tokens.json` and `contrast.md` provide final accessible Light/Dark pairs; six `*-dark.png` studies rendered/inspected. Historical Light artwork retained; final tokens strengthen metadata contrast. No runtime changes. BU240's BU239 gate is cleared; BU240/BU241 runtime work not started here. Existing approvals and later BU250 playback / BU251 composer-plus attachment scope remain intact.
 
 Earlier BU239 preview progress below is historical; completion above supersedes its open gate.
