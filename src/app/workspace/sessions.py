@@ -337,6 +337,9 @@ class SessionsExplorer(QWidget):
         self.items.setContextMenuPolicy(Qt.CustomContextMenu)
         self.items.customContextMenuRequested.connect(self.context_menu)
         self.search.returnPressed.connect(self.open_first)
+        self.scroll_timer = QTimer(self)
+        self.scroll_timer.setSingleShot(True)
+        self.scroll_timer.timeout.connect(self._restore_scroll)
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self.tick)
@@ -445,7 +448,10 @@ class SessionsExplorer(QWidget):
             self.message.setText('No matching sessions. Clear the name or status filter, or choose All sessions.' if self.sessions else 'No sessions yet. Start a recording or import one to begin.')
         self.results_stack.setCurrentIndex(0 if visible else 1)
         self._pending_scroll = scroll
-        QTimer.singleShot(0, lambda: self.items.verticalScrollBar().setValue(self._pending_scroll))
+        self.scroll_timer.start(0)
+
+    def _restore_scroll(self):
+        self.items.verticalScrollBar().setValue(self._pending_scroll)
 
     def set_tag(self, tag):
         self.tag = tag
