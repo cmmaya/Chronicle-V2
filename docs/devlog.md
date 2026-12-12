@@ -2399,3 +2399,15 @@ Companion design:
 - Styling implementation belongs to BU241; no runtime changes or new BU claim.
 - Validation: generated and visually inspected the comparison board and each view;
   checked image dimensions. Companion approval and idle/stopped/Dark states pending.
+
+## Companion design — Compact switch, view tints and future documents (2026-12-12)
+
+- Used owner's attached reference for a compact icon-only Notes/Transcript/Chat switch.
+- Added very light olive/beige/blue reading surfaces, stronger selected segments and
+  retained unread indicator. Future implementation must include tooltips, names and keyboard access.
+- Proposed Add document beside switch; created Pending BU251 on roadmap/index to
+  reuse existing session document ingestion safely via companion bridge. No upload
+  functionality implemented in this design work.
+- Updated companion generator, four preview images, saved reference, BU239/BU241,
+  current state and design notes. Existing app/runtime remains untouched.
+- Validation: regenerated/inspected comparison board; individual dimensions verified.

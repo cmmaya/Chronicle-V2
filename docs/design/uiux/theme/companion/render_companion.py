@@ -31,16 +31,28 @@ def shell(active):
     ui.rect(20,108,57,24,'#ECEEDF',4);label(31,114,'Today',10,'#585A45',500)
     ui.rect(85,108,71,24,'#D9C4B0',4);label(97,114,'CS 451',10,'#584838',500)
     ui.rect(299,116,6,6,'#638071',3);label(313,112,'Local',11,'#625E57')
-    ui.rect(12,152,396,506,'#08000000',5);ui.rect(12,150,396,506,'#FFFFFF',5,'#DCD6CD')
-    ui.rect(13,151,394,40,'#F8F6F2',4)
-    xx=13
-    for name,w,color in [('Notes',111,'#ECEEDF'),('Transcript',158,'#D9C4B0'),('Chat',125,'#BBDCE5')]:
-        if name==active:ui.rect(xx,151,w,40,color,4)
-        label(xx+16,164,name,12,'#292825' if name==active else '#777168',600 if name==active else 400)
-        if name=='Chat' and active!='Chat':
-            ui.rect(xx+70,162,19,19,'#BBDCE5',9);label(xx+76,166,'1',10,'#3D5962',600)
-        xx+=w
-    ui.line(13,191,407,191,'#DED8CF')
+    tint={'Notes':'#F8F9F2','Transcript':'#FAF6F2','Chat':'#F3F8FA'}[active]
+    accent={'Notes':'#ECEEDF','Transcript':'#D9C4B0','Chat':'#BBDCE5'}[active]
+    ui.rect(12,152,396,506,'#08000000',5)
+    ui.rect(12,150,396,506,tint,5,'#DCD6CD')
+    # Compact three-icon switch matching the reference's proportions.
+    ui.rect(24,158,156,34,'#FFFFFF',7,'#D4CEC3')
+    for i,name in enumerate(['Notes','Transcript','Chat']):
+        xx=27+i*50
+        if name==active:ui.rect(xx,161,50,28,accent,5)
+        color='#494A40' if name==active else '#777168'
+        if name=='Chat':ui.icon(xx+16,166,'chat',color,17)
+        elif name=='Notes':
+            ui.rect(xx+19,166,12,17,'#FFFFFF',1,color)
+            for yy in [170,174,178]:ui.line(xx+22,yy,xx+28,yy,color)
+        else:
+            for yy in [168,173,178]:
+                ui.rect(xx+15,yy,2,2,color,0);ui.line(xx+20,yy+1,xx+32,yy+1,color)
+        if name=='Chat' and active!='Chat':ui.rect(xx+35,164,5,5,'#63858F',2)
+    # Planned BU251 affordance: attaches a document to the current session.
+    ui.rect(268,158,126,34,'#FFFFFF',5,'#D8D0C5')
+    ui.icon(278,167,'import','#625E57',15);label(300,169,'Add document',10,'#625E57',500)
+    ui.line(13,200,407,200,'#E4DED5')
     ui.rect(16,675,388,67,'#FAF9F7',6,'#DED8CF')
     label(30,687,'Ask this session…',13,'#777168')
     ui.icon(29,719,'plus',size=14)

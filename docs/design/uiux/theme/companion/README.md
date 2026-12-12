@@ -13,13 +13,23 @@ pending; these are design studies only, not the running app or a new BU claim.
 
 Common shell: Stop + elapsed time top left, Home, pin and native minimize/close;
 prominent session title with date/folder and local status; one content view at a time;
-Notes/Transcript/Chat tabs; unread badge; quiet bottom Ask this session input. Sending
+compact Notes/Transcript/Chat icon switch; unread badge; quiet bottom Ask this session input. Sending
 from any view switches to Chat. No model pickers, settings, main-window sidebar,
 splitting or unsupported playback controls in this narrow shell. Start replaces Stop
 when idle/stopped according to existing behaviour. This image shows recording only.
 
 The styling uses the approved blue/olive/beige palette, bold sans-serif headings and
-selected italics, compact white sections, soft borders and minimal elevation.
+selected italics, softly tinted reading sections, soft borders and minimal elevation.
+Owner refinement: compact three-icon switch like `reference-compact-switch.png`,
+with tooltips/accessibility names and keyboard navigation required in implementation.
+Notes uses #F8F9F2 olive, Transcript #FAF6F2 beige, Chat #F3F8FA blue; selected segments
+use stronger palette fills. View identity remains understandable through selected
+icon state/accessibility labels, not colour alone.
+
+Add document beside the switch is a proposed future BU251 control. BU251 is Pending
+on roadmap/index: reuse session document ingestion via bridge, bind imports to the
+captured session ID, keep extraction off the UI thread and preserve existing privacy
+behaviour. It is deliberately shown in the design without claiming runtime support.
 The existing save/recording/chat behaviour is preserved; final runtime widgets must
 retain existing shortcuts, tooltips, accessibility labels and scalable text.
 

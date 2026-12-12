@@ -19,7 +19,10 @@
   to resume, or Close/Escape; inactive background. No chat-body preview. Owner explicitly approved the latest overview/history design;
   BU240/BU245 and devlog record approval. Prepared-event example remains pending.
   New companion design studies: `docs/design/uiux/theme/companion/companion-views.png`
-  shows 420 × 760 Notes/Transcript/Chat; owner review pending, BU241 implementation later.
+  shows 420 × 760 Notes/Transcript/Chat; updated with compact icon switch from owner
+  reference and very light olive/beige/blue view backgrounds. Add document is a future
+  BU251 affordance (Pending on roadmap/index), not implemented. Companion review
+  pending; BU241 handles styling later.
   BU240 remains Pending on BU239's remaining theme gate.
   Final review, Light/Dark tokens, interaction
   states and Dark preview remain pending. BU240 is blocked until BU239 completion.
