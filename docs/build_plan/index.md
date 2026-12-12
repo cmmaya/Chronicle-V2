@@ -258,7 +258,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | BU | Name | Status | Required | Blocks |
 |---|---|---|---|---|
-| [BU239](BU239.md) | Choose the Chat home theme | Pending | None | BU240 |
+| [BU239](BU239.md) | Choose the Chat home theme | In Progress (Lane Solo) | None | BU240 |
 | [BU240](BU240.md) | Choose the session overview layout | Pending | BU239 | BU241 |
 | [BU241](BU241.md) | Shared desktop design system | Pending | BU240 | BU242, BU248 |
 | [BU242](BU242.md) | Chat home and workspace navigation | Pending | BU241 | BU243, BU244 |
