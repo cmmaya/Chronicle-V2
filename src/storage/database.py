@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 _SYNC_TABLES = (
     'sessions', 'transcripts', 'diarized_transcripts', 'session_speakers',
@@ -769,6 +769,11 @@ class Database:
             self._add_column(cursor, 'summaries', 'template_name TEXT')
             self._add_column(cursor, 'summaries', 'template_sections TEXT')
             self._add_column(cursor, 'summaries', 'is_previous INTEGER NOT NULL DEFAULT 0')
+            conn.commit()
+
+        if from_version < 17:
+            # BU245: explicit, locally persisted meeting description.
+            self._add_column(cursor, 'sessions', "description TEXT NOT NULL DEFAULT ''")
             conn.commit()
 
     @staticmethod
