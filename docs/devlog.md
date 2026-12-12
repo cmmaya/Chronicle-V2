@@ -2480,3 +2480,15 @@ Companion design:
   outside Allowed Files). BU241 unblocked but not started. No BU240 owner check/blocker;
   real Back draft/scroll/focus, modal blocking, scaling and accessibility remain BU245
   implementation checks. No new owner approval is invented.
+
+
+## Coordination checkpoint — 2026-12-12, worker usage limit
+- BU239 completed/pushed `9aaee7a`; BU240 claim `b9f4779`, completion `b7b9707`.
+- BU241 claim `e3a0a09` is pushed; implementation remains **In Progress**, not complete.
+- Worker chat `01a26968-a083-7070-8fa2-7a80b8b1ced9` stopped with an account usage-limit error. No duplicate worker should claim BU241.
+- Uncommitted implementation is preserved in `/tmp/chronicle-uiux-BU241`; tracked patch backup `/tmp/chronicle-bu241-interrupted.patch`, new-file backup `/tmp/chronicle-bu241-new-files.tar.gz`. Main checkout owner changes untouched.
+- Changes cover theme mapping, semantic tokens/ui_kit, General theme controls and companion styling/accessibility. Review and finish before marking Done; no runtime dependent started.
+- Latest worker validation `/tmp/bu241-verified2.log`: 115 passed. Coordinator separately reran `tests/test_bu241.py` : **22 passed in 1.80s**. Temporary headless configuration `/tmp/chronicle-bu241-alsa.conf`: `pcm.!default { type null }`, `ctl.!default { type hw card 999 }`; use `ALSA_CONFIG_PATH` and `QT_QPA_PLATFORM=offscreen` to avoid PortAudio discovery stalls.
+- Baseline unchanged BU240 suite log `/tmp/bu241-baseline-full.log`: 1687 passed, 5 skipped, 6 failed, 2 collection errors, 43 subtests. Failures concern single-instance/socket permissions and Calendar OAuth socket permissions; errors require populated local database and PulseAudio. Modified suite crashed in Qt garbage collection; attribution/comparison remains unfinished. Do not claim full-suite pass.
+- Resume BU241 worker after usage becomes available; review diff, finish legacy native styling and baseline comparison, rerun targeted/full validation, render/inspect both modes, update BU/index/features/current state/devlog and push small commits. Then create BU242 independent chat, followed serially by BU243, BU244, BU245, BU246, BU248, BU249 (shared-file serialization). BU247 remains blocked on real OAuth/provider setup. Skip BU229/230, BU250/251 and archived cloud/mobile.
+- Two-hour continuation heartbeat `5a09025e-0155-4d68-a603-ac4a6e193d61` deleted because account usage requires external availability; no automatic continuation is currently scheduled. Real Windows/hardware owner checks remain pending.
