@@ -137,3 +137,6 @@ Scope label, selected value and chevron on one baseline. Removed the large white
 header area and moved panes 24 px upward. Local workspace status shares the row.
 Three owner-requested early session overview proposals live in `../overview/`;
 BU239 final theme checks and BU240 approval are still pending.
+
+Scope area approval (2026-12-12): owner explicitly approved the compact Scope toolbar.
+Preserve its alignment and dimensions. This does not close remaining theme token/state/Dark work.

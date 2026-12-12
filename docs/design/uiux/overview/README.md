@@ -2,7 +2,7 @@
 
 Owner requested these proposals while refining BU239. These are early static studies
 for BU240 using the selected Light theme; they do not complete BU239 or claim/complete
-BU240. BU239's tokens, states and chosen Dark preview remain open. No layout approved.
+BU240. BU239's tokens, states and chosen Dark preview remain open. Owner selected A as the direction; revised styling/history interaction awaits final review.
 
 All images: 1440 × 960, same fictional completed Chronicle API review session, same
 properties/date/duration/folder/speakers, ready status, description editable through
@@ -37,3 +37,32 @@ Remaining BU240 work after theme completion: owner selects/combines a layout, it
 demonstrate chosen layout with both a prepared event and a completed session, and
 record explicit approval before implementation. Opening focused content hides the
 overview composer; Back restores the same overview. These images show overview only.
+
+## Selected A — palette and previous conversations (2026-12-12)
+
+Owner approved the Scope toolbar and selected A, requesting subtle colour/shadows
+and a taller conversation history. `overview-a-refined.png` adds very pale tints
+from the blue, olive and beige palette to headers, with restrained 1–3 px low-opacity
+shadow layers. Main reading surfaces remain white; composer remains quiet.
+Previous conversations grows from 122 to 274 px, showing three titles with activity
+and message counts plus View all. Four fictional saved chats populate the example.
+
+`overview-a-history.png` proposes the expansion UI: embedded modal with dimmed,
+noninteractive background, a searchable conversation list, read-only selected-chat
+preview, and Close/Open chat actions. Preview supports selection/scrolling, but source
+labels do not navigate away. Open chat resumes saved context in the Chat workspace;
+Close/Escape restores the overview, draft and focus. The dialog cannot be dragged or
+minimized; backdrop clicks do nothing. Focus stays inside while open. No editable
+composer, destructive actions or unsupported audio controls in the history modal.
+Behaviour recorded in BU245; Settings-style visual presentation references BU248.
+
+Reproduce:
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv312/bin/python docs/design/uiux/overview/render_refined.py
+```
+
+Validation: generated both 1440 × 960 images and inspected colour, shadow restraint,
+list height, text fit and modal/footer layout. Interaction described here is proposed;
+static images do not test focus trapping or background blocking. Final owner review
+and the chosen prepared-event example remain outstanding. No runtime changes.

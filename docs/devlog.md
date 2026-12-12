@@ -2360,3 +2360,14 @@ Validation and Recovery:
   initial proposals do not close the theme gate or imply layout approval.
 - Validation: regenerated previews, checked dimensions, inspected full-size layout.
   No runtime changes. Chosen prepared/completed examples follow owner selection.
+
+## BU239 / early BU240 — Scope approval, selected A and history modal (2026-12-12)
+
+- Owner explicitly approved the Scope toolbar; selected overview A with subtle
+  palette colours/shadows and a longer previous-conversations section.
+- Added refined A and embedded history-dialog previews, plus reproducible generator.
+- History panel grows to 274 px; expanded modal has search/list, read-only preview,
+  Close/Open chat, dimmed inactive background. Interaction proposal recorded in BU245.
+- Updated BU239/BU240/current state and design notes. No runtime changes.
+- Generated and visually inspected both 1440 × 960 previews. Final modal/layout review,
+  prepared-event example and remaining BU239 theme work are still outstanding.
