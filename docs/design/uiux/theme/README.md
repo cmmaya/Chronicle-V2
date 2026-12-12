@@ -70,6 +70,36 @@ Transcript, Documents or Summary will hide the overview composer (later BU245).
 
 All three revised previews were rendered and visually inspected at 1440 × 960.
 
+## Started chat: tabs and equal split (2026-12-12)
+
+Owner requested browser/VS Code-style tabs for Chat, Notes and Transcript, with
+internal drag-and-drop redistribution. Two new 1440 × 960 static previews:
+
+- `chat-tabs-single.png`: one full-width pane, Chat active, Notes/Transcript inactive.
+- `chat-tabs-split.png`: equal 594 px panes in the content area (sidebar excluded),
+  Chat/Notes tab group left and Transcript active right. Same chat content in both.
+
+The six-dot grips communicate draggable tabs. The active tab joins the white pane;
+inactive tabs sit on the warm neutral strip. The split divider has a resize grip.
+Cited transcript passages are highlighted in the illustrative split state.
+
+Proposed interaction, consistent with BU243: drag a tab to a left/right drop zone to
+split, preview placement before drop, resize with the divider, drag back to the top
+strip to merge, Escape to cancel. Limit to two panes, including Notes + Transcript.
+The composer belongs only to Chat. Notes and Transcript share the selected session;
+no session disables those tabs. Keyboard move/split/merge commands are required in
+implementation. These static images show settled layouts, not functioning drag/drop.
+No external browser windows, implementation or BU243 claim is introduced.
+
+Reproduce:
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv312/bin/python docs/design/uiux/theme/render_tabs.py
+```
+
+Both images generated and visually reviewed at full size. User review of this tab
+presentation remains pending; final Light/Dark token and state work remains open.
+
 ## Approval gate and remaining work
 
 The A+D direction is selected; review refinements with the owner before marking BU239 Done.

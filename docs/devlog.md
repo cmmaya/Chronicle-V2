@@ -2312,3 +2312,20 @@ Validation:
 - Regenerated all three 1440 × 960 selected previews with PySide6 and visually inspected them.
 - No runtime changes; BU239 remains In Progress pending final review, Dark and token/state work.
 - Session overview is theme context only; BU240 layout approval is still required separately.
+
+## BU239 — Tabbed started chat and equal split (2026-12-12)
+
+Summary:
+- Owner requested browser/VS Code-style draggable tabs to redistribute Chat, Notes and Transcript.
+- Added full-width Chat tab-group preview and equal Chat/Transcript split preview,
+  with matching conversation content, a resizable divider and visible transcript source passages.
+
+Files Changed:
+- `docs/design/uiux/theme/render_tabs.py`, two `chat-tabs-*.png` previews and design notes
+- `docs/build_plan/BU239.md`, `docs/current_state.md`, `docs/devlog.md`
+
+Validation and Recovery:
+- Generated both 1440 × 960 images with shared PySide6 environment and inspected them visually.
+- Static theme exploration only. Tab review pending; no runtime changes or BU243 claim.
+- Interaction proposal preserves BU243's two-pane limit, drop preview, Escape cancellation,
+  top-strip merge and future keyboard equivalents. Final BU239 theme work remains open.
