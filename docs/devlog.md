@@ -2443,3 +2443,14 @@ Companion design:
   hit areas/tooltips/focus remain implementation requirements.
 - Regenerated and visually inspected all companion views; updated design/spec notes.
   Static design only; no runtime changes.
+
+## Companion design approval (2026-12-12)
+
+- Owner: “good log.” approves latest Notes/Transcript/Chat recording-view previews.
+- Approved: solid/heavier background-free icons, narrow 110 px switch with selected
+  underline, header-only olive/beige/blue colour, white reading surfaces and neutral
+  chat answers. No separate document control or course chip; existing + is the future
+  BU251 attachment entry. Home remains icon-only.
+- Evidence: `docs/design/uiux/theme/companion/companion-views.png` and individual views.
+- Updated BU239/BU241, design README and current state. No runtime changes;
+  implementation, idle/stopped/loading/error states and Dark remain outstanding.

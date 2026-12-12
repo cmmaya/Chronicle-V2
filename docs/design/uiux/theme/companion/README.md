@@ -1,8 +1,7 @@
 # Companion window — initial selected-theme study
 
 Owner requested the companion after approving the refined overview and compact
-history list. Three 420 × 760 static views share one live lecture fixture. Review is
-pending; these are design studies only, not the running app or a new BU claim.
+history list. Three 420 × 760 static views share one live lecture fixture. Recording-view design is approved (2026-12-12); these are design studies only, not the running app or a new BU claim.
 
 - `companion-notes.png`: default Notes, saved status, inline heading/body/emphasis,
   a study reminder and existing Enhance action.
@@ -44,11 +43,16 @@ QT_QPA_PLATFORM=offscreen .venv312/bin/python docs/design/uiux/theme/companion/r
 
 Generated and visually inspected at actual size. Three individual dimensions checked
 at 420 × 760, comparison at 1324 × 820. No runtime code changed or application tests
-required for these static studies. Implementation belongs to BU241, with owner
-review of these views, idle/stopped/loading/error states and Dark still to follow.
+required for these static studies. Implementation belongs to BU241, with approved recording-view styling; idle/stopped/loading/error states and Dark
+still to follow.
 
 Latest icon direction: solid Home/pin/document/list/chat glyphs and heavier rounded
 strokes for plus/send/window controls, without individual button backgrounds. The
 110 px view-switch area remains compact; dark selected icon + underline communicate
 selection. Invisible accessible hit areas, tooltips and focus rings remain required.
 Home retains its accessible name and open-main action.
+
+Owner approval (2026-12-12): “good log.” approves the latest three recording views
+and solid/heavier background-free icon direction shown in `companion-views.png`.
+Preserve header-only view colours, neutral answers, narrow switch/underline, no
+separate document button or course chip. BU241 implementation remains future work.

@@ -24,8 +24,9 @@
   olive/beige/blue; reading areas stay white and chat answers have no colour. The separate Add document button and sample CS 451 chip are removed; existing +
   handles future BU251 attachments (Pending on roadmap/index), not implemented.
   Icons are solid/heavier with no individual backgrounds; selected view has a short
-  underline. Home keeps its accessible label and open-main action. Companion review
-  pending; BU241 handles styling later.
+  underline. Home keeps its accessible label and open-main action. Owner approved
+  latest companion recording views (“good log.”); BU241 handles styling later.
+  Idle/stopped/loading/error states and Dark remain pending.
   BU240 remains Pending on BU239's remaining theme gate.
   Final review, Light/Dark tokens, interaction
   states and Dark preview remain pending. BU240 is blocked until BU239 completion.
