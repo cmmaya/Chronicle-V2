@@ -2492,3 +2492,42 @@ Companion design:
 - Baseline unchanged BU240 suite log `/tmp/bu241-baseline-full.log`: 1687 passed, 5 skipped, 6 failed, 2 collection errors, 43 subtests. Failures concern single-instance/socket permissions and Calendar OAuth socket permissions; errors require populated local database and PulseAudio. Modified suite crashed in Qt garbage collection; attribution/comparison remains unfinished. Do not claim full-suite pass.
 - Resume BU241 worker after usage becomes available; review diff, finish legacy native styling and baseline comparison, rerun targeted/full validation, render/inspect both modes, update BU/index/features/current state/devlog and push small commits. Then create BU242 independent chat, followed serially by BU243, BU244, BU245, BU246, BU248, BU249 (shared-file serialization). BU247 remains blocked on real OAuth/provider setup. Skip BU229/230, BU250/251 and archived cloud/mobile.
 - Two-hour continuation heartbeat `5a09025e-0155-4d68-a603-ac4a6e193d61` deleted because account usage requires external availability; no automatic continuation is currently scheduled. Real Windows/hardware owner checks remain pending.
+
+
+## 2026-12-12 — BU241: semantic desktop modes and companion system
+
+- Verified BU239 `9aaee7a` and BU240 `b7b9707`; claim `e3a0a09`, coordinator
+  interruption checkpoint `7a8b684`, implementation `1175b8f`. Used isolated clone
+  `/tmp/chronicle-uiux-BU241`; main checkout preferences/.venv untouched.
+- Packaged exact semantic Light/Dark tokens; added reusable Qt toolbar/icon button,
+  palette and legacy classic/native-grey mapping, including progress/speaker roles.
+  General replaces Appearance with Light/Dark/Follow system and existing restart
+  flow; old names map read-only (Classic → Light; Synthwave/Corporate → Dark).
+  Follow system resolves each launch; Reduce motion covers controls/progress/flashes.
+- Restyled companion with header-only accents and neutral reading/answers, solid
+  icons, 110 px underlined switch, accessible names/unread state and arrow keys,
+  F2 rename and scalable notes. Retained Home/pin/native controls, recording,
+  notes/Enhance/live answers. Fixed queued stopped-notes callback replacing the
+  retained title/Chat with inconsistent view identity. No BU250/BU251 behaviour.
+- Validation: 27 BU241 tests passed; 120 focused companion/Settings tests passed.
+  Both-mode renderer passed and sixteen 420×760 actual Qt states were inspected,
+  including completed answers/citations, empty/loading/error and stopped Chat.
+  Evidence/reproduction: `assets/themes/bu241-renders/README.md`.
+- `python -m pytest -q` reached 2 existing collection errors. Final full run with
+  `--continue-on-collection-errors` completed (104.98 s, exit 1): 1702 passed,
+  18 failed, 5 skipped, 2 errors, 43 subtests. Unchanged BU240 baseline: 1687 passed,
+  6 failed, 5 skipped, 2 errors, 43 subtests. Six socket/Calendar permission failures
+  and local-database/PulseAudio collection errors pre-exist; 12 additional assertions
+  require intentionally replaced Appearance/themes/pixel visuals. They are listed
+  in BU241, not silently hidden or called pre-existing. Historical test files are
+  outside Allowed Files; new tests cover the replacement contracts.
+- Import-time diagnostics traced silent collection stalls to PortAudio device
+  discovery. Temporary null ALSA process configuration enabled meaningful execution;
+  no production audio config changed. Intermediate Qt-GC crashes were not proven
+  attributable; final baseline/modified full runs completed without crashing. No
+  aborted/timeout attempt was called a pass.
+- Status: Done (owner check pending). Owner still checks real Windows Light/Dark/
+  system restarts, scaling/fonts, screen-reader/focus/keyboard/native snap/pin/Home,
+  and a live session's notes/save/Enhance/transcript/auto-answers/ask/stop/reopen.
+  Remaining design choices were delegated, not new owner approvals. No next BU
+  started. Full evidence and exact limitations are recorded in BU241.

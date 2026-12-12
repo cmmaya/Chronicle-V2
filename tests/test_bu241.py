@@ -114,6 +114,11 @@ def test_render_companion_states(window, app, tmp_path):
         timestamp=0, time_label="03:14", start_dt=None, end_dt=None), 0)
     for name in ("notes", "transcript", "chat"):
         window.show_view(name)
+        if name == "chat":
+            save("empty-chat")
+            completed = window.view("chat").post_auto_answer("Why use a stable sort?", "02:48")
+            completed.append("It keeps equal keys in their original order.\nFrom transcripts: [02:48] Lecture explanation.")
+            completed.finish(None)
         save(name)
     chat = window.view("chat")
     entry = chat.post_auto_answer("What is a stable sort?", "03:14")

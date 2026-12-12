@@ -1,6 +1,23 @@
 # Current State
 
 ## Execution Status
+- **BU241 — Shared desktop design system: Done (owner check pending, 2026-12-12)**.
+  Runtime `1175b8f` implements BU239 tokens, reusable Qt foundations, General →
+  Light/Dark/Follow system (restart) and Reduce motion, legacy preference mapping,
+  companion toolbar-only accents/neutral reading, 110 px keyboard switch and F2
+  title rename. Stopped Chat retains its title/content/draft and selected view.
+  Sixteen actual Light/Dark state renders and reproduction instructions are in
+  `assets/themes/bu241-renders/`; approved artwork remains intact. 27 BU241 tests
+  and 120 focused companion/Settings tests passed. Final full suite completed:
+  1702 passed, 18 failed, 5 skipped, 2 collection errors, 43 subtests. Baseline has
+  6 failures/2 errors from sockets, local database and PulseAudio; 12 additional
+  assertions require superseded themes/Appearance/pixel styling (see BU241).
+  PortAudio collection stalls isolated; null ALSA used only for headless tests.
+  Earlier Qt GC crashes were intermittent; final complete run did not crash.
+  Windows scaling/accessibility/native controls and real recording remain owner
+  checks. No new design approval claimed; no playback/attachments or later BU
+  started. Older interrupted checkpoint statements below are historical.
+
 - **BU240 — Session overview layout: Done (2026-12-12)**. BU239 dependency verified
   at origin `9aaee7a`; approved latest overview A/compact history preserved. Prepared
   event, four focused content views (composer hidden) and identical Back destination

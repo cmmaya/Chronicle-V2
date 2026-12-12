@@ -149,7 +149,9 @@ screenshot assets. Plain text includes screenshot captions.
 
 | Feature | Status | Notes / Settings |
 |---|---|---|
-| Themes (Classic, Pixel, Boring Corporate…) | Available | Settings → Appearance |
+| Light, Dark and Follow system | Available (BU241; desktop check pending) | Settings → General → Colour mode; restart to apply. Legacy themes map without rewriting user data. |
+| Reduce motion | Available (BU241) | Settings → General; immediate controls and progress, no temporary companion flashes. |
+| Semantic companion styling | Available (BU241; desktop check pending) | Neutral reading, view-coloured toolbar, 110 px keyboard switch, F2 title rename and retained stopped content. |
 | First-run setup wizard, model download and verification | Available | |
 | Log file, crash dialog, single instance | Available | Settings → Maintenance → Log folder |
 | Rebuild the search index | Available | Settings → Maintenance → Reindex all |
@@ -193,8 +195,7 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 
 | Page | Contents |
 |---|---|
-| General | Live transcription, auto-summary, logs, companion window keep on top (BU223), languages (BU205), default folder for new sessions, tags on cards, folder management (BU190) |
-| Appearance | Theme |
+| General | Colour mode (Light/Dark/Follow system; restart), Reduce motion (BU241), live transcription, auto-summary, logs, companion window keep on top (BU223), languages (BU205), default folder for new sessions, tags on cards, folder management (BU190) |
 | Audio | Devices, speech threshold, noise filter |
 | Storage & Performance | Disk usage, audio compression and retention, screenshots format, transcription engine, processing mode, background work, GPU (BU171–BU183) |
 | AI | Service, keys/URL, model per feature, advanced instructions (BU186; replaces Model + API Key) |
