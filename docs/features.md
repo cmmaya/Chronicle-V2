@@ -132,6 +132,14 @@ The recording bar shows a cloud icon naming the service that can receive live au
 
 ## 4. Sessions and organisation
 
+Open a session from Sessions to see its overview. **Edit** saves a local
+meeting description. **Open** on Summary, Notes, Transcript or Documents
+shows a focused view in the main window. **Back to overview** restores the
+overview and its unsent question. The overview question starts a new chat
+scoped to the session. Select a previous conversation or use **View all**
+to resume a saved chat. **Summary actions** contains templates, regeneration,
+the previous version, reading controls, export and action items.
+
 | Feature | Status | Notes / Settings |
 |---|---|---|
 | Sessions explorer with List/Cards and status (transcribed, summarised, speakers) | Available | |

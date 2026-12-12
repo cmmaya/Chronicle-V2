@@ -2,6 +2,15 @@
 
 ## Execution Status
 
+- **BU245 — Session overview and focused views: Done (owner check pending, 2026-12-12)**.
+  Claim `3d19e39`, schema migration `268b3fe`, implementation and 20 actual Qt
+  captures `cc7b64e`. Sessions opens overview A with editable description,
+  four focused sources, scoped composer and compact list-only history.
+  Back retains draft, scroll and focus. Session return resets browsing and
+  retains the selected layout. Light BU233 + BU245 passed 18 tests, Dark BU245
+  passed 14. Full-suite results, reproducible captures and desktop checks are
+  in `src/app/workspace/validation/BU245.md`.
+
 - **BU244 — Sessions explorer and search: Done (owner check pending, 2026-12-12)**.
   Verified BU242 `cd39981` / BU243 `36e3225`; claim `946c56d`, runtime/evidence
   `0c02cd8`, owned scroll-timer follow-up `e4e3345`. List/Cards share the same

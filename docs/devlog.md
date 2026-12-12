@@ -2642,3 +2642,14 @@ Companion design:
   real imports/folder drag/drop, reset/retain navigation and concurrent real
   microphone/system recording checks are in the evidence document. Delegated
   design choices are implemented, not claimed as unperformed owner validation.
+
+## 2026-12-12 — BU245 · Session overview and focused views
+
+- Sessions opens the approved overview A with local description editing and four
+  focused views. The overview retains its composer, draft and reading position.
+  The focused Notes view uses the existing editor and autosave.
+- Scoped questions start new chats. Saved history rows resume existing chats.
+  The compact dialog supports keyboard entry, traps focus and scrolls long lists.
+- Schema 17 preserves existing sessions and defaults the description to empty.
+  Light and Dark Qt captures, full-suite limitations and pending Windows owner
+  checks are documented in `src/app/workspace/validation/BU245.md`.
