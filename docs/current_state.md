@@ -5,8 +5,7 @@
   redesign path, superseding BU229/BU230. Four full-size Light previews in
   `docs/design/uiux/theme/` were reviewed: owner selected A with D's Chat/Sessions
   switch at the top of the left panel. Revised home, session overview context and
-  started session chat are in `selected-*.png`. No runtime changes or BU240 layout
-  approval. New `chat-tabs-single.png` / `chat-tabs-split.png` show the owner's
+  started session chat are in `selected-*.png`. No runtime changes. New `chat-tabs-single.png` / `chat-tabs-split.png` show the owner's
   requested draggable browser-style tabs and equal Chat/Transcript panes (static
   previews; BU243 remains unstarted). Owner likes the tabs; refined with a shorter
   composer and prominent session title above the secondary chat name. Latest iteration:
@@ -17,7 +16,10 @@
   `docs/design/uiux/overview/overview-a-refined.png` uses visible palette accents,
   bold sans-serif hierarchy, selective italics, light shadows and taller history.
   `overview-a-history.png` is now a compact list-only modal: click a conversation
-  to resume, or Close/Escape; inactive background. No chat-body preview. BU245 updated. Final history/layout review and prepared-event example pending.
+  to resume, or Close/Escape; inactive background. No chat-body preview. Owner explicitly approved the latest overview/history design;
+  BU240/BU245 and devlog record approval. Prepared-event example remains pending.
+  New companion design studies: `docs/design/uiux/theme/companion/companion-views.png`
+  shows 420 × 760 Notes/Transcript/Chat; owner review pending, BU241 implementation later.
   BU240 remains Pending on BU239's remaining theme gate.
   Final review, Light/Dark tokens, interaction
   states and Dark preview remain pending. BU240 is blocked until BU239 completion.

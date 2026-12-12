@@ -2,7 +2,7 @@
 
 Owner requested these proposals while refining BU239. These are early static studies
 for BU240 using the selected Light theme; they do not complete BU239 or claim/complete
-BU240. BU239's tokens, states and chosen Dark preview remain open. Owner selected A as the direction; revised styling/history interaction awaits final review.
+BU240. BU239's tokens, states and chosen Dark preview remain open. Owner approved refined A and the compact list-only history modal (2026-12-12).
 
 All images: 1440 × 960, same fictional completed Chronicle API review session, same
 properties/date/duration/folder/speakers, ready status, description editable through
@@ -65,3 +65,10 @@ Validation: generated both 1440 × 960 images and inspected colour, shadow restr
 list height, text fit and modal/footer layout. Interaction described here is proposed;
 static images do not test focus trapping or background blocking. Final owner review
 and the chosen prepared-event example remain outstanding. No runtime changes.
+
+## Owner approval recorded (2026-12-12)
+
+“I like it, log.” approves the latest refined A overview and compact conversation
+list: visible palette, bold/italic hierarchy, subtle shadows and list-only dialog.
+The earlier large preview modal is superseded. Selection is settled; the prepared
+event example, dependency completion and remaining validation still need work.

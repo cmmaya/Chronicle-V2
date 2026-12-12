@@ -2382,3 +2382,20 @@ Validation and Recovery:
 - Updated refined generator/previews, BU240/BU245 behaviour, design notes/current state.
 - Validation: regenerated and visually inspected both 1440 × 960 images; no runtime changes.
   Scope approval preserved. Final layout approval and prepared-event example remain open.
+
+## BU240 visual approval; companion design exploration (2026-12-12)
+
+Owner approval:
+- “I like it, log.” approves refined overview A and compact list-only history modal.
+- Recorded settled design in BU240/BU245 and overview notes; larger preview-modal
+  proposals are superseded. Prepared-event example and dependency checks remain open.
+
+Companion design:
+- Owner requested the companion next. Added three static 420 × 760 views (Notes,
+  Transcript, Chat) plus a full-size comparison board and reproducible generator in
+  `docs/design/uiux/theme/companion/`.
+- Same approved palette/type hierarchy; simple Stop/time/Home/pin controls, date/folder,
+  top tabs, unread Chat badge and subtle bottom question composer. No playback/settings.
+- Styling implementation belongs to BU241; no runtime changes or new BU claim.
+- Validation: generated and visually inspected the comparison board and each view;
+  checked image dimensions. Companion approval and idle/stopped/Dark states pending.

@@ -1,0 +1,35 @@
+# Companion window — initial selected-theme study
+
+Owner requested the companion after approving the refined overview and compact
+history list. Three 420 × 760 static views share one live lecture fixture. Review is
+pending; these are design studies only, not the running app or a new BU claim.
+
+- `companion-notes.png`: default Notes, saved status, inline heading/body/emphasis,
+  a study reminder and existing Enhance action.
+- `companion-transcript.png`: compact speaker passages with live-following status.
+- `companion-chat.png`: an existing auto-answer labelled Heard in lecture, answer,
+  transcript source and follow-up composer.
+- `companion-views.png`: full-size three-view board (1324 × 820).
+
+Common shell: Stop + elapsed time top left, Home, pin and native minimize/close;
+prominent session title with date/folder and local status; one content view at a time;
+Notes/Transcript/Chat tabs; unread badge; quiet bottom Ask this session input. Sending
+from any view switches to Chat. No model pickers, settings, main-window sidebar,
+splitting or unsupported playback controls in this narrow shell. Start replaces Stop
+when idle/stopped according to existing behaviour. This image shows recording only.
+
+The styling uses the approved blue/olive/beige palette, bold sans-serif headings and
+selected italics, compact white sections, soft borders and minimal elevation.
+The existing save/recording/chat behaviour is preserved; final runtime widgets must
+retain existing shortcuts, tooltips, accessibility labels and scalable text.
+
+Reproduce:
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv312/bin/python docs/design/uiux/theme/companion/render_companion.py
+```
+
+Generated and visually inspected at actual size. Three individual dimensions checked
+at 420 × 760, comparison at 1324 × 820. No runtime code changed or application tests
+required for these static studies. Implementation belongs to BU241, with owner
+review of these views, idle/stopped/loading/error states and Dark still to follow.

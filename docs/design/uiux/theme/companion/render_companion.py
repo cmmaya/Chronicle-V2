@@ -1,0 +1,117 @@
+"""Static 420x760 companion studies, no application imports."""
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import render_previews as ui
+import render_tabs as tabs
+from PySide6.QtGui import QImage,QPainter,QColor,QFont
+from PySide6.QtCore import QRectF,Qt
+OUT=Path(__file__).parent
+
+
+def label(x,y,s,size=13,color='#292825',weight=400,italic=False):
+    f=QFont('DejaVu Sans');f.setPixelSize(size);f.setWeight(QFont.Weight(weight));f.setItalic(italic)
+    ui.p.setFont(f);ui.p.setPen(QColor(color));ui.p.drawText(QRectF(x,y,390,40),Qt.AlignmentFlag.AlignTop|Qt.AlignmentFlag.AlignLeft,s)
+
+
+def shell(active):
+    im=QImage(420,760,QImage.Format.Format_ARGB32);im.fill(QColor('#F4F1EC'))
+    ui.p=QPainter(im);ui.p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    ui.rect(0,0,420,760,'#F4F1EC',8,'#D8D0C5')
+    # Simple live controls: stop, elapsed time, home, pin and native window controls.
+    ui.rect(14,12,72,31,'#EEDCD3',5,'#D9B9AA');ui.rect(26,23,9,9,'#8E4D3D',2)
+    label(43,20,'Stop',12,'#733F34',600);label(96,21,'18:42',12,'#625E57',500)
+    ui.rect(176,12,64,31,'#FFFFFF',5,'#DED8CF');label(190,21,'Home',11)
+    ui.rect(249,12,34,31,'#FFFFFF',5,'#DED8CF')
+    # Pin as a restrained line icon (not an additional settings affordance).
+    ui.line(261,21,271,21,'#625E57');ui.line(263,21,263,27,'#625E57');ui.line(269,21,269,27,'#625E57')
+    ui.line(260,29,272,29,'#625E57');ui.line(266,29,266,36,'#625E57')
+    label(335,19,'−',16,'#625E57');label(383,20,'×',16,'#625E57')
+    label(20,70,'Distributed systems',23,weight=650)
+    ui.rect(20,108,57,24,'#ECEEDF',4);label(31,114,'Today',10,'#585A45',500)
+    ui.rect(85,108,71,24,'#D9C4B0',4);label(97,114,'CS 451',10,'#584838',500)
+    ui.rect(299,116,6,6,'#638071',3);label(313,112,'Local',11,'#625E57')
+    ui.rect(12,152,396,506,'#08000000',5);ui.rect(12,150,396,506,'#FFFFFF',5,'#DCD6CD')
+    ui.rect(13,151,394,40,'#F8F6F2',4)
+    xx=13
+    for name,w,color in [('Notes',111,'#ECEEDF'),('Transcript',158,'#D9C4B0'),('Chat',125,'#BBDCE5')]:
+        if name==active:ui.rect(xx,151,w,40,color,4)
+        label(xx+16,164,name,12,'#292825' if name==active else '#777168',600 if name==active else 400)
+        if name=='Chat' and active!='Chat':
+            ui.rect(xx+70,162,19,19,'#BBDCE5',9);label(xx+76,166,'1',10,'#3D5962',600)
+        xx+=w
+    ui.line(13,191,407,191,'#DED8CF')
+    ui.rect(16,675,388,67,'#FAF9F7',6,'#DED8CF')
+    label(30,687,'Ask this session…',13,'#777168')
+    ui.icon(29,719,'plus',size=14)
+    ui.rect(364,704,27,27,'#BBDCE5',5);ui.icon(369,709,'arrow','#3D5962',17)
+    return im
+
+
+def notes():
+    im=shell('Notes')
+    label(30,215,'Consensus & replication',17,weight=600)
+    label(30,245,'Lecture notes · saved on this device',10,'#777168',italic=True)
+    y=285
+    for lead,body in [('The problem','Replicas must agree on one ordered log, even when messages arrive late.'),
+                      ('Raft in practice','A leader coordinates writes. A majority must acknowledge each committed entry.'),
+                      ('Remember','A timeout is a suspicion of failure, not proof that a node is down.')]:
+        label(30,y,lead,12,'#596047',600)
+        y=tabs.paragraph(30,y+24,356,body,13)+23
+    ui.rect(30,546,356,53,'#F6F6EE',4)
+    label(42,557,'Revisit after class',11,'#596047',600)
+    label(42,577,'What happens during a network partition?',11,'#625E57',italic=True)
+    ui.line(30,615,386,615,'#EEEAE3');label(30,633,'Saved just now',10,'#777168')
+    ui.rect(302,624,84,25,'#ECEEDF',4);label(318,630,'Enhance',11,'#585A45',500)
+    return im
+
+
+def transcript():
+    im=shell('Transcript')
+    label(30,213,'Live transcript',14,weight=600);label(30,238,'Following the latest speech',10,'#777168',italic=True)
+    rows=[('17:26','Lecturer','A timeout tells us that a node might be unavailable. It does not prove the node has failed.'),
+          ('17:51','Moncho','So during a partition, can both sides accept writes?'),
+          ('18:04','Lecturer','Only the side that can reach a majority can commit new entries. The minority has to wait.')]
+    y=274
+    for time,name,body in rows:
+        fill='#EDF5F7' if name=='Moncho' else '#FAF8F5'
+        height=114 if name=='Lecturer' else 92
+        ui.rect(30,y,356,height,fill,4,'#DFE7E8' if name=='Moncho' else '#E6DFD6')
+        label(42,y+12,name,11,'#3D5962' if name=='Moncho' else '#705B49',600)
+        label(330,y+12,time,10,'#777168')
+        tabs.paragraph(42,y+39,332,body,13)
+        y+=height+12
+    label(30,634,'Listening · microphone + system audio',10,'#625E57')
+    return im
+
+
+def chat():
+    im=shell('Chat')
+    ui.rect(30,214,356,37,'#EDF5F7',4)
+    label(42,226,'Heard in lecture · 17:51',11,'#3D5962',500)
+    ui.rect(30,266,356,70,'#F6F2EC',4,'#E8E0D6')
+    tabs.paragraph(42,280,332,'During a partition, can both sides accept writes?',14)
+    label(30,359,'Chronicle',13,weight=600)
+    label(122,361,'From this session',10,'#777168')
+    y=tabs.paragraph(30,394,356,'Only the side with a majority can commit new writes.',15,weight=500)+17
+    y=tabs.paragraph(30,y,356,'This prevents two leaders from committing conflicting entries. The minority waits until it can reconnect.',13)+20
+    ui.rect(30,y,356,58,'#F5F5EA',4)
+    label(42,y+11,'Key idea',11,'#596047',600)
+    label(42,y+32,'Safety first; availability may be reduced.',11,'#625E57',italic=True)
+    label(30,y+78,'↗ Transcript · 18:04',11,'#3D5962',500)
+    label(30,633,'Copy    ·    Retry',10,'#777168')
+    return im
+
+
+def render():
+    images=[]
+    for name,fn in [('notes',notes),('transcript',transcript),('chat',chat)]:
+        im=fn();ui.p.end();p=OUT/f'companion-{name}.png';assert im.save(str(p));images.append(im);print(p)
+    board=QImage(1324,820,QImage.Format.Format_ARGB32);board.fill(QColor('#EAE6DF'))
+    p=QPainter(board);p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    for i,im in enumerate(images):p.drawImage(16+i*436,42,im)
+    f=QFont('DejaVu Sans');f.setPixelSize(12);f.setWeight(QFont.Weight.DemiBold);p.setFont(f);p.setPen(QColor('#625E57'))
+    for i,name in enumerate(['Notes · default','Transcript · live','Chat · session answers']):p.drawText(20+i*436,27,name)
+    p.end();assert board.save(str(OUT/'companion-views.png'))
+
+if __name__=='__main__':render()
