@@ -2433,3 +2433,13 @@ Companion design:
 - Replaced Home text with a compact rounded line house icon; tooltip/accessible name
   remains Home in implementation. Regenerated and inspected companion previews.
 - Updated generator, four images, design notes and BU241. Static design only.
+
+## Companion design — Solid icons without button backgrounds (2026-12-12)
+
+- Owner requested solid icons, no backgrounds and slightly heavier lines.
+- Updated Home, pin, view switch, plus/send and native controls; removed icon-button
+  tiles. Compact switch uses dark selected icon + underline, with existing unread dot.
+- Preserved header-only colour and white/neutral reading surfaces. Accessibility
+  hit areas/tooltips/focus remain implementation requirements.
+- Regenerated and visually inspected all companion views; updated design/spec notes.
+  Static design only; no runtime changes.

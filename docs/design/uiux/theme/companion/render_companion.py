@@ -14,6 +14,39 @@ def label(x,y,s,size=13,color='#292825',weight=400,italic=False):
     ui.p.setFont(f);ui.p.setPen(QColor(color));ui.p.drawText(QRectF(x,y,390,40),Qt.AlignmentFlag.AlignTop|Qt.AlignmentFlag.AlignLeft,s)
 
 
+def solid_icon(x,y,kind,color='#625E57',size=20,cutout='#F4F1EC'):
+    p=ui.p;p.save();p.translate(x,y);p.scale(size/20,size/20)
+    p.setPen(QPen(QColor(color),2.4,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
+    p.setBrush(QColor(color))
+    path=QPainterPath()
+    if kind=='home':
+        for i,(xx,yy) in enumerate([(2,9),(10,2),(18,9),(16,9),(16,18),(12,18),(12,12),(8,12),(8,18),(4,18),(4,9)]):
+            path.moveTo(xx,yy) if i==0 else path.lineTo(xx,yy)
+        path.closeSubpath();p.setPen(Qt.PenStyle.NoPen);p.drawPath(path)
+    elif kind=='pin':
+        for i,(xx,yy) in enumerate([(5,2),(15,2),(13,5),(13,10),(16,13),(11,13),(10,19),(9,13),(4,13),(7,10),(7,5)]):
+            path.moveTo(xx,yy) if i==0 else path.lineTo(xx,yy)
+        path.closeSubpath();p.setPen(Qt.PenStyle.NoPen);p.drawPath(path)
+    elif kind=='notes':
+        path.moveTo(4,2);path.lineTo(12,2);path.lineTo(16,6);path.lineTo(16,18);path.lineTo(4,18);path.closeSubpath()
+        p.setPen(Qt.PenStyle.NoPen);p.drawPath(path)
+        p.setPen(QPen(QColor(cutout),1.3,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+        for yy in [8,11,14]:p.drawLine(7,yy,13,yy)
+    elif kind=='transcript':
+        p.setPen(Qt.PenStyle.NoPen)
+        for yy in [3,9,15]:p.drawRoundedRect(QRectF(2,yy,3,3),.5,.5);p.drawRoundedRect(QRectF(8,yy,11,3),.7,.7)
+    elif kind=='chat':
+        p.setPen(Qt.PenStyle.NoPen);p.drawRoundedRect(QRectF(2,2,17,13),3,3)
+        path.moveTo(5,13);path.lineTo(5,19);path.lineTo(11,13);path.closeSubpath();p.drawPath(path)
+        p.setPen(QPen(QColor(cutout),1.8,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+        p.drawLine(7,8,7,8);p.drawLine(11,8,11,8);p.drawLine(15,8,15,8)
+    elif kind=='plus':p.drawLine(10,4,10,16);p.drawLine(4,10,16,10)
+    elif kind=='arrow':p.drawLine(10,17,10,3);p.drawLine(4,9,10,3);p.drawLine(10,3,16,9)
+    elif kind=='close':p.drawLine(6,6,14,14);p.drawLine(14,6,6,14)
+    elif kind=='minimize':p.drawLine(5,11,15,11)
+    p.restore()
+
+
 def shell(active):
     im=QImage(420,760,QImage.Format.Format_ARGB32);im.fill(QColor('#F4F1EC'))
     ui.p=QPainter(im);ui.p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -21,20 +54,11 @@ def shell(active):
     # Simple live controls: stop, elapsed time, home, pin and native window controls.
     ui.rect(14,12,72,31,'#EEDCD3',5,'#D9B9AA');ui.rect(26,23,9,9,'#8E4D3D',2)
     label(43,20,'Stop',12,'#733F34',600);label(96,21,'18:42',12,'#625E57',500)
-    ui.rect(206,12,34,31,'#FFFFFF',5,'#DED8CF')
-    # Rounded line house; runtime tooltip/accessibility name remains Home.
-    ui.p.save()
-    ui.p.setPen(QPen(QColor('#625E57'),1.6,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
-    ui.p.setBrush(Qt.BrushStyle.NoBrush)
-    house=QPainterPath();house.moveTo(214,26);house.lineTo(223,18);house.lineTo(232,26)
-    house.moveTo(216,25);house.lineTo(216,35);house.lineTo(220,35);house.lineTo(220,29)
-    house.lineTo(226,29);house.lineTo(226,35);house.lineTo(230,35);house.lineTo(230,25)
-    ui.p.drawPath(house);ui.p.restore()
-    ui.rect(249,12,34,31,'#FFFFFF',5,'#DED8CF')
-    # Pin as a restrained line icon (not an additional settings affordance).
-    ui.line(261,21,271,21,'#625E57');ui.line(263,21,263,27,'#625E57');ui.line(269,21,269,27,'#625E57')
-    ui.line(260,29,272,29,'#625E57');ui.line(266,29,266,36,'#625E57')
-    label(335,19,'−',16,'#625E57');label(383,20,'×',16,'#625E57')
+    # Solid/heavier icons on the toolbar surface, without button backgrounds.
+    solid_icon(213,18,'home',size=20)
+    solid_icon(256,18,'pin',size=19)
+    solid_icon(332,17,'minimize',size=20)
+    solid_icon(380,17,'close',size=20)
     label(20,70,'Distributed systems',23,weight=650)
     ui.rect(20,108,57,24,'#ECEEDF',4);label(31,114,'Today',10,'#585A45',500)
     ui.rect(299,116,6,6,'#638071',3);label(313,112,'Local',11,'#625E57')
@@ -43,25 +67,18 @@ def shell(active):
     ui.rect(12,150,396,506,'#FFFFFF',5,'#DCD6CD')
     # View colour belongs only to the top toolbar; reading surfaces stay white.
     ui.rect(13,151,394,49,accent,4)
-    # Narrow 110 px three-icon switch with equal 34 px segments.
-    ui.rect(24,158,110,34,'#FFFFFF',7,'#D4CEC3')
+    # Compact icon group; selected state uses weight/contrast and an underline.
     for i,name in enumerate(['Notes','Transcript','Chat']):
         xx=27+i*34
-        if name==active:ui.rect(xx,161,34,28,'#E8E5DF',5)
-        color='#494A40' if name==active else '#777168'
-        if name=='Chat':ui.icon(xx+9,166,'chat',color,17)
-        elif name=='Notes':
-            ui.rect(xx+11,166,12,17,'#FFFFFF',1,color)
-            for yy in [170,174,178]:ui.line(xx+14,yy,xx+20,yy,color)
-        else:
-            for yy in [168,173,178]:
-                ui.rect(xx+8,yy,2,2,color,0);ui.line(xx+13,yy+1,xx+25,yy+1,color)
-        if name=='Chat' and active!='Chat':ui.rect(xx+25,164,4,4,'#625E57',2)
+        color='#292825' if name==active else '#777168'
+        solid_icon(xx+8,165,{'Notes':'notes','Transcript':'transcript','Chat':'chat'}[name],color,19,accent)
+        if name==active:ui.rect(xx+8,190,19,2,color,1)
+        if name=='Chat' and active!='Chat':ui.rect(xx+27,163,4,4,'#625E57',2)
     ui.line(13,200,407,200,'#E4DED5')
     ui.rect(16,675,388,67,'#FAF9F7',6,'#DED8CF')
     label(30,687,'Ask this session…',13,'#777168')
-    ui.icon(29,719,'plus',size=14)
-    ui.rect(364,704,27,27,'#E9E5DE',5);ui.icon(369,709,'arrow','#625E57',17)
+    solid_icon(28,716,'plus',size=18)
+    solid_icon(367,708,'arrow',size=21)
     return im
 
 

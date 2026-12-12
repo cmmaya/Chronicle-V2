@@ -23,7 +23,8 @@
   reference, narrowed to 110 px. Owner correction: only the top toolbar uses
   olive/beige/blue; reading areas stay white and chat answers have no colour. The separate Add document button and sample CS 451 chip are removed; existing +
   handles future BU251 attachments (Pending on roadmap/index), not implemented.
-  Home is now a compact rounded house icon with its Home accessible label preserved. Companion review
+  Icons are solid/heavier with no individual backgrounds; selected view has a short
+  underline. Home keeps its accessible label and open-main action. Companion review
   pending; BU241 handles styling later.
   BU240 remains Pending on BU239's remaining theme gate.
   Final review, Light/Dark tokens, interaction

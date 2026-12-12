@@ -25,7 +25,7 @@ with tooltips/accessibility names and keyboard navigation required in implementa
 Owner correction supersedes full-view tinting: colour only the top content toolbar,
 using #ECEEDF for Notes, #D9C4B0 for Transcript and #BBDCE5 for Chat. Reading areas
 remain white; answers use neutral text with no coloured answer blocks. Switch width
-is reduced from 156 to 110 px, with neutral selected-segment emphasis. View identity remains understandable through selected
+is reduced from 156 to 110 px, with a dark selected icon and short underline. View identity remains understandable through selected
 icon state/accessibility labels, not colour alone.
 
 Owner removed the redundant Add document button and sample CS 451 course/folder
@@ -47,5 +47,8 @@ at 420 × 760, comparison at 1324 × 820. No runtime code changed or application
 required for these static studies. Implementation belongs to BU241, with owner
 review of these views, idle/stopped/loading/error states and Dark still to follow.
 
-Home control refinement: replaced the text button with a 34 × 31 px button containing
-a rounded line house icon. Tooltip/accessibility name stays Home (opens main window).
+Latest icon direction: solid Home/pin/document/list/chat glyphs and heavier rounded
+strokes for plus/send/window controls, without individual button backgrounds. The
+110 px view-switch area remains compact; dark selected icon + underline communicate
+selection. Invisible accessible hit areas, tooltips and focus rings remain required.
+Home retains its accessible name and open-main action.
