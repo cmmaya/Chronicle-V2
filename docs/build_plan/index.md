@@ -274,7 +274,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | BU | Name | Status | Required | Blocks |
 |---|---|---|---|---|
-| [BU250](BU250.md) | Local session audio playback | In Progress (Lane A) | BU173, BU245, BU249 | None |
+| [BU250](BU250.md) | Local session audio playback | Done (owner check pending) | BU173, BU245, BU249 | None |
 | [BU251](BU251.md) | Add documents to the companion's session | Done (owner check pending) | BU148, BU241, BU248 | None |
 
 ## Owner interface corrections

@@ -2,6 +2,14 @@
 
 ## Execution Status
 
+- **BU250 — Local session audio playback: Done (owner check pending) (2026-12-13).**
+  Sessions → Transcript plays saved WAV and Opus through the default device,
+  mixes both sources on the session timeline, and supports timestamp playback,
+  pause, seek and speed. Focused offscreen run with a sounddevice mock passed 56
+  tests with two skips. Full-suite and physical-device checks are documented in
+  BU250. The owner explicitly started BU250 while BU249 remained pending. The
+  playback-specific responsiveness checks passed and BU249 remains pending.
+
 - **BU255 — Teal main workspace and shared-control refinement: Pending, explicit-start
   hold (2026-12-13).** Spec in `docs/build_plan/BU255.md` targets the selected local
   `docs/design/proposals/workspace-teal-v1.png`; preserves BU254 editorial overview and

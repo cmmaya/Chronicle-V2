@@ -2782,3 +2782,21 @@ regression checks and explicit owner high-similarity approval. Recorded ignored 
 PNG and explicit inclusion for future authorized publication. Documentation only;
 no claim, runtime edits, implementation tests, commit or push. Existing dirty app,
 docs, environment and preferences work preserved; features unchanged until delivery.
+
+## 2026-12-13 — BU250 local session audio playback
+
+Added a player to the focused Transcript with Play/Pause, elapsed and total time,
+seek, a speed selector and explicit transcript timestamp links. Reused the saved
+WAV and Opus chunk mapping, including subsecond chunk starts, live chunk overlap
+and gaps between recordings. Decoding, mixing and device writes run in a
+cancellable worker. Capture has priority and the player uses the default system
+output. Settings → Recording stores the default speed. No account, network, or
+rewrite of saved audio is involved.
+
+The focused sounddevice-mocked run passed 56 tests with two skips, including
+BU253 folder search and BU254 layout. The Dark run passed 30 tests with one skip.
+The full offscreen attempt timed out. With sounddevice mocked, full collection
+encountered existing missing local database and PulseAudio errors. The broader
+run excluding those files stalled after showing failures. BU250 records the
+outstanding physical-device checks. The owner authorized starting while BU249
+remains pending.

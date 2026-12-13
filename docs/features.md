@@ -101,6 +101,14 @@ panes. Browsing notes stays independent of live companion recording; when both
 windows edit the same session their text stays synchronized and saves in order.
 Light/Dark reading areas stay neutral, and answers use the available pane width.
 
+**Saved session audio (BU250, owner check pending).** In **Sessions**, open a
+finished session and choose **Transcript**. Use **Play**, **Pause**, the seek
+slider, or a **▶** next to a transcript timestamp. Playback uses the system
+default speakers or headset and keeps microphone and computer audio aligned
+through gaps. It runs offline, stops when you leave the view, and is available
+after any active or paused recording ends. Settings → Recording → **Playback
+speed** sets the default (1×). The player can change speed for the current view.
+
 ## 1. Recording sessions
 
 | Feature | Status | Notes / Settings |
