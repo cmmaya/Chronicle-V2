@@ -283,7 +283,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 |---|---|---|---|---|
 | [BU252](BU252.md) | Owner interface corrections | Done (owner check pending) | BU243, BU248 | None |
 
-| [BU253](BU253.md) | Search across folders | In Progress (Lane B) | BU252 | None |
+| [BU253](BU253.md) | Search across folders | Done (owner check pending) | BU252 | None |
 
 | [BU254](BU254.md) | Reference-matched desktop UI refinement | Done (owner check pending) | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
 

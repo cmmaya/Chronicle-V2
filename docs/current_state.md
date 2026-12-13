@@ -10,6 +10,11 @@
   BU250. The owner explicitly started BU250 while BU249 remained pending. The
   playback-specific responsiveness checks passed and BU249 remains pending.
 
+- **BU253 — Search across folders: Done (owner check pending).** Search content
+  and Chat Scope can select one or more folders. Both display the active names
+  and can return to Any session. Empty and deleted selections stay restricted.
+  Manual desktop checks are listed in the BU spec.
+
 - **BU255 — Teal main workspace and shared-control refinement: Pending, explicit-start
   hold (2026-12-13).** Spec in `docs/build_plan/BU255.md` targets the selected local
   `docs/design/proposals/workspace-teal-v1.png`; preserves BU254 editorial overview and
@@ -650,5 +655,5 @@ None
   OAuth/provider setup and its BU200 prerequisite. BU250 and BU251 are deferred
   desktop work outside this redesign coordination.
 
-BU252 scope follow-up: capture toggles below Scope; only Current session / Any
-session selectable. BU253 (Pending) plans explicit search across folders.
+BU252 moved capture toggles below Scope. BU253 added explicit folder selection
+to Search content and to the Current session / Any session scope picker.

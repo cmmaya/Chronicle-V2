@@ -2800,3 +2800,25 @@ encountered existing missing local database and PulseAudio errors. The broader
 run excluding those files stalled after showing failures. BU250 records the
 outstanding physical-device checks. The owner authorized starting while BU249
 remains pending.
+
+## 2026-12-13 — BU253 search across folders
+
+- Added one shared folder selection to Search content and main/detached Chat
+  Scope. The filter shows the selected names and clears to Any session. It is
+  temporary, follows folder renames, and retains its restriction when a folder
+  is deleted or empty.
+- Scoped transcript, summary, and session-linked chat matches before display.
+  Assistant retrieval merges and deduplicates folder results and uses fresh
+  evidence for each scoped question. A selection with no sessions is handled locally.
+- Kept keyword search on the existing background job queue. The new BU253
+  cases exercise keyword and assistant isolation, multiple folders, rename
+  and deletion, reused folder IDs, and both filter controls.
+- Focused verification after sharing the selection between Search and Chat:
+  29 passed, 1 skipped (BU119/253/254), and 25 passed, 1 skipped
+  (BU250/252/253/254).
+- Full offscreen pytest with a temporary ALSA null device reported 1,754
+  passed, 54 failed, 10 skipped and two collection errors. The comparison
+  against the pre-BU253 code with BU250 matched every baseline failure and
+  collection error. The extra failure is BU243's assertion that Scope
+  contains exactly two choices, which predates BU253's Choose folders entry.
+- Owner desktop checks are in the BU253 spec.

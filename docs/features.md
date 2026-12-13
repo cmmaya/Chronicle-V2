@@ -50,9 +50,10 @@ session actions and audio/transcript import tools remain available.
 Chat home has **Record**, **Import**, **Search sessions** and **Study a folder**
 shortcuts. Settings → General → **Chat home name** and **Chat home greeting** edit
 the greeting; leave the name blank for a neutral “Hi”. These stay on this device.
-The compact **Scope** picker always names **Any session** or the selected session;
-the conversation title is separate. **Clear** queries across sessions even during
-recording. Reopening a saved conversation restores its session scope; revisiting
+The compact **Scope** picker offers **Current session**, **Any session** and
+**Choose folders…**. Select one or more folders to limit the assistant's evidence
+to those sessions. Scope shows the folder names. **Clear** returns to **Any session**.
+Reopening a saved conversation restores its session scope; revisiting
 chats keeps their unsent drafts and reading positions during the current app run.
 All saved conversations remain in the sidebar, with the selected session's first.
 The sidebar shows recording state, session name and elapsed time in both workspaces;
@@ -72,8 +73,12 @@ same left folder explorer. **All sessions** includes unfiled sessions; named
 folders filter in place and there is no Unfiled sidebar row. Search session
 names and choose **All statuses / Transcribed / Summarized**. The active recording
 (or paused recording) appears first only when it matches, followed by date newest
-first. **Search content…** separately searches all transcripts, summaries and
-chats; session-name and explorer filters do not restrict it.
+first. **Search content…** searches transcripts, summaries and chats. Use
+**Choose folders…** to restrict it to one or more folders, including chats
+linked to their sessions. Search content and Chat share the active folder
+selection. **Clear folder filter** returns both to the whole library.
+Folder filters are temporary. Renaming a folder updates its name, and
+empty or deleted folders contribute no results.
 
 Layout is remembered and editable in Settings → Library → **Sessions layout**.
 Switching Chat/Sessions retains browsing filters and scroll; returning after
@@ -318,8 +323,8 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 - Auto-answer has readable checked/disabled colors in both themes.
 - Each launch resets to the main window with a single Chat pane; session-start companion preference still applies when recording begins.
 
-- Chat Scope offers Current session or Any session. Mic and system-audio toggles
-  sit below the scope bar. Folder search is planned in BU253.
+- Mic and system-audio toggles sit below the scope bar. Chat Scope and Search
+  content support explicit folder selection (BU253).
 
 Session Overview uses tinted source cards and compact expand buttons. Use Back
 from a source to return to the same overview and unsent question. The sidebar's
