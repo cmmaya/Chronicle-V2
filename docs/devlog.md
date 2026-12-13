@@ -2693,3 +2693,15 @@ Companion design:
   9 skipped and 2 collection errors. Its failure and error IDs matched the
   prior BU248 run. The BU spec lists all 25 additional failures by group.
   BU249 remains queued while the coordinator reviews the legacy test scope.
+
+
+## 2026-12-12 — BU254 planning: reference-matched UI refinement
+
+Created Pending BU254 from the owner's selected editorial overview and smaller-icon
+refinement. Registered dependencies, Allowed Files, implementation tasks, current
+behavior precedence and a repeated real-widget screenshot gate: at least three
+review rounds, two consecutive fresh final captures scoring >=90/100 with category
+minimums, plus explicit owner high-similarity approval. Added an explicit-start hold
+to honor “don't execute it yet.” No BU claim, runtime edits or test execution;
+existing working-copy changes preserved. docs/features.md is unchanged because no
+user-facing implementation was delivered.

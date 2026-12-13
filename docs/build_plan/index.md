@@ -276,3 +276,9 @@ User-facing descriptions of every feature live in `docs/features.md`.
 |---|---|---|---|---|
 | [BU250](BU250.md) | Local session audio playback | Pending | BU173, BU245, BU249 | None |
 | [BU251](BU251.md) | Add documents to the companion's session | Pending | BU148, BU241, BU248 | None |
+
+## Reference-matched UI refinement
+
+| BU | Name | Status | Required | Blocks |
+|---|---|---|---|---|
+| [BU254](BU254.md) | Reference-matched desktop UI refinement (held until explicit start) | Pending | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |

@@ -2,6 +2,13 @@
 
 ## Execution Status
 
+- **BU254 — Reference-matched desktop UI refinement: Pending, explicit-start hold
+  (2026-12-12).** Detailed spec in `docs/build_plan/BU254.md`; selected overview v3
+  and current UI direction are linked there. Requires repeated actual screenshot
+  review, two consecutive high-similarity passes and final owner visual approval.
+  Planning only: no claim, implementation or test execution started.
+
+
 - **BU248 — Simplify Settings and modal editing: Done (owner check pending, 2026-12-12)**.
   Claim `e69a963`, implementation `2063266`, narrow-window layout `658f01c`.
   Settings and the summary-template editor sit over their current view.

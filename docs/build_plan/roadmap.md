@@ -222,3 +222,12 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
 - `src/storage/database.py` — schema migrations: bump `SCHEMA_VERSION` in a commit of its own, pushed immediately.
 - `src/secrets.py`, `src/config.py`.
 - Docs: `docs/current_state.md`, `docs/devlog.md`, `docs/features.md`, `docs/build_plan/index.md`, this file.
+
+## Reference-matched UI refinement
+
+- **[BU254 — Reference-matched desktop UI refinement](BU254.md) (Solo, 🟡, Pending):**
+  requires BU241–BU245, BU248 and BU252. Implements the selected editorial overview,
+  quiet workspace, small icons and modern controls. Mandatory repeated real-widget
+  screenshot review, high similarity gate and final owner visual approval.
+  **Planning only; held from automatic selection until the owner explicitly starts
+  BU254.** No implementation or tests authorized by the specification request.
