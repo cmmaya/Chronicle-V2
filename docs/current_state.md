@@ -2,11 +2,11 @@
 
 ## Execution Status
 
-- **BU254 — Reference-matched desktop UI refinement: Pending, explicit-start hold
-  (2026-12-12).** Detailed spec in `docs/build_plan/BU254.md`; selected overview v3
-  and current UI direction are linked there. Requires repeated actual screenshot
-  review, two consecutive high-similarity passes and final owner visual approval.
-  Planning only: no claim, implementation or test execution started.
+- **BU254 — Reference-matched desktop UI refinement: In Progress (Lane Solo).**
+  The first implementation is in `b2e0707`. Light and Dark real-widget captures
+  and the open visual and native checks are in
+  `docs/design/validation/BU254/README.md`. The latest Light review scored
+  84/100 against the required 90/100, so owner approval is not yet requested.
 
 - **BU251 — Companion documents: Done (owner check pending) (2026-12-12)**.
   Shared composer + opens the existing session document picker nonmodally.

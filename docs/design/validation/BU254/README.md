@@ -24,3 +24,9 @@ QT_QPA_PLATFORM=offscreen BU254_MODE=light BU254_CAPTURE=/tmp/bu254 \
 The Light and Dark fixture runs each passed both tests. The normal offscreen full suite timed out at 30 seconds before reporting results. In the broader focused run with an in-process audio mock, the BU241 restart check timed out in an unmocked subprocess. This is not a native audio or full-suite pass.
 
 Remaining validation includes a passing overview review and fresh restart review, complete Chat/Sessions/companion and modal state matrix, native text/DPI and recording checks, and owner approval.
+
+The broader focused run reported 83 passed, 5 skipped and 8 failures. Three
+behavior assertions (BU242 Settings greeting and two BU244 session routes)
+failed identically on the pre-BU254 checkout. The five other failures were
+in BU241 subprocess checks. Tests that use an in-process audio mock do not
+carry it into child Python processes.

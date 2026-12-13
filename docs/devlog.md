@@ -2750,3 +2750,11 @@ minimums, plus explicit owner high-similarity approval. Added an explicit-start 
 to honor “don't execute it yet.” No BU claim, runtime edits or test execution;
 existing working-copy changes preserved. docs/features.md is unchanged because no
 user-facing implementation was delivered.
+
+## 2026-12-12 — BU254 editorial desktop checkpoint
+
+Added semantic Light and Dark overview surfaces, serif headings, accessible
+expand and ghost actions, shared Chat/Sessions selection, and smaller
+companion icons. Recorded baseline and refinement captures. The visual gate
+remains open at 84/100 and narrow split Chat still clips text. See
+`docs/design/validation/BU254/README.md` for test and visual evidence.
