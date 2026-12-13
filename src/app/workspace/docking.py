@@ -1,8 +1,8 @@
-"""Two retained reading panes with native tab dragging and keyboard layout actions."""
+"""Draggable workspace panes with a full-width top drop target."""
 from PySide6.QtCore import Qt, QMimeData, QPoint, QRect
 from PySide6.QtGui import QDrag, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTabBar,
-                              QSplitter, QToolButton, QMenu, QLabel, QApplication)
+                              QSplitter, QLabel, QApplication)
 from .. import theme
 
 VIEWS = ('Chat', 'Notes', 'Transcript')
@@ -26,7 +26,7 @@ class ViewTabs(QTabBar):
                 QTabBar:focus {{ border: 2px solid {theme.semantic('focus')}; }}
             """)
         self.setAccessibleName(f'Pane {pane + 1} views')
-        self.setToolTip('Drag a tab to split or merge. Layout menu provides keyboard equivalents.')
+        self.setToolTip('Drag a tab to either side to split, or to the top for a single view.')
         for view in VIEWS:
             self.addTab(view)
         self.currentChanged.connect(lambda i: dock.select(pane, VIEWS[i]))
@@ -88,14 +88,6 @@ class DockWorkspace(QWidget):
             bar = QHBoxLayout()
             tabs = ViewTabs(self, index)
             bar.addWidget(tabs, 1)
-            menu_button = QToolButton()
-            menu_button.setText('Layout ▾')
-            menu_button.setAccessibleName(f'Pane {index + 1} layout')
-            menu_button.setPopupMode(QToolButton.InstantPopup)
-            menu = QMenu(menu_button)
-            menu.aboutToShow.connect(lambda i=index, m=menu: self.populate_menu(m, i))
-            menu_button.setMenu(menu)
-            bar.addWidget(menu_button)
             layout.addLayout(bar)
             body = QVBoxLayout()
             body.setContentsMargins(0, 0, 0, 0)
@@ -125,6 +117,8 @@ class DockWorkspace(QWidget):
         for pane, tabs in enumerate(self.tabs):
             tabs.blockSignals(True)
             for i, view in enumerate(VIEWS):
+                is_chat = pane < len(self.views) and self.views[pane] == 'Chat'
+                tabs.setTabVisible(i, len(self.views) == 1 or (view == 'Chat') == is_chat)
                 tabs.setTabEnabled(i, view == 'Chat' or self.session_id is not None)
                 tabs.setTabToolTip(i, 'Choose a session in Scope first.' if view != 'Chat' and self.session_id is None else f'Open {view}; drag to arrange panes')
             if pane < len(self.views):
@@ -155,6 +149,8 @@ class DockWorkspace(QWidget):
             views, sizes = self.suspended
             self.suspended = None
             self.apply(views, sizes)
+        if session_id is not None and self.views == ['Chat']:
+            self.apply(['Chat', 'Notes'] if 'Notes' in self.widgets else ['Chat', 'Transcript'])
         self.refresh_tabs()
 
     def apply(self, views, sizes=None):
@@ -162,6 +158,9 @@ class DockWorkspace(QWidget):
             return False
         if any(v not in self.widgets or (v != 'Chat' and self.session_id is None) for v in views):
             return False
+        # Split layouts retain Chat; a single view can show any available tab.
+        if len(views) == 2 and 'Chat' not in views:
+            views = ['Chat', views[0]]
         focus = QApplication.focusWidget()
         # Reparent only widgets whose host changes, keeping text cursors/scroll intact.
         for view, widget in self.widgets.items():
@@ -187,45 +186,36 @@ class DockWorkspace(QWidget):
     def select(self, pane, view):
         if pane >= len(self.views):
             return
-        views = list(self.views)
-        if view in views:
-            other = views.index(view)
-            views[other], views[pane] = views[pane], views[other]
+        if len(self.views) == 1:
+            self.apply([view])
+            return
+        if view == 'Chat':
+            return
+        if self.views[pane] == 'Chat':
+            self.apply(['Chat', view] if pane == 0 else [view, 'Chat'])
         else:
+            views = list(self.views)
             views[pane] = view
-        self.apply(views)
+            self.apply(views, self.splitter.sizes())
 
-    def arrange(self, view, side='full', equal=True):
-        if view != 'Chat' and self.session_id is None:
+    def arrange(self, view, side='left', equal=True):
+        if view not in self.widgets or (view != 'Chat' and self.session_id is None):
             return False
         if side == 'full':
             return self.apply([view])
-        other = next((v for v in self.views if v != view), 'Chat')
-        if other == view:
-            other = 'Transcript'
-        views = [view, other] if side == 'left' else [other, view]
-        sizes = [1, 1]
-        if not equal and 'Chat' in views:
-            sizes = [7 if v == 'Chat' else 3 for v in views]
-        return self.apply(views, [s * 1000 for s in sizes])
-
-    def populate_menu(self, menu, pane):
-        menu.clear()
-        view = self.views[pane]
-        for label, side, equal in [('Full width (merge)', 'full', True),
-                                   ('Split left · equal', 'left', True),
-                                   ('Split right · equal', 'right', True),
-                                   ('Split left · compact beside Chat', 'left', False),
-                                   ('Split right · compact beside Chat', 'right', False)]:
-            action = menu.addAction(label)
-            action.setEnabled(self.session_id is not None or side == 'full')
-            action.triggered.connect(lambda checked=False, v=view, s=side, e=equal: self.arrange(v, s, e))
+        if view == 'Chat':
+            other = next((v for v in self.views if v != 'Chat'), None)
+            if other is None:
+                return self.apply(['Chat'])
+            return self.apply(['Chat', other] if side == 'left' else [other, 'Chat'], [1000, 1000])
+        # Drop location only determines which side contains the reading pane.
+        views = [view, 'Chat'] if side == 'left' else ['Chat', view]
+        return self.apply(views, [1000, 1000])
 
     def target_at(self, point):
         if point.y() < 48:
             return ('full', True)
-        fraction = point.x() / max(1, self.width())
-        return ('left' if fraction < .5 else 'right', .18 <= fraction <= .82)
+        return ('left' if point.x() < self.width() / 2 else 'right', True)
 
     def show_preview(self, point):
         self.escape.setEnabled(True)
@@ -233,7 +223,7 @@ class DockWorkspace(QWidget):
         side, equal = self.preview_target
         if side == 'full':
             rect = self.rect()
-            label = f'{self.drag_view} · full width'
+            label = f'{self.drag_view} · single view\nRelease to apply · Escape to cancel'
         else:
             other = next((v for v in self.views if v != self.drag_view), 'Chat')
             has_chat = self.drag_view == 'Chat' or other == 'Chat'
@@ -257,7 +247,7 @@ class DockWorkspace(QWidget):
 
     def dragMoveEvent(self, event):
         self.drag_view = bytes(event.mimeData().data(MIME)).decode()
-        if self.drag_view in VIEWS and (self.drag_view == 'Chat' or self.session_id is not None):
+        if self.drag_view in self.widgets and (self.drag_view == 'Chat' or self.session_id is not None):
             self.show_preview(event.position().toPoint())
             event.acceptProposedAction()
 

@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QScroll
                                QVBoxLayout, QWidget)
 
 from .chat_view import _STYLE as ENTRY_STYLE, ChatEntry
+from .. import theme
+from ..ui_kit import view_qss
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +84,19 @@ class AnswerDeck(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("CompanionAnswerDeck")
-        self.setStyleSheet(DECK_STYLE)
+        t = theme.semantic
+        self.setStyleSheet(view_qss("transcript") + f"""
+            QFrame#CompanionAnswerDeck {{ background: {t('surface')};
+                border: 1px solid {t('control_border')}; border-radius: 8px; }}
+            QPushButton#CompanionAutoSwitch {{ color: {t('text')};
+                background: {t('surface')}; padding: 4px 8px; }}
+            QPushButton#CompanionAutoSwitch:checked {{ color: {t('on_action')};
+                background: {t('action')}; border-color: {t('action')}; }}
+            QPushButton#CompanionAutoSwitch:disabled {{ color: {t('disabled_text')};
+                background: {t('surface')}; }}
+            QLabel#CompanionDeckEmpty, QLabel#CompanionDeckCount {{ color: {t('secondary')}; }}
+            QLabel#CompanionDeckStatus {{ color: {t('error')}; }}
+        """)
         self.setFocusPolicy(Qt.ClickFocus)
         self.entries: list = []
         self.index = -1

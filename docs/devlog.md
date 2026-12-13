@@ -2695,6 +2695,51 @@ Companion design:
   BU249 remains queued while the coordinator reviews the legacy test scope.
 
 
+## 2026-12-12 — BU252 owner interface corrections
+- Added shared button padding and selected states; themed session-search input
+  and completion list, plus Start Session surface and controls.
+- Chat retains its own pane. Notes/Transcript share a tabbed reading pane;
+  drag its tabs to either side. Removed Layout menus and Settings layout action.
+  Scope and old layout restoration retain Chat and widget contents.
+- Settings uses native move/resize/maximize controls and sizes against the
+  owner's active screen. Existing draft Save/Discard handling retained.
+- Updated docking and Settings tests; added permanent-Chat and screen-fit checks.
+  41 passed, 1 skipped (BU243/248/252/180/205) using an external sounddevice mock.
+  Normal full-suite attempt times out during native PortAudio import; no full
+  suite pass claimed. Compile and diff whitespace checks pass.
+- Light start card rendered and visually inspected. Native drag and multi-monitor
+  scaling remain owner checks. Dirty owner environment/preferences preserved;
+  no sync, commit or push performed from this copy.
+
+## 2026-12-12 — BU251 companion documents / BU252 owner follow-up
+Added shared composer + routed through CompanionBridge to the existing session
+Documents picker and ingestion pipeline. Session is captured at invocation;
+nonmodal import feedback leaves notes/chat responsive. Fixed Auto-answer checked
+contrast using semantic foreground/background pairs. Startup resets to main
+window/Chat and removed obsolete startup-window setting.
+Validation: 24 focused tests passed with sounddevice mocked; broader BU223 run
+40 passed/1 older Settings fixture missing draft. Normal full pytest timed out
+at 20 seconds during native audio initialization. Offscreen light checked toggle
+render inspected (/tmp/chronicle-button.png). Native PDF/recording and relaunch
+checks remain owner checks. Preserved existing dirty checkout; no commits/push.
+
+### 2026-12-12 — BU252 single-view follow-up
+- Removed redundant Notes button beneath Scope.
+- Restored top drop target for full-width Chat, Notes or Transcript; all tabs
+  remain available in single view, and side drops restore split panes.
+- Updated workspace guidance and regression expectations. Native desktop drag
+  remains an owner check.
+
+Follow-up validation: BU243/BU248/BU252: 26 passed, 1 skipped (offscreen Qt,
+sounddevice mocked). Compile and diff whitespace checks pass. Normal targeted
+pytest stalled in native audio initialization; no full-suite pass claimed.
+
+## 2026-12-12 — BU252 scope follow-up / BU253 planning
+
+Moved capture toggles below Scope, kept Current session and Any session as the
+only choices, and removed the folder study shortcut. Added Pending BU253 for
+explicit search across folders. Existing owner working-copy edits preserved.
+
 ## 2026-12-12 — BU254 planning: reference-matched UI refinement
 
 Created Pending BU254 from the owner's selected editorial overview and smaller-icon

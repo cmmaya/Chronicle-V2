@@ -195,8 +195,8 @@ class _Card(QWidget):
         if not theme.is_pixel():
             # A flat popover: menu grey with a hairline (BU159).
             path = self._outline()
-            p.fillPath(path, QColor("#1F1F1F"))
-            p.setPen(QPen(QColor("#333333"), 1))
+            p.fillPath(path, QColor(theme.semantic("surface")))
+            p.setPen(QPen(QColor(theme.semantic("border")), 1))
             p.drawPath(path)
             return
         p.fillPath(self._outline(SHADOW, SHADOW), QColor(1, 5, 18, 150))
@@ -340,6 +340,13 @@ class StartSessionPopover(QWidget):
         self.start_button.clicked.connect(self._request_start)
         root.addWidget(self.start_button)
 
+        if not theme.is_pixel():
+            from .ui_kit import desktop_qss
+            card.setStyleSheet(desktop_qss())
+            for control in card.findChildren(QWidget):
+                control.setStyleSheet("")
+            self.start_button.setStyleSheet(theme.NATIVE_QSS + "/* semantic */" +
+                f"QPushButton {{ background: {theme.semantic('action')}; color: {theme.semantic('on_action')}; padding: 8px 16px; border: none; border-radius: 8px; }}")
         card.setFixedWidth(CARD_WIDTH)
         self._refresh()
 

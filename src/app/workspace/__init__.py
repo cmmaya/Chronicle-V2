@@ -190,7 +190,7 @@ class WorkspaceNavigation:
         if not theme.is_pixel():
             name = self._session_name_for_id(session_id) if session_id is not None else ''
             self._scope_label.hide()
-            self.scope_combo.setItemText(self.scope_combo.findData('current'), name or 'Selected session')
+            self.scope_combo.setItemText(self.scope_combo.findData('current'), 'Current session')
             self.workspace_session_heading.setText(name or '')
             self.workspace_session_heading.setVisible(bool(name))
             if getattr(self, '_search_input_shows_session', False):
@@ -252,12 +252,3 @@ class WorkspaceNavigation:
         scroll_area.viewport().installEventFilter(watcher)
         row._reading_width = watcher
         bubble.set_max_width(max(80, min(self._chat_bubble_width(role), scroll_area.viewport().width() - 84)))
-
-    def _show_dock_layout_menu(self, anchor=None):
-        from PySide6.QtWidgets import QMenu
-        self._show_workspace('chat')
-        anchor = anchor or self.dock_workspace.tabs[0]
-        menu = QMenu(anchor.window())
-        self.dock_workspace.populate_menu(menu, 0)
-        menu.aboutToHide.connect(menu.deleteLater)
-        menu.popup(anchor.mapToGlobal(anchor.rect().bottomLeft()))

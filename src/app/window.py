@@ -601,10 +601,10 @@ class SpeakerSettingsDialog(SettingsDialog):
         position_title = 'Notepad position'
         position_detail = 'Choose where Notes opens beside the transcript.'
         if hasattr(window, 'dock_workspace') and not theme.is_pixel():
-            position = QPushButton('Arrange workspace panes')
-            position.clicked.connect(lambda: window._show_dock_layout_menu(anchor=position))
-            position_title = 'Workspace layout'
-            position_detail = 'Use each pane’s Layout menu or drag tabs to split, resize or merge Chat, Notes and Transcript.'
+            position = QLabel('Drag a tab to either side to split, or to the top for a single view.')
+            position.setWordWrap(True)
+            position_title = 'Workspace panes'
+            position_detail = 'Switch tabs in single view; drag to either side to keep Chat beside Notes or Transcript.'
         size = QSpinBox()
         size.setRange(8, 32)
         size.setValue(self.draft._get_preference("notepad_font_size", 12))
@@ -3402,7 +3402,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.scope_combo.addItem(interface_text("Specific Session"), "current")
         self.scope_combo.addItem(interface_text("Any Session"), "any")
         self.scope_combo.setCurrentIndex(1)
-        self._refresh_folder_scope_items()  # BU190: one "Folder:" item per folder
+        self._refresh_folder_scope_items()
         self.scope_combo.currentIndexChanged.connect(self._on_scope_changed)
         self.scope_combo.setMinimumHeight(46 if theme.is_pixel() else 40)
         self.scope_combo.setMinimumWidth(140)
@@ -3449,26 +3449,24 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 font-size: 14px;
             }
         """)
+        if not theme.is_pixel():
+            from .ui_kit import desktop_qss
+            self._session_completer.popup().setStyleSheet(desktop_qss())
+            self.session_search_input.setStyleSheet(desktop_qss())
         self._refresh_session_completer()
 
-        # BU118: mic / system-audio mute toggles, in the top-right corner of
-        # the chat section. They get their own row above the search bar rather
-        # than sharing it: the search frame has a 360px minimum, so in a narrow
-        # centre column there is no width left to share and the two would
-        # overlap.
-        # Mute toggles on the top-right row; the search bar sits directly
-        # beneath them with no gap.
+        # Keep capture controls in their own row below the scope bar.
         header_grid = QGridLayout()
         header_grid.setContentsMargins(0, 0, 0, 0)
         header_grid.setVerticalSpacing(0)
-        header_grid.addWidget(self._build_mute_toggle_row(), 0, 0, Qt.AlignRight | Qt.AlignTop)
+        header_grid.addWidget(self._build_mute_toggle_row(), 1, 0, Qt.AlignRight | Qt.AlignTop)
         # Centred, but free to widen up to its cap: an AlignHCenter cell would
         # pin it to its size hint, which is narrower than the chat column.
         top_bar_frame.setMaximumWidth(16777215)
         search_row = QHBoxLayout()
         search_row.setContentsMargins(0, 0, 0, 0)
         search_row.addWidget(top_bar_frame, 1)
-        header_grid.addLayout(search_row, 1, 0, Qt.AlignTop)
+        header_grid.addLayout(search_row, 0, 0, Qt.AlignTop)
         self.workspace_header = QWidget()
         self.workspace_header.setLayout(header_grid)
         layout.addWidget(self.workspace_header, 0)
@@ -3489,11 +3487,6 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         scope_row.setContentsMargins(0, 0, 0, 0)
         scope_row.addStretch(1)
         scope_row.addWidget(self._documents_chip)
-        self._notes_button = QPushButton("Notes")
-        self._notes_button.setToolTip("Open notes for the displayed session")
-        self._notes_button.clicked.connect(self._open_notes)
-        self._notes_button.hide()
-        scope_row.addWidget(self._notes_button)
         scope_row.addStretch(1)
         if theme.is_pixel():
             top_bar.insertWidget(0, self._scope_label, 1)
@@ -3509,7 +3502,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.scope_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.scope_combo.setMinimumContentsLength(16)
         self.session_search_input.setMaximumWidth(220)
-        self.scope_combo.setItemText(0, "Selected session")
+        self.scope_combo.setItemText(0, "Current session")
         self.scope_combo.setItemText(1, "Any session")
         clear_scope = QPushButton("Clear")
         clear_scope.setFixedWidth(60)
@@ -3654,8 +3647,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         actions.addStretch()
         for label, callback in (("Record", self._on_play_stop_clicked),
                                 ("Import", self._home_import),
-                                ("Search sessions", lambda: self._show_workspace("sessions")),
-                                ("Study a folder", self._choose_study_folder)):
+                                ("Search sessions", lambda: self._show_workspace("sessions"))):
             button = QPushButton(label)
             button.setMinimumHeight(36)
             button.setMinimumWidth(95)
@@ -3925,7 +3917,6 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if notes is None:
             return
         session_id = self._current_display_session_id()
-        self._notes_button.setVisible(session_id is not None)
         if self._companion_notes_host() is None:
             notes.set_session(session_id)
 
@@ -5564,6 +5555,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             start=self._start_session_from_companion,
             stop=self._on_stop_session,
             open_main=self._raise_main_window,
+            open_documents=self._open_companion_documents,
             get_pref=self._get_preference,
             set_pref=self._set_preference,
             parent=self,
@@ -5587,10 +5579,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.addAction(self.open_companion_action)
 
     def _show_startup_window(self):
-        if self._get_preference(STARTUP_WINDOW_PREF) == 'main':
-            self._raise_main_window()
-        else:
-            self._open_companion()
+        # Each launch begins with one main window, regardless of the last session.
+        self.dock_workspace.apply(['Chat'])
+        self.dock_workspace.suspended = None
+        self._raise_main_window()
 
     def _on_companion_session_started(self, session_id: int, _name: str):
         if self._companion_bridge.active_session_id() != session_id:
@@ -7583,11 +7575,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                                    "Move it from All Sessions.", is_error=True)
 
     def _refresh_folder_scope_items(self):
-        """Keep one "Folder: …" assistant scope per folder after Specific and
-        Any Session, in the main and the detached scope combos."""
+        """Keep scope limited to current session or any session."""
         main = getattr(self, 'scope_combo', None)
         combos = [main, getattr(self, '_detached_scope_combo', None)]
-        folders = self._list_folders() if getattr(self, 'session_manager', None) else []
         for combo in combos:
             if combo is None:
                 continue
@@ -7596,13 +7586,6 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             try:
                 while combo.count() > 2:
                     combo.removeItem(combo.count() - 1)
-                for folder in folders:
-                    combo.addItem(f"Folder: {folder_label(folder)}", f"folder:{folder['id']}")
-                    combo.setItemData(combo.count() - 1,
-                                      "Ask about every session in this folder", Qt.ToolTipRole)
-                if not folders:
-                    combo.addItem("Folder (create one in All Sessions)", None)
-                    combo.model().item(combo.count() - 1).setEnabled(False)
                 index = combo.findData(current) if current is not None else -1
                 combo.setCurrentIndex(index if index >= 0 else 1)
             finally:
@@ -8247,6 +8230,19 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         items.setAttribute(Qt.WA_DeleteOnClose, True)
         items.open()
         return items
+
+    def _open_companion_documents(self, session_id, session_name, parent):
+        documents = SessionDocumentsDialog(
+            self.session_manager.db, session_id, session_name,
+            self._run_document_job, parent)
+        # Keep recording, notes and chat usable while extraction runs. Retain the
+        # dialog until app shutdown so pending job callbacks cannot hit deleted Qt objects.
+        documents.setWindowModality(Qt.NonModal)
+        documents._embedded = True
+        documents.documents_changed.connect(self.documents_changed)
+        documents.show()
+        documents._pick_files()
+        return documents
 
     def _open_session_documents(self, session_id: int, session_name: str,
                                 parent: Optional[QWidget] = None):

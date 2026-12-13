@@ -293,3 +293,22 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 | Privacy | Remember voices (BU197) |
 | Maintenance | Reindex, log folder |
 | About | Version |
+
+
+### Interface corrections (BU252)
+- Drag Chat, Notes or Transcript to the top of the workspace for a single full-width
+  view, with tabs to switch views. Drag left or right to split beside Chat; drag
+  the divider to resize. The redundant Notes button below Scope is removed.
+- Settings opens to fit the active screen and supports native moving, resizing
+  and maximizing; preference draft Save/Discard behavior remains available.
+- Start Session and session search use the active theme; shared buttons have
+  consistent padding and selected-state styling.
+
+### Companion corrections (2026-12-12)
+- Composer + adds documents to the displayed session through the existing local Documents workflow, from Notes, Transcript or Chat. Start a session to enable it.
+- Document extraction runs in the background; the companion remains usable.
+- Auto-answer has readable checked/disabled colors in both themes.
+- Each launch resets to the main window with a single Chat pane; session-start companion preference still applies when recording begins.
+
+- Chat Scope offers Current session or Any session. Mic and system-audio toggles
+  sit below the scope bar. Folder search is planned in BU253.

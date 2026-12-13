@@ -96,6 +96,7 @@ class CompanionBridge(QObject):
                  start: Optional[Callable[[str], Any]] = None,
                  stop: Optional[Callable[[], Any]] = None,
                  open_main: Optional[Callable[[], Any]] = None,
+                 open_documents: Optional[Callable[..., Any]] = None,
                  get_pref: Optional[Callable[..., Any]] = None,
                  set_pref: Optional[Callable[[str, Any], Any]] = None,
                  parent=None):
@@ -105,6 +106,7 @@ class CompanionBridge(QObject):
         self._start = start
         self._stop = stop
         self._open_main = open_main
+        self._open_documents = open_documents
         self._get_pref = get_pref
         self._set_pref = set_pref
         self._prefs = {}
@@ -159,6 +161,13 @@ class CompanionBridge(QObject):
             logger.debug("Could not read the session folder", exc_info=True)
         return {"id": session.id, "name": session.name,
                 "started_at": session.start_time, "folder": folder}
+
+    def add_documents(self, parent=None):
+        """Capture the displayed session before opening its existing import workflow."""
+        info = self.session_info()
+        if info is None or self._open_documents is None:
+            return None
+        return self._open_documents(info["id"], info["name"], parent)
 
     def get_pref(self, key: str, default=None):
         if self._get_pref is not None:

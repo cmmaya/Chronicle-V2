@@ -14,7 +14,13 @@ def desktop_qss():
         selection-background-color: {t('blue')}; selection-color: {t('text')};
         placeholder-text-color: {t('muted')}; }}
     QPushButton, QToolButton {{ color: {t('text')}; background: {t('surface')};
-        border: 1px solid {t('control_border')}; border-radius: 8px; min-height: 30px; }}
+        border: 1px solid {t('control_border')}; border-radius: 8px; min-height: 30px; padding: 5px 12px; }}
+    QPushButton:checked, QToolButton:checked {{ background: {t('pressed')}; font-weight: 600; }}
+    QLineEdit#SessionSearchInput {{ color: {t('text')}; background: {t('canvas')};
+        placeholder-text-color: {t('muted')}; selection-color: {t('on_action')};
+        selection-background-color: {t('action')}; }}
+    QAbstractItemView {{ color: {t('text')}; background: {t('surface')};
+        selection-background-color: {t('pressed')}; selection-color: {t('text')}; }}
     QPushButton:hover, QToolButton:hover {{ background: {t('hover')}; }}
     QPushButton:pressed, QToolButton:pressed {{ background: {t('pressed')}; }}
     QPushButton:focus, QToolButton:focus, QLineEdit:focus, QComboBox:focus,

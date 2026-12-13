@@ -225,6 +225,8 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
 
 ## Reference-matched UI refinement
 
+
+- **BU253 — Search across folders (Lane B, Pending; requires BU252):** explicit single/multiple-folder search and assistant scope.
 - **[BU254 — Reference-matched desktop UI refinement](BU254.md) (Solo, 🟡, Pending):**
   requires BU241–BU245, BU248 and BU252. Implements the selected editorial overview,
   quiet workspace, small icons and modern controls. Mandatory repeated real-widget

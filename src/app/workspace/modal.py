@@ -9,14 +9,17 @@ from .. import theme
 
 
 class WorkspaceModal(QDialog):
-    def __init__(self, parent, size):
+    def __init__(self, parent, size, resizable=False):
         owner = QWidget.window(parent) if parent is not None else None
-        super().__init__(owner, Qt.Dialog | Qt.FramelessWindowHint)
+        super().__init__(owner, (Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint |
+                                 Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint)
+                         if resizable else Qt.Dialog | Qt.FramelessWindowHint)
+        self._resizable = resizable
         self._preferred_size = size
         self._dismiss_prompt = None
         self._return_focus = QApplication.focusWidget()
         self.setWindowModality(Qt.WindowModal)
-        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_TranslucentBackground, not resizable)
         self.surface = QFrame(self)
         self.surface.setObjectName("WorkspaceModalSurface")
         self.surface.setStyleSheet(
@@ -24,10 +27,22 @@ class WorkspaceModal(QDialog):
             f"border: 1px solid {theme.semantic('border')}; border-radius: 12px; }}")
         self.overlay_layout = QVBoxLayout(self)
         self.overlay_layout.setContentsMargins(16, 16, 16, 16)
-        self.overlay_layout.addWidget(self.surface, 0, Qt.AlignCenter)
+        self.overlay_layout.addWidget(self.surface, 1 if resizable else 0,
+                                      Qt.Alignment() if resizable else Qt.AlignCenter)
+        if resizable:
+            self.overlay_layout.setContentsMargins(0, 0, 0, 0)
+            self.setSizeGripEnabled(True)
 
     def _fit_owner(self):
         owner = self.parentWidget()
+        if self._resizable:
+            screen = owner.screen() if owner is not None else QApplication.primaryScreen()
+            available = screen.availableGeometry()
+            width = min(self._preferred_size[0], max(1, available.width() - 48))
+            height = min(self._preferred_size[1], max(1, available.height() - 80))
+            self.resize(width, height)
+            self.move(available.center() - self.rect().center())
+            return
         if owner is not None and owner.isVisible():
             self.setGeometry(QRect(owner.mapToGlobal(QPoint()), owner.size()))
         else:
@@ -43,11 +58,13 @@ class WorkspaceModal(QDialog):
         super().showEvent(event)
 
     def eventFilter(self, obj, event):
-        if obj is self.parentWidget() and event.type() in (QEvent.Move, QEvent.Resize):
+        if not self._resizable and obj is self.parentWidget() and event.type() in (QEvent.Move, QEvent.Resize):
             self._fit_owner()
         return super().eventFilter(obj, event)
 
     def paintEvent(self, event):
+        if self._resizable:
+            return
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(0, 0, 0, 115))
         painter.end()

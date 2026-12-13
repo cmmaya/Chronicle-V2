@@ -65,20 +65,19 @@ def named_line(editor, name):
     return next(line for line in editor.findChildren(QLineEdit) if line.accessibleName() == name)
 
 
-@pytest.mark.parametrize("path", ["Close", "Escape", "Outside"])
+@pytest.mark.parametrize("path", ["Close", "Escape"])
 def test_clean_dismissal_restores_focus(setup, path):
     _, owner, editor, trigger, _ = setup
-    assert editor.geometry().topLeft() == owner.mapToGlobal(QPoint())
-    assert editor.size() == owner.size()
-    assert editor.windowFlags() & Qt.FramelessWindowHint
-    assert not editor.windowFlags() & Qt.WindowMinimizeButtonHint
+    assert editor.screen().availableGeometry().contains(editor.geometry())
+    assert not editor.windowFlags() & Qt.FramelessWindowHint
+    assert editor.windowFlags() & Qt.WindowMaximizeButtonHint
     assert not editor.has_unsaved_changes()
     dismiss(editor, path)
     assert not editor.isVisible()
     assert QApplication.focusWidget() is trigger
 
 
-@pytest.mark.parametrize("path", ["Close", "Escape", "Outside"])
+@pytest.mark.parametrize("path", ["Close", "Escape"])
 def test_dirty_keep_and_discard(setup, path):
     _, owner, editor, _, _ = setup
     ai_before = config.get_ai_provider()
@@ -113,7 +112,7 @@ def test_save_merges_draft_and_applies_runtime(setup, via_prompt):
     named_line(editor, "Chat home name").setText("  Ari  ")
     owner._write_preferences({"other": "keep"})
     if via_prompt:
-        dismiss(editor, "Outside")
+        dismiss(editor, "Close")
         choose(editor, "Save")
     else:
         editor.done_button.click()
@@ -260,17 +259,8 @@ def test_remote_ollama_endpoint_requires_explicit_connection_test(setup):
 
 
 
-def test_workspace_layout_menu_is_owned_by_open_settings(setup):
+def test_settings_has_no_workspace_layout_menu(setup):
     _, owner, editor, _, _ = setup
-    owner._show_workspace = Mock()
-    anchor = QPushButton("Arrange workspace panes", editor.surface)
-    opened = []
-
-    def populate_menu(menu, _pane):
-        opened.append(menu)
-        menu.addAction("Close menu")
-
-    owner.dock_workspace = SimpleNamespace(populate_menu=populate_menu)
-    owner._show_dock_layout_menu(anchor=anchor)
-    assert opened[0].parentWidget() is editor
-    opened[0].close()
+    assert not hasattr(owner, "_show_dock_layout_menu")
+    assert not any("Arrange workspace" in button.text()
+                   for button in editor.findChildren(QPushButton))

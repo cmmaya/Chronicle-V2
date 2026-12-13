@@ -636,6 +636,13 @@ class CompanionWindow(QWidget):
         ask_layout = QHBoxLayout(ask_bar)
         ask_layout.setContentsMargins(4, 6, 8, 6)
         ask_layout.setSpacing(2)
+        self.add_document_button = QToolButton()
+        self.add_document_button.setText("+")
+        self.add_document_button.setObjectName("CompanionAddDocument")
+        self.add_document_button.setAccessibleName("Add documents to this session")
+        self.add_document_button.setCursor(Qt.PointingHandCursor)
+        self.add_document_button.clicked.connect(lambda: self.bridge.add_documents(self))
+        ask_layout.addWidget(self.add_document_button)
         chat = self.views.get("chat")
         self.answer_type_button = getattr(chat, "type_button", None)
         if self.answer_type_button is not None:
@@ -725,6 +732,9 @@ class CompanionWindow(QWidget):
             view_button.setToolTip(self.views[name].title if view_button.isEnabled()
                                    else "Start a session to open " + self.views[name].title)
         can_ask = live or has_session
+        self.add_document_button.setEnabled(can_ask)
+        self.add_document_button.setToolTip(
+            "Add documents to this session" if can_ask else "Start a session to add documents")
         self.ask_input.setEnabled(can_ask)
         if self.answer_type_button is not None:
             self.answer_type_button.setEnabled(can_ask)

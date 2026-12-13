@@ -8,6 +8,21 @@
   review, two consecutive high-similarity passes and final owner visual approval.
   Planning only: no claim, implementation or test execution started.
 
+- **BU251 — Companion documents: Done (owner check pending) (2026-12-12)**.
+  Shared composer + opens the existing session document picker nonmodally.
+  BU252 follow-up restores visible Auto-answer text and starts with one main
+  window/Chat pane. 24 focused checks pass with sounddevice mocked; full run
+  stalled in native audio initialization. Real recording/PDF check pending.
+
+
+- **BU252 — Owner interface corrections: Done (owner check pending) (2026-12-12)**.
+  Drag tabs to the top for a single Chat/Notes/Transcript view, or to either side
+  to split beside Chat. Redundant Notes button removed; no layout menu.
+  Theme-aware start card and search; padded controls; native resizable Settings.
+  Existing local environment/preferences edits preserved. Targeted Qt checks:
+  41 passed, 1 skipped with sounddevice mocked; normal full-suite collection
+  blocked in native PortAudio initialization. Desktop owner checks in BU252.
+
 
 - **BU248 — Simplify Settings and modal editing: Done (owner check pending, 2026-12-12)**.
   Claim `e69a963`, implementation `2063266`, narrow-window layout `658f01c`.
@@ -618,3 +633,6 @@ None
   BU247 awaits the required
   OAuth/provider setup and its BU200 prerequisite. BU250 and BU251 are deferred
   desktop work outside this redesign coordination.
+
+BU252 scope follow-up: capture toggles below Scope; only Current session / Any
+session selectable. BU253 (Pending) plans explicit search across folders.

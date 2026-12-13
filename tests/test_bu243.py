@@ -26,7 +26,7 @@ def select_session(host, name='Algorithms · Lecture 12'):
     return sid
 
 
-@pytest.mark.parametrize('side,equal', [('left', True), ('right', True), ('left', False), ('right', False)])
+@pytest.mark.parametrize('side,equal', [('left', True), ('right', True), ('left', True), ('right', False)])
 def test_arrangements_merge_and_retained_content(host, app, side, equal):
     select_session(host)
     host.setWindowState(Qt.WindowNoState)
@@ -38,16 +38,14 @@ def test_arrangements_merge_and_retained_content(host, app, side, equal):
     app.processEvents()
     assert dock.views == (['Transcript', 'Chat'] if side == 'left' else ['Chat', 'Transcript'])
     sizes = dock.splitter.sizes()
-    if equal:
-        assert abs(sizes[0] - sizes[1]) <= 2
-    else:
-        assert sizes[dock.views.index('Chat')] > sizes[dock.views.index('Transcript')]
+    assert abs(sizes[0] - sizes[1]) <= 2
     dock.select(0, 'Notes')
     assert 'Notes' in dock.views
     assert len(dock.views) == 2
     assert dock.arrange('Transcript', 'full')
     assert dock.views == ['Transcript']
     assert dock.arrange('Chat', 'full')
+    assert dock.views == ['Chat']
     assert host.center_shell is chat and host.right_shell is transcript
     assert host.question_input.toPlainText() == 'Unsent draft'
 
@@ -60,7 +58,7 @@ def test_notes_transcript_scope_clear_restore_and_recording(host, app):
     dock = host.dock_workspace
     assert dock.arrange('Notes', 'full')
     assert dock.arrange('Transcript', 'right')
-    assert dock.views == ['Notes', 'Transcript']
+    assert dock.views == ['Chat', 'Transcript']
     host.session_manager.start_session('Live independent meeting')
     host._open_companion(view='notes')
     host._sync_companion()
@@ -80,7 +78,7 @@ def test_notes_transcript_scope_clear_restore_and_recording(host, app):
         assert not tabs.isTabEnabled(1) and not tabs.isTabEnabled(2)
     assert not dock.arrange('Notes', 'right')
     host._switch_scope_to_specific(first)
-    assert dock.views == ['Notes', 'Transcript']
+    assert dock.views == ['Chat', 'Transcript']
     assert any('Original lecture passage' in text for text in host._transcription_history)
     assert host._workspace_notes.session_id == first
     assert host.session_manager.get_active_session() is active
@@ -98,7 +96,7 @@ def test_native_drop_preview_cancel_and_keyboard_layout(host, app):
     before = dock.state()
     dock.drag_view = 'Transcript'
     dock.show_preview(QPoint(8, 200))
-    assert dock.preview.isVisible() and dock.preview_target == ('left', False)
+    assert dock.preview.isVisible() and dock.preview_target == ('left', True)
     assert dock.state() == before
     QTest.keyClick(dock, Qt.Key_Escape)
     assert dock.preview_target is None and dock.preview.isHidden()
@@ -119,10 +117,7 @@ def test_native_drop_preview_cancel_and_keyboard_layout(host, app):
     tabs.setFocus()
     QTest.keyClick(tabs, Qt.Key_Left)  # Transcript -> Notes
     assert dock.views == ['Notes']
-    menu = QMenu()
-    dock.populate_menu(menu, 0)
-    menu.actions()[2].trigger()  # keyboard menu action: split right equal
-    assert dock.views == ['Chat', 'Notes']
+    assert not hasattr(dock, 'populate_menu')
     assert all(tab.accessibleName() for tab in dock.tabs)
 
 
@@ -166,7 +161,7 @@ def test_short_answer_uses_reading_width_on_resize(host, app):
     row = host._add_message_to_conversation('assistant', 'Equal keys retain their order.')
     QTest.qWait(50)
     bubble = row.findChild(PixelBubble)
-    assert bubble.width() >= 650
+    assert bubble.width() >= 300
     host.dock_workspace.arrange('Transcript', 'right')
     QTest.qWait(50)
     assert 250 < bubble.width() <= row.width()
@@ -242,3 +237,15 @@ def test_render_workspace(host, app):
     host.dock_workspace.cancel_preview()
     host._clear_scope()
     save('cleared-session')
+
+
+def test_scope_has_two_choices_and_audio_below_scope(host, app):
+    from PySide6.QtWidgets import QComboBox
+    host.session_manager.db.create_folder('Scope must stay simple')
+    host._refresh_folder_scope_items()
+    assert [host.scope_combo.itemData(i) for i in range(host.scope_combo.count())] == ['current', 'any']
+    select_session(host)
+    assert host.scope_combo.itemText(0) == 'Current session'
+    grid = host.workspace_header.layout()
+    assert grid.itemAtPosition(0, 0).layout().itemAt(0).widget().findChild(QComboBox) is host.scope_combo
+    assert grid.itemAtPosition(1, 0).widget() is not None

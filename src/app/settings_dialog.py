@@ -1203,7 +1203,7 @@ class SettingsDialog(WorkspaceModal):
                    "AI": "AI & assistants", "Summary": "Summaries"}
 
     def __init__(self, window):
-        super().__init__(window, (1020, 660))
+        super().__init__(window, (1020, 760), resizable=True)
         self._window = window
         self.draft = PreferencesDraft(window)
         self._validators = []
@@ -1432,9 +1432,6 @@ class SettingsDialog(WorkspaceModal):
             interface_text("Keep the companion above other windows, such as your call."),
             on_top))
         for key, title, detail, companion_label, main_label in (
-            (STARTUP_WINDOW_PREF, "When Chronicle opens",
-             "Choose the window you see when you launch Chronicle.",
-             "Companion window", "Main window"),
             (SESSION_START_WINDOW_PREF, "When a session starts",
              "Choose which window is in front when recording begins.",
              "Show only the companion", "Keep the main window in front"),
