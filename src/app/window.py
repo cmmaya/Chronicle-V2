@@ -23,6 +23,7 @@ import os
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Event
 
 from .templates_dialog import TemplateSessionManager, fill_template_combo
 from .documents_dialog import SessionDocumentsDialog
@@ -169,6 +170,8 @@ class TranscriptRecord:
     display_text: str
     speaker: Optional[int] = None  # diarized sessions (BU168)
     speaker_session_id: Optional[int] = None
+    audio_file: str = ""
+    timestamp_text: str = ""
 
 
 def should_extend_group(group: Optional[dict], start_dt, end_dt) -> bool:
@@ -2988,6 +2991,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         ]
 
     def _find_right_texts(self):
+        if getattr(self, '_transcript_page_indices', None) is not None:
+            return [self._transcript_records[i].display_text for i in self._transcript_page_indices]
         texts = []
         for r in self._layout_rows(self._transcription_layout):
             t = r.property("find_text")
@@ -3090,6 +3095,14 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             layout, scroll = self._answer_layout, self._answer_scroll_area
         else:
             layout, scroll = self._transcription_layout, self._transcription_scroll_area
+            if getattr(self, '_transcript_page_indices', None) is not None:
+                page = match // self._TRANSCRIPT_PAGE_SIZE
+                if page != self._transcript_page:
+                    self._show_transcript_page(page)
+                row = self._transcript_page_rows.get(match)
+                if row is None:
+                    return
+                match = self._layout_rows(layout).index(row)
         rows = self._layout_rows(layout)
         if not (0 <= match < len(rows)):
             return
@@ -4166,7 +4179,26 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._transcription_scroll_area.setStyleSheet(f"QScrollArea {{ background: {canvas}; border: none; }}")
             self._transcription_scroll_area.viewport().setStyleSheet(f"background: {canvas};")
             self._transcription_container.setStyleSheet(f"background: {canvas};")
+        self._transcript_pager = QWidget()
+        pager = QHBoxLayout(self._transcript_pager)
+        pager.setContentsMargins(0, 0, 0, 0)
+        self._transcript_previous = QPushButton("Earlier")
+        self._transcript_next = QPushButton("Later")
+        self._transcript_page_label = QLabel()
+        self._transcript_previous.clicked.connect(
+            lambda: self._show_transcript_page(self._transcript_page - 1))
+        self._transcript_next.clicked.connect(
+            lambda: self._show_transcript_page(self._transcript_page + 1))
+        pager.addWidget(self._transcript_previous)
+        pager.addWidget(self._transcript_page_label, 1, Qt.AlignCenter)
+        pager.addWidget(self._transcript_next)
+        self._transcript_pager.hide()
+        self._transcript_message = QLabel()
+        self._transcript_message.setWordWrap(True)
+        self._transcript_message.hide()
+        wrapper_layout.addWidget(self._transcript_message)
         wrapper_layout.addWidget(self._transcription_filter_combo)
+        wrapper_layout.addWidget(self._transcript_pager)
         wrapper_layout.addWidget(self._transcription_scroll_area, 1)
         return wrapper
 
@@ -4210,7 +4242,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             merged_find_text = f"{group['row'].property('find_text')} {text}"
             group['row'].setProperty('find_text', merged_find_text)
             group['last_end'] = end_dt
-            return
+            return group['row']
 
         if start_dt is not None:
             bubble_time = start_dt.strftime('%H:%M')
@@ -4260,6 +4292,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         }
         if animate:
             self._play_transcript_fade(row)
+        return row
 
     def _attach_transcript_play_action(self, row, player, session_id, start, chunk):
         time_row = row.layout().itemAt(0).layout()
@@ -4371,28 +4404,40 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         row.setProperty('find_text', text)
         self._transcription_layout.insertWidget(self._transcription_layout.count() - 1, row)
 
-    def _clear_transcription_view(self):
-        """Clear all transcriptions from the view."""
-        # Clear history
-        self._transcript_records = []
+        return row
 
-        # Reset viewing flag - go back to live mode
+    def _clear_transcript_rows(self):
+        if getattr(self, '_find_bar_pane', None) == "right":
+            self._clear_find_highlight()
+        self._transcript_groups = {}
+        if getattr(self, '_transcription_layout', None) is not None:
+            while self._transcription_layout.count() > 1:
+                row = self._transcription_layout.takeAt(0).widget()
+                row.hide()
+                row.deleteLater()
+
+    def _clear_transcription_view(self):
+        """Clear the transcript and invalidate any queued session read."""
+        self._pending_transcript_hit = None
+        request = getattr(self, '_transcript_request', None)
+        if request is not None:
+            request.set()
+            self._transcript_request = None
+        self._transcript_records = []
+        self._transcript_page_indices = None
+        self._transcript_page_rows = {}
         self._viewing_historical_transcripts = False
         self._displaying_inserted_transcript = False
         self._sync_inserted_transcript_chrome()
         self._transcription_autoscroll = True
-        self._transcript_groups = {}
+        if hasattr(self, '_transcript_pager'):
+            self._transcript_pager.hide()
+            self._transcript_message.hide()
         if getattr(self, '_speaker_layout', None) is not None:
             self._speaker_layout = None
             self._sync_transcript_filter_options()
+        self._clear_transcript_rows()
 
-        if hasattr(self, '_transcription_layout') and self._transcription_layout:
-            # Remove all widgets except the stretch (last item)
-            while self._transcription_layout.count() > 1:
-                item = self._transcription_layout.takeAt(0)
-                if item.widget():
-                    item.widget().deleteLater()
-    
     def _add_message_to_conversation(self, role: str, text: str):
         """Add a pixel-styled message bubble to the conversation view."""
         if not hasattr(self, '_answer_layout') or not self._answer_layout:
@@ -4589,6 +4634,12 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if not hasattr(self, '_transcription_layout') or not self._transcription_layout:
             return
         
+        if getattr(self, '_transcript_page_indices', None) is not None:
+            self._reset_transcript_pages()
+            if getattr(self, '_find_bar_pane', None) == 'right':
+                self._on_find_query_changed(self._find_bar.query_text())
+            return
+
         # Iterate through all transcription bubble widgets
         # The last item is the stretch, so we iterate up to count - 1
         for i in range(self._transcription_layout.count() - 1):
@@ -4680,117 +4731,135 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         except Exception as e:
             logger.error(f"Failed to load transcripts for current session: {e}")
     
+    _TRANSCRIPT_PAGE_SIZE = 12
+
     def _load_transcripts_for_session(self, session_id: int, allow_live: bool = False):
-        """Load and display transcripts for a specific session.
-        
-        Args:
-            session_id: The session ID to load transcripts for
-            allow_live: If True, allow live transcriptions to be shown alongside historical ones
-        """
-        try:
-            logger.info(f"Loading transcripts for session {session_id}")
-            
-            # Set flag to indicate we're viewing historical transcripts (unless allow_live is True)
-            self._viewing_historical_transcripts = not allow_live
-            inserted = self.session_manager.db.is_inserted_transcript(session_id)
-            self._displaying_inserted_transcript = inserted
-            self._sync_inserted_transcript_chrome()
+        """Prepare saved transcript data on the job thread and render one page."""
+        self._clear_transcription_view()
+        active = self.session_manager.get_active_session()
+        live = allow_live and active is not None and active.id == session_id
+        self._viewing_historical_transcripts = not live
+        db = self.session_manager.db
+        request = self._transcript_request = Event()
 
-            # Get transcripts from database
-            db = self.session_manager.db
+        def load():
+            if request.is_set():
+                return None
+            inserted = db.is_inserted_transcript(session_id)
             transcripts = db.get_transcripts(session_id)
+            if request.is_set():
+                return None
             self._mark_suggested_voices(session_id, transcripts)
-            self._speaker_layout = speaker_layout(transcripts)
-            if self._speaker_layout:
-                self._default_microphone_name(session_id)
-            self._sync_transcript_filter_options()
-
-            if not transcripts:
-                # Don't show message for active/current session - no transcripts expected yet
-                if not allow_live:
-                    logger.info(f"No transcripts found for session {session_id}")
-                    self._on_status_update(f"No transcripts found for session {session_id}")
-                return
-            
-            logger.info(f"Found {len(transcripts)} transcripts for session {session_id}")
-            
-            # Sort transcripts by timestamp
-            sorted_transcripts = sorted(transcripts, key=lambda t: t.get('timestamp', 0))
-            
-            # Add each transcript to the view
-            for transcript in sorted_transcripts:
-                text = transcript.get('text', '')
-                source = transcript.get('source', 'microphone')
-                timestamp = transcript.get('timestamp', 0)
-                
+            speakers = speaker_layout(transcripts)
+            records = []
+            for transcript in transcripts:
+                if request.is_set():
+                    return None
+                text = transcript.get('text')
                 if not text:
                     continue
-
                 if inserted:
-                    self._transcript_records.append(TranscriptRecord(
-                        text=text, source='inserted', start_dt=None, end_dt=None,
-                        transcript_id=transcript.get('id'), display_text=text))
-                    self._add_inserted_paragraph_to_view(text)
+                    records.append(TranscriptRecord(text, 'inserted', None, None,
+                                                    transcript.get('id'), text))
                     continue
 
-                # Normalize source: 'microphone' -> 'mic', otherwise keep as-is
+                source = transcript.get('source', 'microphone')
                 if source == 'microphone':
                     source = 'mic'
-                # Also handle case where source might be stored as 'mic' already
-                elif source == 'mic':
-                    pass  # Already normalized
-                # Otherwise keep as-is (e.g., 'system')
-                
-                # Format timestamp
-                time_str = ''
-                start_dt = None
+                timestamp = transcript.get('timestamp')
+                start, end, time_text = None, None, ''
                 if timestamp:
                     try:
-                        start_dt = datetime.fromtimestamp(timestamp)
-                        time_str = start_dt.strftime('%H:%M:%S')
-                    except:
-                        time_str = str(timestamp)
-
-                # Format display text
+                        start = datetime.fromtimestamp(timestamp)
+                        time_text = start.strftime('%H:%M:%S')
+                    except (TypeError, ValueError, OverflowError, OSError):
+                        time_text = str(timestamp)
                 speaker = transcript.get('speaker')
-                source_label = bubble_look(source, speaker, self._speaker_layout)[0]
-                display_text = f"[{time_str}] {source_label}: {text}" if time_str else f"{source_label}: {text}"
+                if start:
+                    end = start + timedelta(seconds=ChunkedAudioRecorder.CHUNK_DURATION)
+                    if speaker and transcript.get('end_timestamp'):
+                        end = datetime.fromtimestamp(transcript['end_timestamp'])
+                label = bubble_look(source, speaker, speakers)[0]
+                display = f"[{time_text}] {label}: {text}" if time_text else f"{label}: {text}"
+                records.append(TranscriptRecord(
+                    text, source, start, end, transcript.get('id'), display, speaker,
+                    session_id if speaker else None, transcript.get('audio_file') or '', time_text))
+            return inserted, speakers, records
 
-                end_dt = (
-                    start_dt + timedelta(seconds=ChunkedAudioRecorder.CHUNK_DURATION)
-                    if start_dt else None
-                )
-                if speaker and start_dt and transcript.get('end_timestamp'):
-                    end_dt = datetime.fromtimestamp(transcript['end_timestamp'])
-                record = TranscriptRecord(
-                    text=text,
-                    source=source,
-                    start_dt=start_dt,
-                    end_dt=end_dt,
-                    transcript_id=transcript.get('id'),
-                    display_text=display_text,
-                    speaker=speaker,
-                    speaker_session_id=session_id if speaker else None,
-                )
-                self._transcript_records.append(record)
+        def loaded(result, error):
+            if request.is_set() or self._transcript_request is not request:
+                return
+            self._transcript_request = None
+            self._transcript_message.hide()
+            if error:
+                logger.error("Failed to load transcripts for session %s: %s", session_id, error)
+                self._transcript_message.setText("Could not load transcript. Select the session again to retry.")
+                self._transcript_message.show()
+                return
+            inserted, speakers, records = result
+            self._displaying_inserted_transcript = inserted
+            self._sync_inserted_transcript_chrome()
+            self._speaker_layout = speakers
+            self._sync_transcript_filter_options()
+            self._transcript_records = records
+            self._transcript_render_session = session_id
+            if not live and len(records) > self._TRANSCRIPT_PAGE_SIZE:
+                self._reset_transcript_pages()
+            else:
+                for record in records:
+                    self._render_transcript_record(record, session_id)
+            pending_hit = getattr(self, '_pending_transcript_hit', None)
+            if pending_hit and pending_hit[0] is request:
+                self._pending_transcript_hit = None
+                self._focus_transcript_hit(*pending_hit[1:])
 
-                # Add to view (using the same grouped call live results use, so
-                # a reloaded session renders with the same grouped bubbles).
-                # animate=False: this is a bulk replay of history, not a
-                # chunk arriving live - a fade-in per bubble here meant
-                # opening a long session fired dozens of animations at once.
-                self.add_transcription_to_view(
-                    text, source, time_str, start_dt=start_dt, end_dt=end_dt, animate=False,
-                    speaker=speaker, speaker_session_id=record.speaker_session_id,
-                    playback_session_id=session_id, audio_file=transcript.get('audio_file') or "",
-                )
-            
-            logger.info(f"Loaded {len(sorted_transcripts)} transcripts for session {session_id}")
-            self._on_status_update(f"Loaded {len(sorted_transcripts)} transcripts")
-            
-        except Exception as e:
-            logger.error(f"Failed to load transcripts for session {session_id}: {e}")
-            self._on_status_update(f"Error loading transcripts: {str(e)}", is_error=True)
+        if live or not hasattr(self.session_manager, 'submit_job'):
+            try:
+                result = load()
+            except Exception as error:
+                loaded(None, error)
+            else:
+                loaded(result, None)
+        else:
+            self._transcript_message.setText("Loading transcript…")
+            self._transcript_message.show()
+            self._run_document_job(load, loaded)
+
+    def _render_transcript_record(self, record, session_id):
+        if record.source == 'inserted':
+            return self._add_inserted_paragraph_to_view(record.text)
+        return self.add_transcription_to_view(
+            record.text, record.source, record.timestamp_text, start_dt=record.start_dt,
+            end_dt=record.end_dt, animate=False, speaker=record.speaker,
+            speaker_session_id=record.speaker_session_id, playback_session_id=session_id,
+            audio_file=record.audio_file)
+
+    def _reset_transcript_pages(self):
+        self._transcript_page_indices = [
+            i for i, record in enumerate(self._transcript_records)
+            if self._displaying_inserted_transcript or self._transcription_filter in (
+                'all', f'speaker:{record.speaker}' if record.speaker else record.source)
+        ]
+        self._show_transcript_page(0)
+
+    def _show_transcript_page(self, page):
+        indices = self._transcript_page_indices
+        size = self._TRANSCRIPT_PAGE_SIZE
+        count = max(1, (len(indices) + size - 1) // size)
+        self._transcript_page = max(0, min(page, count - 1))
+        start = self._transcript_page * size
+        self._transcription_autoscroll = False
+        self._clear_transcript_rows()
+        self._transcript_page_rows = {}
+        for match, index in enumerate(indices[start:start + size], start):
+            self._transcript_page_rows[match] = self._render_transcript_record(
+                self._transcript_records[index], self._transcript_render_session)
+        self._transcription_scroll_area.verticalScrollBar().setValue(0)
+        self._transcript_page_label.setText(
+            f"{self._transcript_page + 1} / {count}" if indices else "No matching entries")
+        self._transcript_previous.setEnabled(self._transcript_page > 0)
+        self._transcript_next.setEnabled(self._transcript_page + 1 < count)
+        self._transcript_pager.show()
 
     def _add_speaker_label(self, row, session_id, speaker, name, align):
         label = QPushButton(name.replace("&", "&&"))
@@ -9544,6 +9613,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         QTimer.singleShot(80, lambda: self._focus_transcript_hit(hit_text, query))
 
     def _focus_transcript_hit(self, hit_text: str, query: str):
+        request = getattr(self, '_transcript_request', None)
+        if request is not None:
+            self._pending_transcript_hit = (request, hit_text, query)
+            return
         if not self.right_shell.isVisible():
             self._on_status_update("Session opened - maximize the window to see the matching transcript line")
             return
@@ -9558,10 +9631,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         needle = " ".join((hit_text or "").split()).lower()
         if not needle:
             return
-        rows = self._layout_rows(self._transcription_layout)
+        texts = self._find_right_texts()
         target = next(
-            (i for i, row in enumerate(rows)
-             if needle in " ".join((row.property('find_text') or "").split()).lower()),
+            (i for i, text in enumerate(texts)
+             if needle in " ".join(text.split()).lower()),
             None,
         )
         if target in self._find.matches and self._find.current() != target:

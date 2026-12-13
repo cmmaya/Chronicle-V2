@@ -5,7 +5,7 @@ from functools import partial
 from html import escape
 from urllib.parse import quote
 
-from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Signal, Qt, QTimer, QUrl, QUrlQuery
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSignalBlocker, Signal, Qt, QTimer, QUrl, QUrlQuery
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSlider, QVBoxLayout, QWidget,
@@ -111,6 +111,25 @@ class WaveformSlider(QSlider):
             painter.setPen(QPen(played, 1.5))
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 7, 7)
 
+    def cancel_seek(self):
+        if self.isSliderDown():
+            with QSignalBlocker(self):
+                self.setSliderPosition(self.value())
+                self.setSliderDown(False)
+            self.update()
+
+    def event(self, event):
+        if event.type() in (QEvent.UngrabMouse, QEvent.Hide, QEvent.WindowDeactivate):
+            self.cancel_seek()
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape and self.isSliderDown():
+            self.cancel_seek()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
     def _seek_at(self, event):
         fraction = (event.position().x() - self.SIDE) / max(1, self.width() - 2 * self.SIDE)
         self.setSliderPosition(round(max(0, min(1, fraction)) * self.maximum()))
@@ -182,6 +201,7 @@ class SessionPlayback(QWidget):
         self._blocked = None
         self._position = 0.0
         self._available = False
+        self.capture_active = False
         self._poll = QTimer(self, interval=self.POLL_MS)
         self._poll.timeout.connect(self._update)
 
@@ -276,7 +296,8 @@ class SessionPlayback(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        if self._blocked is None and self.session_id is not None and self._timeline is None:
+        if (self._blocked is None and self.session_id is not None and self._timeline is None
+                and self._job is None and not self._failure):
             self._load()
 
     def hideEvent(self, event):
@@ -284,6 +305,7 @@ class SessionPlayback(QWidget):
         super().hideEvent(event)
 
     def cancel(self):
+        self.seek.cancel_seek()
         if self._job is not None:
             self._job.cancelled.set()
             if not self._loading:
@@ -312,6 +334,7 @@ class SessionPlayback(QWidget):
             self._load()
 
     def set_availability(self, row, recording):
+        self.capture_active = recording
         if row is None:
             blocked = "This session is no longer available. Choose a session with saved audio."
         elif row.get("origin") == "text":
@@ -398,31 +421,45 @@ class SessionPlayback(QWidget):
             return
         if not self._loading:
             self._position = job.position
-        if job.result.done():
-            try:
-                result = job.result.result()
-                if self._loading:
-                    self._timeline, peaks = result
-                    self.seek.set_peaks(peaks)
-                    if self._timeline is not None:
-                        self._position = min(self._position, self._timeline.duration)
-            except PlaybackError as error:
-                self._failure = str(error)
-                if self._failure == UNREADABLE_AUDIO:
-                    self._timeline = None
-            except Exception:
-                self._failure = UNREADABLE_AUDIO
-            finally:
-                self._job = None
-                self._loading = False
-                self._poll.stop()
+        if not job.result.done():
+            if not self._loading:
+                self._render_position()
+            return
+        try:
+            result = job.result.result()
+            if self._loading:
+                self._timeline, peaks = result
+                self.seek.set_peaks(peaks)
+                if self._timeline is not None:
+                    self._position = min(self._position, self._timeline.duration)
+        except PlaybackError as error:
+            self._failure = str(error)
+            if self._failure == UNREADABLE_AUDIO:
+                self._timeline = None
+        except Exception:
+            self._failure = UNREADABLE_AUDIO
+        finally:
+            self._job = None
+            self._loading = False
+            self._poll.stop()
         self._render()
 
     def _show_position(self, milliseconds):
         if self._timeline is not None:
-            self.time.setText(f"{_time(milliseconds / 1000)} / {_time(self._timeline.duration)}")
+            text = f"{_time(milliseconds / 1000)} / {_time(self._timeline.duration)}"
+            if text != self.time.text():
+                self.time.setText(text)
         else:
             self.time.clear()
+
+    def _render_position(self):
+        if not self.seek.isSliderDown():
+            milliseconds = round(self._position * 1000)
+            if milliseconds != self.seek.value():
+                with QSignalBlocker(self.seek):
+                    self.seek.setValue(milliseconds)
+                self.seek.update()
+            self._show_position(self.seek.value())
 
     def _render(self):
         available = self._timeline is not None and self._blocked is None
@@ -437,9 +474,9 @@ class SessionPlayback(QWidget):
         self.speed.setEnabled(available)
         with QSignalBlocker(self.seek):
             self.seek.setMaximum(round(self._timeline.duration * 1000) if available else 0)
-            if not self.seek.isSliderDown():
-                self.seek.setValue(round(self._position * 1000))
-                self._show_position(self.seek.value())
+        self._render_position()
+        if not available:
+            self.time.clear()
         self.seek.update()
         message = self._blocked or self._failure or ("Checking saved audio…" if self._loading else "")
         if message != self.status.text():

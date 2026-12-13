@@ -195,7 +195,9 @@ class WorkspaceNavigation:
         dock = getattr(self, 'dock_workspace', None)
         player = getattr(self, '_dock_playback', None)
         if dock is not None and player is not None and player.isVisible():
-            self._sync_dock_playback(dock.session_id)
+            capturing = self._capture_has_priority()
+            if player.capture_active != capturing:
+                self._sync_dock_playback(dock.session_id)
 
     def _remember_chat_view(self):
         if not hasattr(self, 'question_input'):
@@ -288,14 +290,17 @@ class WorkspaceNavigation:
         reading_layout = self._transcription_layout if transcript else self._answer_layout
 
         class ReadingWidth(QObject):
+            last_width = None
+
             def eventFilter(watcher, watched, event):
                 if event.type() in (QEvent.Resize, QEvent.Show):
                     margins = reading_layout.contentsMargins()
                     available = scroll_area.viewport().width() - margins.left() - margins.right()
                     width = max(80, min(self._chat_bubble_width(role), available))
-                    bubble.set_max_width(width)
-                    bubble.setFixedWidth(width)
-                    bubble.label.setMinimumWidth(0)
+                    if width != watcher.last_width:
+                        watcher.last_width = width
+                        bubble.setFixedWidth(width)
+                        bubble.label.setMinimumWidth(0)
                 return False
 
         bubble = row.findChild(PixelBubble)

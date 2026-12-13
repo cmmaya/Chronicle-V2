@@ -1,6 +1,6 @@
 """Draggable workspace panes with a full-width top drop target."""
-from PySide6.QtCore import Qt, QMimeData, QPoint, QRect
-from PySide6.QtGui import QDrag, QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, Qt, QMimeData, QPoint, QRect
+from PySide6.QtGui import QDrag, QKeySequence, QMouseEvent, QShortcut
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTabBar,
                               QSplitter, QLabel, QApplication)
 from .. import theme
@@ -36,16 +36,43 @@ class ViewTabs(QTabBar):
         self.origin = event.position().toPoint() if event.button() == Qt.LeftButton else None
         super().mousePressEvent(event)
 
+    def _clear_press(self):
+        self.origin = None
+        self.before_drag = None
+
+    def mouseReleaseEvent(self, event):
+        self._clear_press()
+        super().mouseReleaseEvent(event)
+
+    def event(self, event):
+        if event.type() in (QEvent.Hide, QEvent.UngrabMouse, QEvent.WindowDeactivate):
+            self._clear_press()
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape and self.origin is not None:
+            self._clear_press()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
     def mouseMoveEvent(self, event):
         if (self.origin is not None and event.buttons() & Qt.LeftButton
                 and (event.position().toPoint() - self.origin).manhattanLength()
                 >= QApplication.startDragDistance()):
             index = self.tabAt(self.origin)
-            self.origin = None
+            previous = self.before_drag
+            self._clear_press()
             if index < 0 or not self.isTabEnabled(index):
                 return
-            if self.before_drag is not None:
-                self.dock.restore(self.before_drag)
+            # The native drag takes the real button release. Finish the tab
+            # bar's own press first, without touching any application cursor.
+            release = QMouseEvent(QEvent.MouseButtonRelease, event.position(),
+                                  event.globalPosition(), Qt.LeftButton, Qt.NoButton,
+                                  event.modifiers())
+            super().mouseReleaseEvent(release)
+            if previous is not None:
+                self.dock.restore(previous)
             drag = QDrag(self)
             mime = QMimeData()
             mime.setData(MIME, VIEWS[index].encode())

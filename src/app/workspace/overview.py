@@ -1,6 +1,7 @@
 """Selected A overview, retained source destinations and compact session history."""
 from datetime import datetime
 import re
+from threading import Event
 from ..session import Session
 from PySide6.QtCore import Qt, QEvent, QTimer, QSize
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QBoxLayout,
@@ -444,7 +445,14 @@ class SessionOverview(QWidget):
             self.host.dock_workspace.restore(self._dock_state)
             self._borrowed_notes = False
 
+    def _cancel_source_read(self):
+        request = getattr(self, '_source_read', None)
+        if request is not None:
+            request.set()
+            self._source_read = None
+
     def back(self):
+        self._cancel_source_read()
         self.release_notes()
         self.pages.setCurrentWidget(self.overview)
         self.refresh()
@@ -458,10 +466,14 @@ class SessionOverview(QWidget):
             self._overview_scroll = self.scroll.verticalScrollBar().value()
         self._opener = self.openers[name]
         self.release_notes()
+        self._cancel_source_read()
         old = getattr(self, 'detail', None)
+        player = getattr(self, 'playback', None)
+        if player is not None:
+            player.hide()
+            player.setParent(self)
         if old:
             self.pages.removeWidget(old); old.deleteLater()
-        self.playback = None
         self.detail = QWidget(); layout = QVBoxLayout(self.detail)
         layout.setContentsMargins(0, 0, 0, 0)
         back = QPushButton('← Back to overview'); back.clicked.connect(self.back)
@@ -495,34 +507,78 @@ class SessionOverview(QWidget):
             browser.setStyleSheet(theme.NATIVE_QSS + f'QTextBrowser {{ background: {theme.semantic("canvas")}; color: {theme.semantic("text")}; border: none; padding: 22px; font-size: 15px; }}')
             if name == 'Summary': browser.setMarkdown(self.source_text(name))
             else:
-                self.playback = self.host._create_session_playback()
-                layout.addWidget(self.playback)
+                if player is None:
+                    player = self.playback = self.host._create_session_playback()
+                layout.addWidget(player)
                 self.refresh_recording()
-                browser.setOpenLinks(False)
-                browser.document().setDefaultStyleSheet(
-                    f'a {{ color: {theme.semantic("text")}; text-decoration: underline; }}')
-                browser.anchorClicked.connect(self.playback.activate_link)
-                browser.setPlainText('Loading transcript…')
-                has_recording = self.row.get('origin') != 'text' and not self.row.get('audio_removed_at')
-
-                def load():
-                    return transcript_html(self.db.get_transcripts(self.sid), has_recording=has_recording)
-
-                def loaded(text, error):
-                    from shiboken6 import isValid
-                    if not isValid(browser):
-                        return
-                    if error:
-                        browser.setPlainText('Could not load transcript. Return to overview and try again.')
-                    elif text:
-                        browser.setHtml(text)
-                    else:
-                        browser.setPlainText(self.source_text('Transcript', preview=True))
-
-                self.host._run_document_job(load, loaded)
+                player.show()
+                self._load_transcript_source(layout, browser)
             layout.addWidget(browser, 1)
         self.pages.addWidget(self.detail); self.pages.setCurrentWidget(self.detail)
         back.setFocus()
+
+    def _load_transcript_source(self, layout, browser):
+        browser.setOpenLinks(False)
+        browser.document().setDefaultStyleSheet(
+            f'a {{ color: {theme.semantic("text")}; text-decoration: underline; }}')
+        browser.anchorClicked.connect(self.playback.activate_link)
+        browser.setPlainText('Loading transcript…')
+
+        pager = QWidget()
+        controls = QHBoxLayout(pager)
+        controls.setContentsMargins(0, 0, 0, 0)
+        earlier = QPushButton("Earlier")
+        later = QPushButton("Later")
+        counter = QLabel()
+        controls.addWidget(earlier)
+        controls.addWidget(counter, 1, Qt.AlignCenter)
+        controls.addWidget(later)
+        layout.addWidget(pager)
+        pager.hide()
+
+        has_recording = self.row.get('origin') != 'text' and not self.row.get('audio_removed_at')
+        request = self._source_read = Event()
+        sid, db = self.sid, self.db
+        page_size = 48
+
+        def load():
+            if request.is_set():
+                return []
+            rows = db.get_transcripts(sid)
+            pages = []
+            for start in range(0, len(rows), page_size):
+                if request.is_set():
+                    return []
+                pages.append(transcript_html(rows[start:start + page_size],
+                                             has_recording=has_recording))
+            return pages
+
+        def loaded(pages, error):
+            from shiboken6 import isValid
+            if request.is_set() or not isValid(browser):
+                return
+            self._source_read = None
+            if error:
+                browser.setPlainText('Could not load transcript. Return to overview and try again.')
+            elif pages:
+                current = 0
+
+                def show_page(step=0):
+                    nonlocal current
+                    current += step
+                    browser.setHtml(pages[current])
+                    counter.setText(f"{current + 1} / {len(pages)}")
+                    earlier.setEnabled(current > 0)
+                    later.setEnabled(current + 1 < len(pages))
+
+                earlier.clicked.connect(lambda: show_page(-1))
+                later.clicked.connect(lambda: show_page(1))
+                show_page()
+                pager.setVisible(len(pages) > 1)
+            else:
+                browser.setPlainText(self.source_text('Transcript', preview=True))
+
+        self.host._run_document_job(load, loaded)
 
     def build_summary(self, layout):
         from ..window import build_summary_section, DueDateSender
