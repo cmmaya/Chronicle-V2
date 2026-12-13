@@ -240,3 +240,7 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
   including reopen/restart, and owner high-similarity approval. **Planning only; held
   from automatic selection until owner explicitly starts BU255.** Target PNG is local/
   ignored and must be included explicitly in future authorized publication.
+
+## Owner-requested transcript repair
+
+- **[BU257](BU257.md) — Transcript playback visibility and responsiveness repair (Lane A, Pending):** restore shared player/waveform in main Transcript and overview expansion; measure and repair slow opening, window/drag lag and stuck selection cursor. Coordinate with BU255; BU249 remains separate.

@@ -2849,3 +2849,12 @@ missing-audio, text-only and unavailable-output states. The native full suite
 timed out. The sounddevice-mocked full suite stopped at the existing local
 database and PulseAudio collection errors. Real dual-track listening remains
 an owner check in both destinations.
+
+## 2026-12-13 — BU257 transcript repair specification
+
+Created owner-requested BU257 for absent playback/waveform controls in main
+Transcript and slow opening, global interaction/drag lag and a persistent selection
+cursor. Requires launcher-version verification, both Transcript destinations,
+real-widget evidence, measured performance and cursor/worker lifecycle checks.
+BU250 follow-up 8fff9c6 must be inspected before new work. Planning only here;
+implementation delegated to a separate GPT-6.2 Sol low-reasoning chat.

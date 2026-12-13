@@ -2,6 +2,8 @@
 
 ## Execution Status
 
+- **BU257 — Transcript playback visibility and responsiveness repair: Pending (2026-12-13).** Owner reports absent main Transcript playback/waveform, slow tab opening/window/dragging and stuck selection cursor. Includes actual launcher integration, shared player visibility, profiling, cancellation and cursor lifecycle checks; see BU257.
+
 - **BU250 — Local session audio playback: Done (owner check pending) (2026-12-13).**
   The docked Transcript and the Transcript expanded from a session overview use a
   shared waveform player for saved WAV and Opus, with timestamp playback, seeking,
