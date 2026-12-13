@@ -982,7 +982,7 @@ class FolderSidebar(QListWidget):
 
 
 from .workspace import WorkspaceNavigation, WorkspaceSidebar, semantic_icon
-from .ui_kit.editorial import editorial_action, editorial_font
+from .ui_kit.editorial import ResponsiveActionRow, editorial_action, editorial_font
 from .workspace.docking import DockWorkspace
 
 
@@ -2723,7 +2723,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         button.setToolTip(tooltip)
         button.setIcon(self._make_icon(icon_filename))
         button.setText(fallback_text)
-        button.setIconSize(QSize(28, 28))
+        size = 28 if theme.is_pixel() else 16
+        button.setIconSize(QSize(size, size))
+        button.setAccessibleName(tooltip)
         button.setMinimumSize(self._rail_button_size, self._rail_button_size)
         button.clicked.connect(callback)
         return button
@@ -3114,8 +3116,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 "QWidget { background: transparent; }"
                 f"QListWidget {{ font-size: 14px; font-weight: 400; color: {theme.semantic('text')}; }}"))
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(2 if corporate else 10)
+        margins = (20, 8, 10, 10) if corporate else (10, 10, 10, 10)
+        layout.setContentsMargins(*margins)
+        layout.setSpacing(5 if corporate else 10)
         self._sidebar_layout = layout
         nav_icon = QSize(16, 16) if corporate else QSize(28, 28)
 
@@ -3167,6 +3170,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.recording_indicator.setWordWrap(True)
         self.recording_indicator.setAccessibleName("Recording status")
         layout.addWidget(self.recording_indicator)
+        if corporate:
+            layout.addSpacing(12)
         self._recording_status_timer = QTimer(self)
         self._recording_status_timer.timeout.connect(self._refresh_recording_indicator)
         self._recording_status_timer.start(1000)
@@ -3383,7 +3388,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         """Build the central answers/chat workspace."""
         panel = PixelPanel()
         panel.set_backdrop(theme.background_image())  # None in the classic theme
-        panel.setMinimumWidth(420)
+        panel.setMinimumWidth(0)
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(12, 4, 12, 10)
         layout.setSpacing(10)
@@ -3561,7 +3566,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         input_bar = QFrame()
         self.chat_input_bar = input_bar
         input_bar.setObjectName("ChatInputBar")
-        input_bar.setMinimumWidth(360)
+        input_bar.setMinimumWidth(0)
         input_bar.setMaximumWidth(self._center_control_max_width)
         input_bar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         input_bar.setMinimumHeight(64)
@@ -3571,11 +3576,15 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if not theme.is_pixel():
             # A 60px pill: radius 30 in the theme QSS needs this exact height.
             input_bar.setFixedHeight(60)
-            input_layout.setContentsMargins(22, 6, 12, 6)
+            input_layout.setContentsMargins(7, 6, 6, 6)
+            input_layout.setSpacing(6)
 
         self.question_input = PixelChatInput()
         self.question_input.setObjectName("QuestionInput")
-        self.question_input.setPlaceholderText("Ready to help...")
+        self.question_input.setPlaceholderText("Ask…")
+        self.question_input.setAccessibleName("Ask a question")
+        self.question_input.setMinimumWidth(84)
+        self.question_input.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.question_input.setMaximumHeight(50 if theme.is_pixel() else 44)
         self.question_input.setMinimumHeight(50 if theme.is_pixel() else 44)
         self.question_input.submitted.connect(self._on_ask_clicked)
@@ -3591,7 +3600,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # right edge, sized to its text rather than a fixed 140px block.
         self.agent_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.agent_combo.setFixedHeight(34)
-        self.agent_combo.setMaximumWidth(200)
+        self.agent_combo.setMinimumWidth(124)
+        self.agent_combo.setMaximumWidth(155)
+        self.agent_combo.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.agent_combo.setCursor(Qt.PointingHandCursor)
         self.agent_combo.setToolTip("How the answer is written - edit these in Settings > AI > Answer modes")
         input_layout.addWidget(self.agent_combo, 0, Qt.AlignVCenter | Qt.AlignRight)
@@ -3634,11 +3645,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # Fixed-width horizontal container for input bar
         input_bar_container = QHBoxLayout()
         input_bar_container.setContentsMargins(0, 0, 0, 0)
-        # Side stretches keep the bar centred at ~5/6 of the panel width
-        # (AlignHCenter pinned it to its narrow size hint).
-        input_bar_container.addStretch(1)
-        input_bar_container.addWidget(input_bar, 10)
-        input_bar_container.addStretch(1)
+        # Let the composer use the full narrow pane. Side spacers center it
+        # once the bar reaches its maximum width.
+        input_bar_container.addStretch()
+        input_bar_container.addWidget(input_bar, 1)
+        input_bar_container.addStretch()
         if not theme.is_pixel():
             self._build_empty_chat_state(layout)
         layout.addLayout(input_bar_container, 0)
@@ -3650,6 +3661,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.home_actions = QWidget()
         actions = QHBoxLayout(self.home_actions)
         actions.addStretch()
+        home_buttons = []
         for label, callback in (("Record", self._on_play_stop_clicked),
                                 ("Import", self._home_import),
                                 ("Search sessions", lambda: self._show_workspace("sessions"))):
@@ -3658,7 +3670,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             button.setMinimumWidth(95)
             button.clicked.connect(callback)
             actions.addWidget(button)
+            home_buttons.append(button)
         actions.addStretch()
+        self._home_action_reflow = ResponsiveActionRow(self.home_actions, actions, home_buttons)
         layout.addWidget(self.home_actions)
         self.home_actions.setVisible(self._chat_is_empty())
         self.chat_input_bar.setFixedHeight(124 if self._chat_is_empty() else 74)
@@ -3725,6 +3739,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._empty_chat_top.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         self._empty_chat_heading = QLabel(self._home_greeting())
         self._empty_chat_heading.setWordWrap(True)
+        self._empty_chat_heading.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self._empty_chat_heading.setAlignment(Qt.AlignCenter)
         self._empty_chat_heading.setStyleSheet(theme.NATIVE_QSS + (
             f"QLabel {{ color: {theme.semantic('text')}; background: transparent; border: none;"

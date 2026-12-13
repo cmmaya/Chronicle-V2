@@ -312,3 +312,9 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 
 - Chat Scope offers Current session or Any session. Mic and system-audio toggles
   sit below the scope bar. Folder search is planned in BU253.
+
+Session Overview uses tinted source cards and compact expand buttons. Use Back
+from a source to return to the same overview and unsent question. The sidebar's
+Chat/Sessions switch shows the active workspace, with Sessions selected while
+you read a session overview. In a narrow split view, the composer and Notes
+actions stay within their panes and the home actions can stack.

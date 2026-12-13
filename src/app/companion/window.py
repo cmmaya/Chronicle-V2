@@ -479,6 +479,7 @@ class CompanionWindow(QWidget):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(0)
         self.body = QStackedWidget()
+        self.body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         self.body.addWidget(self._build_idle_page())
         self._build_views()
         layout.addLayout(self._build_switcher())
@@ -632,17 +633,22 @@ class CompanionWindow(QWidget):
 
         ask_bar = QFrame()
         ask_bar.setObjectName("CompanionAskBar")
-        ask_bar.setMinimumHeight(40)
+        ask_bar.setMinimumHeight(56)
+        ask_bar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         ask_layout = QHBoxLayout(ask_bar)
         ask_layout.setContentsMargins(4, 6, 8, 6)
         ask_layout.setSpacing(2)
         self.add_document_button = QToolButton()
         self.add_document_button.setText("+")
         self.add_document_button.setObjectName("CompanionAddDocument")
+        self.add_document_button.setFixedSize(34, 34)
+        self.add_document_button.setStyleSheet(
+            "QToolButton#CompanionAddDocument { min-width: 0; min-height: 0; padding: 0; }"
+        )
         self.add_document_button.setAccessibleName("Add documents to this session")
         self.add_document_button.setCursor(Qt.PointingHandCursor)
         self.add_document_button.clicked.connect(lambda: self.bridge.add_documents(self))
-        ask_layout.addWidget(self.add_document_button)
+        ask_layout.addWidget(self.add_document_button, 0, Qt.AlignVCenter)
         chat = self.views.get("chat")
         self.answer_type_button = getattr(chat, "type_button", None)
         if self.answer_type_button is not None:

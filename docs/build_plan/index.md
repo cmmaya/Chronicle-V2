@@ -285,4 +285,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | [BU253](BU253.md) | Search across folders | Pending | BU252 | None |
 
-| [BU254](BU254.md) | Reference-matched desktop UI refinement | In Progress (Lane Solo) | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
+| [BU254](BU254.md) | Reference-matched desktop UI refinement | Done (owner check pending) | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |

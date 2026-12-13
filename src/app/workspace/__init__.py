@@ -207,6 +207,20 @@ class WorkspaceNavigation:
                 lambda size: self._set_notepad_preference('notepad_font_size', size))
             if self._notepad is not None:
                 self._workspace_notes.link_peer(self._notepad)
+            if not theme.is_pixel():
+                from ..ui_kit.editorial import ResponsiveActionRow, editorial_action
+
+                notes = self._workspace_notes
+                toolbar = QWidget(notes)
+                notes.layout().removeItem(notes._actions)
+                toolbar.setLayout(notes._actions)
+                notes._actions.removeWidget(notes.status)
+                note_actions = (notes.screenshot_button, notes.undo_enhance_button, notes.enhance_button)
+                for button in note_actions:
+                    editorial_action(button)
+                notes.layout().insertWidget(0, notes.status)
+                notes.layout().insertWidget(1, toolbar)
+                notes._toolbar_reflow = ResponsiveActionRow(toolbar, notes._actions, note_actions)
             dock.add_notes(self._workspace_notes)
         notes = getattr(self, '_workspace_notes', None)
         if notes is not None:

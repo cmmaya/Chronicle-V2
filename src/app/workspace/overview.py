@@ -5,12 +5,14 @@ from ..session import Session
 from PySide6.QtCore import Qt, QEvent, QTimer, QSize
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QBoxLayout,
     QLabel, QPushButton, QToolButton, QMenu, QTextEdit, QTextBrowser, QScrollArea,
-    QStackedWidget, QFrame, QListWidget, QListWidgetItem, QDialog, QInputDialog,
+    QStackedWidget, QFrame, QListWidget, QListWidgetItem, QDialog, QInputDialog, QSizePolicy,
     QApplication, QMessageBox)
 from .. import theme
 from ..settings_dialog import _Scrim
-from ..ui_kit.editorial import editorial_action, editorial_font
+from ..ui_kit.editorial import editorial_action, editorial_font, outline_icon
 
+
+_NO_DOCUMENTS = 'No documents yet. Open Documents to manage this session’s files.'
 
 def label(text, style=''):
     widget = QLabel(text)
@@ -141,7 +143,7 @@ class SessionOverview(QWidget):
         self.setAttribute(Qt.WA_StyledBackground)
         self.setStyleSheet(f"QWidget#SessionOverview {{ background: {theme.semantic('canvas')}; }}")
         root = QVBoxLayout(self)
-        root.setContentsMargins(36, 14, 24, 27)
+        root.setContentsMargins(36, 7, 24, 35)
         self.pages = QStackedWidget()
         root.addWidget(self.pages)
         self.overview = QWidget()
@@ -155,24 +157,25 @@ class SessionOverview(QWidget):
         self.record_button.clicked.connect(lambda: self.host._start_calendar_recording(self.sid))
         top.addWidget(self.record_button)
         library = QPushButton('Sessions')
-        editorial_action(library, 'sessions')
+        editorial_action(library, 'back')
         library.clicked.connect(lambda: self.host._show_workspace('sessions'))
         top.addWidget(library)
-        self.description = label(self.row.get('description') or 'Add a description for this session.')
+        self.description = label(self.row.get('description') or 'Add a description for this session.',
+                                 'font-size: 12pt; font-style: italic;')
         self.edit = QPushButton('Edit')
         editorial_action(self.edit, 'edit')
         self.edit.setAccessibleName('Edit meeting description')
         self.edit.clicked.connect(self.edit_description)
         top.addWidget(self.edit)
         layout.addLayout(top)
-        layout.addWidget(heading(self.row['name'], 3.65))
+        layout.addWidget(heading(self.row['name'], 4.2))
         layout.addWidget(self.description)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
         content = QWidget()
         grid = QGridLayout(content)
-        grid.setContentsMargins(0, 25, 6, 12)
+        grid.setContentsMargins(0, 28, 6, 12)
         grid.setSpacing(18)
         grid.setRowStretch(3, 1)
         grid.setColumnStretch(0, 8)
@@ -192,7 +195,9 @@ class SessionOverview(QWidget):
         properties, pl = overview_surface('details')
         pl.addWidget(heading('Session details'))
         self.session_details = label('', 'font-size: 12pt;')
-        pl.addSpacing(5)
+        pl.addSpacing(7)
+        pl.setSpacing(12)
+        pl.setContentsMargins(24, 20, 24, 33)
         pl.addWidget(self.session_details)
         rail_layout.addWidget(properties)
         rail_layout.addWidget(self.card('Documents'))
@@ -201,6 +206,9 @@ class SessionOverview(QWidget):
         header.addWidget(heading('Previous conversations'), 1)
         self.history_button = QPushButton('View all')
         editorial_action(self.history_button)
+        self.history_button.setStyleSheet(self.history_button.styleSheet() + f'''
+            QPushButton:!focus {{ border-color: {theme.semantic('control_border')}; }}
+        ''')
         self.history_button.clicked.connect(self.show_history)
         header.addWidget(self.history_button); hl.addLayout(header)
         self.history_rows = QVBoxLayout(); hl.addLayout(self.history_rows)
@@ -215,16 +223,16 @@ class SessionOverview(QWidget):
         composer = QHBoxLayout()
         self.composer = QTextEdit()
         self.composer.setAccessibleName('New question about this session')
-        self.composer.setPlaceholderText('Ask about this session… starts a new conversation')
-        self.composer.setMinimumHeight(62)
-        self.composer.setMaximumHeight(82)
+        self.composer.setPlaceholderText('Ask about this session…')
+        self.composer.setFixedHeight(max(64, self.composer.fontMetrics().lineSpacing() * 2 + 24))
         self.composer.setStyleSheet(
             f"QTextEdit {{ background: {theme.semantic('surface')}; border-radius: 12px;"
-            f" border: 1px solid {theme.semantic('border')}; padding: 8px; }}"
+            f" border: 1px solid {theme.semantic('border')}; padding: 14px; font-size: 12pt; }}"
             f" QTextEdit:focus {{ border-color: {theme.semantic('focus')}; }}"
         )
         composer.addWidget(self.composer, 1)
         self.send = QPushButton('Ask →'); self.send.clicked.connect(self.ask)
+        self.send.setMinimumSize(92, 46)
         composer.addWidget(self.send)
         layout.addLayout(composer)
         layout.addWidget(label('New conversation · This session only', 'font-size: 12px;'))
@@ -250,10 +258,7 @@ class SessionOverview(QWidget):
     def refresh_sources(self):
         if not self.isVisible(): return
         self.refresh_recording()
-        for name, preview in self.previews.items():
-            text = self.preview_text(name)
-            limit = 650 if name == 'Summary' else 230
-            preview.setText(text[:limit] + ('…' if len(text) > limit else ''))
+        self.update_previews()
         if self.pages.currentWidget() is not self.overview and getattr(self, '_detail_missing', False):
             name = self._source_name
             available = self.db.current_summary(self.sid) if name == 'Summary' else self.db.has_transcripts(self.sid)
@@ -279,14 +284,24 @@ class SessionOverview(QWidget):
         button.clicked.connect(lambda: self.open_source(name))
         header.addWidget(button); self.openers[name] = button
         layout.addLayout(header)
-        preview = label('', 'font-size: 12pt;'); self.previews[name] = preview
+        preview = label('', 'font-size: 13pt;'); self.previews[name] = preview
         preview.setAlignment(Qt.AlignTop)
         layout.addSpacing(8)
-        layout.addWidget(preview, 1)
+        if name == 'Documents':
+            row = QHBoxLayout()
+            self.document_icon = QLabel()
+            self.document_icon.setPixmap(outline_icon('document', 16).pixmap(QSize(16, 16)))
+            row.addWidget(self.document_icon, 0, Qt.AlignTop)
+            row.setSpacing(12)
+            row.addWidget(preview, 1)
+            layout.addLayout(row)
+            layout.addSpacing(11)
+        else:
+            layout.addWidget(preview, 1)
         if self.row['status'] == 'completed' and name in ('Summary', 'Notes', 'Transcript'):
             # Reserve a short reading area for populated source previews. Empty
             # sources and prepared sessions keep their content-driven height.
-            limit = 5 if name == 'Summary' else 6
+            limit = 6 if name == 'Summary' else 8
             if len(self.preview_text(name)) > 95:
                 preview.setMinimumHeight(limit * preview.fontMetrics().lineSpacing())
         if name == 'Summary':
@@ -340,7 +355,7 @@ class SessionOverview(QWidget):
                 return 'Session processing pending. No transcript is available yet.'
             return 'Transcribing…' if (busy and busy[0] == 'transcript_chip') or row.get('transcription_status') in ('processing', 'transcribing', 'pending', 'queued') else ('Transcription failed. Retry from the session actions in Sessions.' if row.get('transcription_status') == 'failed' else 'No transcript yet. Record or import audio or a transcript from Sessions.')
         docs = self.db.list_session_documents(self.sid)
-        return '\n'.join(d.get('name') or d.get('filename') or 'Document' for d in docs) or 'No documents yet. Open Documents to manage this session’s files.'
+        return '\n'.join(d.get('name') or d.get('filename') or 'Document' for d in docs) or _NO_DOCUMENTS
 
     def refresh_recording(self):
         row = self.db.get_session(self.sid)
@@ -359,15 +374,22 @@ class SessionOverview(QWidget):
         folder = self.db.get_folder(row['folder_id']) if row.get('folder_id') else None
         timing = ('Ready to record' if row['status'] == Session.STATUS_PREPARED
                   else f"{duration} minutes · {row['status']}")
+        speakers = row.get("speaker_count") or 0
         self.session_details.setText(
-            f"{timing}\n{(folder or {}).get('name', 'No folder')}\n{row.get('speaker_count', 0)} speakers"
+            f"{timing}\n{(folder or {}).get('name', 'No folder')}\n{speakers} speaker{"" if speakers == 1 else "s"}"
         )
+
+    def update_previews(self):
+        for name, preview in self.previews.items():
+            text = self.preview_text(name)
+            limit = 650 if name == 'Summary' else 230
+            preview.setText(text[:limit] + ('…' if len(text) > limit else ''))
+            if name == 'Documents':
+                self.document_icon.setVisible(text != _NO_DOCUMENTS)
 
     def refresh(self):
         self.refresh_recording()
-        for name, preview in self.previews.items():
-            text = self.preview_text(name)
-            preview.setText(text[:650 if name == 'Summary' else 230] + ('…' if len(text) > (650 if name == 'Summary' else 230) else ''))
+        self.update_previews()
         rows = self.conversations()
         signature = [(r['id'], r.get('title'), r.get('updated_at'), r['message_count']) for r in rows]
         if signature == getattr(self, '_history_signature', None): return
@@ -377,8 +399,11 @@ class SessionOverview(QWidget):
             if w: w.deleteLater()
         for row in rows[:3]:
             button = QPushButton(history_text(row))
-            editorial_action(button)
-            button.setStyleSheet(button.styleSheet() + 'QPushButton { text-align: left; }')
+            editorial_action(button, 'chat', size=16)
+            button.setToolTip(history_text(row))
+            button.setStyleSheet(button.styleSheet() + 'QPushButton { text-align: left; min-height: 44px; }')
+            button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            button.setMinimumWidth(0)
             button.clicked.connect(lambda _=False, cid=row['id']: self.host._load_conversation(cid))
             self.history_rows.addWidget(button)
         if not rows: self.history_rows.addWidget(label('No conversations yet. Your first question starts one.'))

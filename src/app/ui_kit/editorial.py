@@ -1,28 +1,32 @@
 """Scoped controls for the editorial workspace."""
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
 from PySide6.QtGui import QFontDatabase, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QBoxLayout
 
 from .. import theme
 
 _PATHS = {
-    "expand": "M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
+    "expand": "M3 8V3h5M3 3l6 6m7-6h5v5m0-5-6 6M3 16v5h5m-5 0 6-6m7 6h5v-5m0 5-6-6",
+    "back": "M20 12H4m0 0 6-6m-6 6 6 6",
+    "document": "M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6m-6 4h6",
+    "more": "M5 12h1m5.5 0h1m5.5 0h1",
     "sessions": "M4 5h16v14H4z M4 10h16m-11 0v9",
     "edit": "m4 15 11-11 5 5L9 20H4z M13 6l5 5",
     "chat": "M4 5h16v12H9l-5 3z",
 }
 
 
-def outline_icon(name):
+def outline_icon(name, size=14):
     source = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
         f'<path d="{_PATHS[name]}" fill="none" stroke="{theme.semantic("text")}" '
-        'stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        'stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     )
     renderer = QSvgRenderer(source.encode())
     icon = QIcon()
     for ratio in (1, 2, 3):
-        pixmap = QPixmap(14 * ratio, 14 * ratio)
+        pixmap = QPixmap(size * ratio, size * ratio)
         pixmap.fill(Qt.transparent)
         with QPainter(pixmap) as painter:
             renderer.render(painter)
@@ -45,16 +49,16 @@ def editorial_font(widget, scale=1.0):
     ))
 
 
-def editorial_action(button, glyph=None, *, segment=False):
+def editorial_action(button, glyph=None, *, segment=False, size=14):
     if glyph:
-        button.setIcon(outline_icon(glyph))
-        button.setIconSize(QSize(14, 14))
+        button.setIcon(outline_icon(glyph, size))
+        button.setIconSize(QSize(size, size))
     button.setMinimumSize(32, 34)
     token = theme.semantic
     button.setStyleSheet(f"""
         QPushButton {{
             background: transparent; color: {token('text')};
-            border: 1px solid transparent; border-radius: 11px; padding: 3px 8px;
+            border: 1px solid transparent; border-radius: 11px; padding: 3px 8px; font-size: 11pt;
         }}
         QPushButton:hover {{ background: {token('hover')}; }}
         QPushButton:pressed {{ background: {token('pressed')}; }}
@@ -62,3 +66,23 @@ def editorial_action(button, glyph=None, *, segment=False):
         QPushButton:disabled {{ color: {token('disabled_text')}; }}
         {f"QPushButton:checked {{ background: {token('canvas')}; font-weight: 600; }}" if segment else ""}
     """)
+
+
+class ResponsiveActionRow(QObject):
+    """Put actions on separate lines when their actual labels need more room."""
+    def __init__(self, owner, layout, actions):
+        super().__init__(owner)
+        self.layout = layout
+        self.actions = actions
+        owner.installEventFilter(self)
+
+    def eventFilter(self, owner, event):
+        if event.type() in (QEvent.Show, QEvent.Resize, QEvent.LayoutRequest):
+            margins = self.layout.contentsMargins()
+            widths = [action.sizeHint().width() for action in self.actions if not action.isHidden()]
+            needed = sum(widths) + max(0, len(widths) - 1) * self.layout.spacing()
+            available = owner.width() - margins.left() - margins.right()
+            direction = QBoxLayout.TopToBottom if needed > available else QBoxLayout.LeftToRight
+            if self.layout.direction() != direction:
+                self.layout.setDirection(direction)
+        return False

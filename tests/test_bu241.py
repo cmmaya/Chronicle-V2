@@ -7,7 +7,7 @@ import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QPalette
 from PySide6.QtTest import QTest
 from src.app import theme
@@ -94,12 +94,14 @@ def test_render_companion_states(window, app, tmp_path):
     """Actual widget renders, including existing ChatEntry loading/error states."""
     mode = os.environ.get("BU241_RENDER_MODE", "light")
     window.show()
-    window.resize(420, 760)
+    window.resize(window.MIN_SIZE if os.getenv("BU241_RENDER_MINIMUM") else QSize(420, 760))
     app.processEvents()
     target = Path(os.environ.get("BU241_RENDER_DIR", str(tmp_path)))
     target.mkdir(parents=True, exist_ok=True)
     def save(state):
         app.processEvents()
+        assert window.ask_bar.rect().contains(window.add_document_button.geometry())
+        assert window.ask_bar.rect().contains(window.ask_input.geometry())
         assert window.grab().save(str(target / f"{mode}-{state}.png"))
     save("idle")
     window.start_button.click()

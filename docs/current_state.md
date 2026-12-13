@@ -2,11 +2,10 @@
 
 ## Execution Status
 
-- **BU254 — Reference-matched desktop UI refinement: In Progress (Lane Solo).**
-  The first implementation is in `b2e0707`. Light and Dark real-widget captures
-  and the open visual and native checks are in
-  `docs/design/validation/BU254/README.md`. The latest Light review scored
-  84/100 against the required 90/100, so owner approval is not yet requested.
+- **BU254 — Reference-matched desktop UI refinement: Done (owner check pending).**
+  Fixed narrow split and minimum companion clipping. Two fresh overview captures
+  scored 93/100. Review screenshots, native desktop checks and test results are
+  in `docs/design/validation/BU254/README.md`. Owner similarity approval remains open.
 
 - **BU251 — Companion documents: Done (owner check pending) (2026-12-12)**.
   Shared composer + opens the existing session document picker nonmodally.

@@ -2758,3 +2758,12 @@ expand and ghost actions, shared Chat/Sessions selection, and smaller
 companion icons. Recorded baseline and refinement captures. The visual gate
 remains open at 84/100 and narrow split Chat still clips text. See
 `docs/design/validation/BU254/README.md` for test and visual evidence.
+
+## 2026-12-13 — BU254 ready for owner review
+
+Fixed narrow split Chat, Notes toolbar and Sessions metadata clipping, and
+contained the companion composer at minimum window size. Refined overview
+proportions, typography and row glyphs. Two fresh offscreen captures passed
+at 93/100. The evidence covers Light and Dark, responsive layouts and
+companion states. Owner visual approval and native recording/display checks
+remain outstanding.

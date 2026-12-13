@@ -227,9 +227,8 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
 
 
 - **BU253 — Search across folders (Lane B, Pending; requires BU252):** explicit single/multiple-folder search and assistant scope.
-- **[BU254 — Reference-matched desktop UI refinement](BU254.md) (Solo, 🟡, Pending):**
+- **[BU254 — Reference-matched desktop UI refinement](BU254.md) (Solo, 🟡, Done; owner check pending):**
   requires BU241–BU245, BU248 and BU252. Implements the selected editorial overview,
   quiet workspace, small icons and modern controls. Mandatory repeated real-widget
   screenshot review, high similarity gate and final owner visual approval.
-  **Planning only; held from automatic selection until the owner explicitly starts
-  BU254.** No implementation or tests authorized by the specification request.
+  Two agent review passes at 93/100. Owner visual approval and native checks remain open.

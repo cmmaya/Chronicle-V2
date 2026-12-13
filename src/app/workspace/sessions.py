@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QComboBox, QMenu, QSizePolicy, QStackedWidget,
 )
 from .. import theme
+from ..ui_kit.editorial import outline_icon
 
 
 LAYOUT_PREF = 'sessions_explorer_layout'
@@ -64,7 +65,7 @@ class SessionList(QListWidget):
                 if cards:
                     height = max(224, tile.sizeHint().height())
                 else:
-                    height = max(96, tile.fontMetrics().height() * 3 + 36)
+                    height = max(96, tile.fontMetrics().height() * (4 if width < 390 else 3) + 36)
                     if not tile.progress.isHidden():
                         height += tile.progress.sizeHint().height() + 4
                     if not tile.speakers.isHidden():
@@ -109,7 +110,7 @@ class SessionTile(QWidget):
         self.title.setStyleSheet('font-size: 15px; font-weight: 600; background: transparent;')
         layout.addWidget(self.title)
         self.meta = QLabel()
-        self.meta.setWordWrap(cards)
+        self.meta.setWordWrap(True)
         self.meta.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.meta.setStyleSheet(f'font-size: 12px; color: {theme.semantic("secondary")}; background: transparent;')
         layout.addWidget(self.meta)
@@ -164,7 +165,8 @@ class SessionTile(QWidget):
         self.open_button.clicked.connect(lambda: explorer.open_session(session['id']))
         bottom.addWidget(self.open_button)
         self.actions_button = QToolButton()
-        self.actions_button.setText('•••')
+        self.actions_button.setIcon(outline_icon('more'))
+        self.actions_button.setIconSize(QSize(14, 14))
         self.actions_button.setMinimumSize(32, 32)
         self.actions_button.setAccessibleName(f'Actions for {self.title.text()}')
         self.actions_button.setToolTip('Session actions and folder organisation')

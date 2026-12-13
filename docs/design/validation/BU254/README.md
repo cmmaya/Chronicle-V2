@@ -30,3 +30,57 @@ behavior assertions (BU242 Settings greeting and two BU244 session routes)
 failed identically on the pre-BU254 checkout. The five other failures were
 in BU241 subprocess checks. Tests that use an in-process audio mock do not
 carry it into child Python processes.
+
+## Owner review package
+
+The follow-up fixes narrow split layout, including the Chat greeting, question
+input, answer mode selector, home actions, and Notes toolbar. Sessions metadata
+now wraps. The companion composer keeps both document and question controls
+inside the frame at 340 × 480. The overview is closer to v3 in card heights,
+typography, and row icons. Both review captures are fresh real widgets, made in
+separate Python processes that each open the same deterministic fixture.
+
+| Review | Layout /25 | Type /20 | Surfaces /20 | Controls /20 | Spacing /15 | Total |
+|---|---:|---:|---:|---:|---:|---:|
+| Codex, [first final capture](review1/target-comparison.png) | 23 | 18 | 19 | 19 | 14 | **93/100** |
+| Codex, [fresh process capture](review2/target-comparison.png) | 23 | 18 | 19 | 19 | 14 | **93/100** |
+
+First review found the left/right grid and composer close to v3, the Notes and
+Transcript cards landing slightly lower, and smaller sidebar type. Card colors,
+serif hierarchy, the four expand controls, single navigation track, and ghost
+actions matched the rubric. The second review independently verified the same
+layout and wrap, selected Sessions while viewing the overview, visible ghost
+actions, and the borderless tinted cards. The different fixture text, slightly
+lighter selected-pill edge, and window title bar remain visible. Neither pass
+had a mandatory rejection. These are reviewer scores, not pixel percentages or
+owner approval.
+
+The [review1 folder](review1/) also contains Light and Dark overviews at 1585 ×
+992 and 1440 × 960, prepared and processing states, all four focused sources,
+Back with an unsent draft, history modal, hover/focus/pressed/disabled examples,
+Chat home/saved/full-width/split views, Sessions list/cards/search/long title,
+and Settings and Start Session spot checks. At 900 × 780 the greeting wraps,
+the composer and answer-mode control read in full, Notes actions fit, and
+Sessions metadata wraps. The [companion captures](companion/) show both
+appearances at 340 × 480 in idle, simulated recording and stopped states,
+including Notes, Transcript, Chat and answer feedback.
+
+[Scaling evidence](scaling/) uses fresh Qt renders at scale factors 1.25, 1.5
+and 2 on the included enlarged offscreen display. Run the main capture command
+with `QT_QPA_PLATFORM=offscreen:configfile=/absolute/path/to/virtual-screen.json`
+and the matching `QT_SCALE_FACTOR`. The narrow split was also inspected at a
+higher Qt DPI. These are offscreen checks. Native display scaling at 100%,
+125%, 150% and 200%, OS text sizing and real recording remain owner checks.
+
+Review test runs with audio mocked: BU254 had three passes in each of the two
+Light runs and the Dark run. The minimum companion render test passed in each
+appearance. The expanded focused run across BU242/243/244/245/248/251/252/254
+had 62 passed, 5 skipped and the three baseline failures above. The normal
+`QT_QPA_PLATFORM=offscreen timeout 30s python -m pytest` exited 124 before
+reporting results.
+
+Owner check: compare the two Light samples against the v3 image on the left,
+confirm the Dark contrast and narrow layout on your display, and expand each
+source and use Back with an unsent question. Then check split tabs and the
+companion during a real recording. Confirm whether the final overview is close
+enough to the approved reference.
