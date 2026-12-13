@@ -2,6 +2,15 @@
 
 ## Execution Status
 
+- **BU255 — Teal main workspace and shared-control refinement: Pending, explicit-start
+  hold (2026-12-13).** Spec in `docs/build_plan/BU255.md` targets the selected local
+  `docs/design/proposals/workspace-teal-v1.png`; preserves BU254 editorial overview and
+  BU252 behavior. Requires repeated real-widget comparisons, >=90/100 rubric, two
+  fresh final passes including reopen/restart and owner high-similarity approval.
+  Planning only: no claim, app changes or implementation tests. PNG is ignored and
+  must be explicitly included when publication is authorized.
+
+
 - **BU254 — Reference-matched desktop UI refinement: Done (owner check pending).**
   Fixed narrow split and minimum companion clipping. Two fresh overview captures
   scored 93/100. Review screenshots, native desktop checks and test results are

@@ -232,3 +232,11 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
   quiet workspace, small icons and modern controls. Mandatory repeated real-widget
   screenshot review, high similarity gate and final owner visual approval.
   Two agent review passes at 93/100. Owner visual approval and native checks remain open.
+
+- **[BU255 — Teal main workspace and shared-control refinement](BU255.md) (Solo, 🟡, Pending):**
+  selected `workspace-teal-v1.png` governs main workspace/shared-control refinements;
+  preserves BU254 editorial overview and BU252 scope/capture/docking. Requires repeated
+  real-widget review, >=90/100 rubric with category minimums, two fresh final passes
+  including reopen/restart, and owner high-similarity approval. **Planning only; held
+  from automatic selection until owner explicitly starts BU255.** Target PNG is local/
+  ignored and must be included explicitly in future authorized publication.

@@ -2767,3 +2767,18 @@ proportions, typography and row glyphs. Two fresh offscreen captures passed
 at 93/100. The evidence covers Light and Dark, responsive layouts and
 companion states. Owner visual approval and native recording/display checks
 remain outstanding.
+
+## 2026-12-13 — BU255 planning: selected teal main workspace
+
+Created Pending BU255 after checking numbering and inspecting the selected
+`docs/design/proposals/workspace-teal-v1.png`. Defined workspace-only precedence,
+rounded panes, restrained teal controls, blue/sage tab strips, consistent type scale,
+one integrated search field plus ghost Clear, compact Scope/composer and one notes
+utility row. Preserved BU254 editorial overview and BU252 scope/capture/docking.
+Registered index/roadmap/current state with explicit-start hold. Required at least
+three real-widget comparison/correction rounds, >=90/100 with each category >=80%,
+two consecutive fresh final captures including reopen/restart, functional/draft/focus
+regression checks and explicit owner high-similarity approval. Recorded ignored local
+PNG and explicit inclusion for future authorized publication. Documentation only;
+no claim, runtime edits, implementation tests, commit or push. Existing dirty app,
+docs, environment and preferences work preserved; features unchanged until delivery.
