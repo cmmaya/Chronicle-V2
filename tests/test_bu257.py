@@ -4,7 +4,7 @@ from datetime import timedelta
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton, QTextBrowser
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTextBrowser
 
 from src.app.workspace.playback import WaveformSlider
 from test_bu250 import START, app, chunk, host, setup_overview, tone, wait_for

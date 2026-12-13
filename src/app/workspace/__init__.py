@@ -299,6 +299,7 @@ class WorkspaceNavigation:
                     width = max(80, min(self._chat_bubble_width(role), available))
                     if width != watcher.last_width:
                         watcher.last_width = width
+                        bubble.set_max_width(width)
                         bubble.setFixedWidth(width)
                         bubble.label.setMinimumWidth(0)
                 return False

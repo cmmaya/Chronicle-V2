@@ -4802,6 +4802,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._speaker_layout = speakers
             self._sync_transcript_filter_options()
             self._transcript_records = records
+            self._transcription_autoscroll = live
             self._transcript_render_session = session_id
             if not live and len(records) > self._TRANSCRIPT_PAGE_SIZE:
                 self._reset_transcript_pages()
