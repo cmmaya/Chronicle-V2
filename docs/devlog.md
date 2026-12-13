@@ -2832,3 +2832,20 @@ BU250, BU253 and BU254 verification passed 32 tests with 2 render skips using
 offscreen Qt and a temporary ALSA null device. This resolves the additional
 legacy assertion reported by BU253; the earlier full-suite baseline limitations
 remain recorded above.
+
+## 2026-12-13 — BU250 shared Transcript waveform player
+
+Added the player to the docked main-window Transcript and reused the same
+component in the expanded Transcript. Added audio-derived waveform seeking
+with played progress, accessible keyboard controls, explicit timestamp play
+markers and session identity. The worker samples long recordings with bounded
+reads, cancels pending work on hide or session switch, and yields to active
+capture. No waveform animation runs during loading.
+
+The focused offscreen run with mocked audio passed 69 tests with three skips.
+Inspected native Qt widget captures in Light and Dark for the single and narrow
+split dock, the focused view at two widths, and ready, playing, loading,
+missing-audio, text-only and unavailable-output states. The native full suite
+timed out. The sounddevice-mocked full suite stopped at the existing local
+database and PulseAudio collection errors. Real dual-track listening remains
+an owner check in both destinations.

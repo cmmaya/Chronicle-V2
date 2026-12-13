@@ -3,10 +3,10 @@
 ## Execution Status
 
 - **BU250 — Local session audio playback: Done (owner check pending) (2026-12-13).**
-  Sessions → Transcript plays saved WAV and Opus through the default device,
-  mixes both sources on the session timeline, and supports timestamp playback,
-  pause, seek and speed. Focused offscreen run with a sounddevice mock passed 56
-  tests with two skips. Full-suite and physical-device checks are documented in
+  The docked Transcript and the Transcript expanded from a session overview use a
+  shared waveform player for saved WAV and Opus, with timestamp playback, seeking,
+  pause and speed. The follow-up offscreen run with a sounddevice mock passed 69
+  tests with three skips. Full-suite and physical-device checks are documented in
   BU250. The owner explicitly started BU250 while BU249 remained pending. The
   playback-specific responsiveness checks passed and BU249 remains pending.
 

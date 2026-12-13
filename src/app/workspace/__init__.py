@@ -81,9 +81,10 @@ class WorkspaceNavigation:
         if overview is not None and name != 'overview':
             overview.release_notes()
         self._workspace_name = name
-        self.workspace_stack.setCurrentIndex(1 if name == 'sessions' else 0)
         if name == 'overview' and overview is not None:
             self.workspace_stack.setCurrentWidget(overview)
+        else:
+            self.workspace_stack.setCurrentIndex(1 if name == 'sessions' else 0)
         self.chat_workspace_button.setChecked(name == 'chat')
         self.sessions_workspace_button.setChecked(name in ('sessions', 'overview'))
         # Keep the original widgets alive: no reconstruction, scope change, draft,
@@ -121,14 +122,39 @@ class WorkspaceNavigation:
             QApplication.instance().aboutToQuit.connect(worker.close)
         return worker
 
-    def _cancel_session_playback(self):
+    def _create_session_playback(self):
+        from ...audio.playback import SPEED_PREFERENCE
+        from .playback import SessionPlayback
+
+        return SessionPlayback(self._session_playback_worker,
+                               self._get_preference(SPEED_PREFERENCE, 1.0),
+                               self._capture_has_priority)
+
+    def _capture_has_priority(self):
+        manager = getattr(self, 'session_manager', None)
+        session = manager.get_active_session() if manager is not None else None
+        return session is not None and session.status in ('active', 'paused')
+
+    def _playback_views(self):
         overview = getattr(self, 'session_overview', None)
-        player = getattr(overview, 'playback', None)
-        if player is not None:
-            player.cancel()
+        return (getattr(self, '_dock_playback', None), getattr(overview, 'playback', None))
+
+    def _cancel_session_playback(self):
+        for player in self._playback_views():
+            if player is not None:
+                player.cancel()
         worker = getattr(self, '_playback_worker', None)
         if worker is not None:
             worker.cancel()
+
+    def _sync_dock_playback(self, session_id):
+        player = getattr(self, '_dock_playback', None)
+        manager = getattr(self, 'session_manager', None)
+        if player is None or manager is None:
+            return
+        row = manager.db.get_session(session_id) if session_id is not None else None
+        player.bind(session_id, row, self._capture_has_priority(),
+                    lambda: manager._get_session_path(session_id))
 
     def _ask_workspace_session(self):
         item = self.workspace_sessions.currentItem()
@@ -166,6 +192,10 @@ class WorkspaceNavigation:
             state = "Paused" if status == 'paused' else "Recording" if status == 'active' else "Processing"
             text = f"{state} · {session.name} · {self._format_elapsed(elapsed)}"
         self.recording_indicator.setText(text)
+        dock = getattr(self, 'dock_workspace', None)
+        player = getattr(self, '_dock_playback', None)
+        if dock is not None and player is not None and player.isVisible():
+            self._sync_dock_playback(dock.session_id)
 
     def _remember_chat_view(self):
         if not hasattr(self, 'question_input'):
@@ -243,6 +273,7 @@ class WorkspaceNavigation:
         notes = getattr(self, '_workspace_notes', None)
         if notes is not None:
             notes.set_session(session_id)
+        self._sync_dock_playback(session_id)
         dock.set_session(session_id)
 
     def _prepare_reading_row(self, row, role, transcript=False):

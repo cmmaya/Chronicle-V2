@@ -3850,6 +3850,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._inserted_transcript_caption = self._make_inserted_caption(Qt.AlignCenter)
         layout.addWidget(self._inserted_transcript_caption)
 
+        self._dock_playback = self._create_session_playback()
+        layout.addWidget(self._dock_playback)
+
         transcription_view = self._create_transcription_view()
         self._notes_tabs = self._add_transcript_tabs(layout, transcription_view)
         self._notes_tabs.tabBar().hide()
@@ -4170,7 +4173,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     def add_transcription_to_view(self, text: str, source: str, timestamp: str = '',
                                    start_dt=None, end_dt=None, animate: bool = True,
                                    speaker: Optional[int] = None,
-                                   speaker_session_id: Optional[int] = None):
+                                   speaker_session_id: Optional[int] = None,
+                                   playback_session_id: Optional[int] = None,
+                                   audio_file: str = ""):
         """Add a transcription chunk to the pixel transcript window.
 
         Grouped per source (BU103): consecutive chunks with no real pause
@@ -4225,6 +4230,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         )
         if editable_speaker:
             self._add_speaker_label(row, speaker_session_id, speaker, tag[0], align)
+        player = getattr(self, '_dock_playback', None)
+        if player is not None and playback_session_id is not None and start_dt is not None:
+            self._attach_transcript_play_action(row, player, playback_session_id,
+                                                start_dt, audio_file)
         row.setProperty('source', key)
         row.setProperty('find_text', f"{display_source}: {text}")
         row.setToolTip(timestamp or '')
@@ -4251,6 +4260,40 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         }
         if animate:
             self._play_transcript_fade(row)
+
+    def _attach_transcript_play_action(self, row, player, session_id, start, chunk):
+        time_row = row.layout().itemAt(0).layout()
+        if time_row is None:
+            return
+        time_label = time_row.itemAt(0).widget() or time_row.itemAt(1).widget()
+        timestamp = start.timestamp()
+        button = QToolButton(row)
+        button.setObjectName("TranscriptPlayTimestamp")
+        button.setFont(time_label.font())
+        button.setText(f"▶  {start:%H:%M:%S}")
+        label = f"Play from {start:%H:%M:%S}"
+        button.setToolTip(label)
+        button.setAccessibleName(label)
+        button.setFocusPolicy(Qt.StrongFocus)
+        color = theme.hex("#BFD2FF") if theme.is_pixel() else theme.semantic("focus")
+        hover = theme.hex("#274F9B") if theme.is_pixel() else theme.semantic("hover")
+        button.setStyleSheet(theme.NATIVE_QSS + f"""
+            QToolButton#TranscriptPlayTimestamp {{
+                color: {color}; background: transparent; border: 1px solid transparent;
+                border-radius: 4px; padding: 0 3px;
+            }}
+            QToolButton#TranscriptPlayTimestamp:hover {{ background: {hover}; }}
+            QToolButton#TranscriptPlayTimestamp:focus {{ border-color: {color}; }}
+            QToolButton#TranscriptPlayTimestamp:disabled {{ color: {hover}; }}
+        """)
+        button.setFixedSize(max(105, button.sizeHint().width() + 9), 22)
+        button.setEnabled(player.seek.isEnabled())
+        player.availableChanged.connect(button.setEnabled)
+        button.clicked.connect(lambda: player.play_timestamp(timestamp, chunk)
+                               if player.session_id == session_id else None)
+        time_row.replaceWidget(time_label, button)
+        time_label.hide()
+        time_label.deleteLater()
 
     def _play_transcript_fade(self, row: QWidget):
         """Brief opacity fade-in on a freshly inserted bubble row (BU103).
@@ -4739,6 +4782,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 self.add_transcription_to_view(
                     text, source, time_str, start_dt=start_dt, end_dt=end_dt, animate=False,
                     speaker=speaker, speaker_session_id=record.speaker_session_id,
+                    playback_session_id=session_id, audio_file=transcript.get('audio_file') or "",
                 )
             
             logger.info(f"Loaded {len(sorted_transcripts)} transcripts for session {session_id}")
@@ -5975,9 +6019,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if changes.keys() & {"home_display_name", "home_greeting"}:
             self._refresh_home_greeting()
         if "session_playback_speed" in changes:
-            player = getattr(getattr(self, "session_overview", None), "playback", None)
-            if player is not None:
-                player.set_default_speed(prefs["session_playback_speed"])
+            for player in self._playback_views():
+                if player is not None:
+                    player.set_default_speed(prefs["session_playback_speed"])
         if "reduced_motion" in changes:
             theme.set_reduced_motion(prefs["reduced_motion"])
         if "companion_on_top" in changes and self._companion_window is not None:

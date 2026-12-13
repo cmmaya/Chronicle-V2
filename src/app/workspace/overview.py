@@ -10,8 +10,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
 from .. import theme
 from ..settings_dialog import _Scrim
 from ..ui_kit.editorial import editorial_action, editorial_font, outline_icon
-from ...audio.playback import SPEED_PREFERENCE
-from .playback import SessionPlayback, transcript_html
+from .playback import transcript_html
 
 
 _NO_DOCUMENTS = 'No documents yet. Open Documents to manage this session’s files.'
@@ -365,7 +364,8 @@ class SessionOverview(QWidget):
         busy = active is not None and active.status in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
         player = getattr(self, 'playback', None)
         if player is not None:
-            player.set_availability(row, busy)
+            manager, sid = self.host.session_manager, self.sid
+            player.bind(sid, row, busy, lambda: manager._get_session_path(sid))
         if row is None:
             self.record_button.hide()
             return
@@ -495,12 +495,7 @@ class SessionOverview(QWidget):
             browser.setStyleSheet(theme.NATIVE_QSS + f'QTextBrowser {{ background: {theme.semantic("canvas")}; color: {theme.semantic("text")}; border: none; padding: 22px; font-size: 15px; }}')
             if name == 'Summary': browser.setMarkdown(self.source_text(name))
             else:
-                manager, sid = self.host.session_manager, self.sid
-                self.playback = SessionPlayback(
-                    self.host._session_playback_worker(),
-                    lambda: manager._get_session_path(sid),
-                    self.host._get_preference(SPEED_PREFERENCE, 1.0),
-                )
+                self.playback = self.host._create_session_playback()
                 layout.addWidget(self.playback)
                 self.refresh_recording()
                 browser.setOpenLinks(False)

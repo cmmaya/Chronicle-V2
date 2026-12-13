@@ -4,7 +4,7 @@ import json
 import os
 from datetime import datetime, timedelta
 from threading import Event
-from time import monotonic
+from time import monotonic, sleep
 from types import SimpleNamespace
 
 import numpy as np
@@ -15,7 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QTextBrowser
+from PySide6.QtWidgets import QApplication, QTextBrowser
 
 from src.app.workspace import playback as ui
 from src.audio import playback
@@ -170,7 +170,8 @@ def test_device_error_is_actionable(tmp_path):
 def wait_for(predicate, timeout=2):
     deadline = monotonic() + timeout
     while not predicate() and monotonic() < deadline:
-        QTest.qWait(10)
+        QApplication.processEvents()
+        sleep(0.005)
     assert predicate()
 
 
@@ -261,13 +262,13 @@ def test_long_decode_does_not_block_qt_and_session_switch_cancels(host, app, mon
         assert release.wait(5)
         return original(segment, *args, **kwargs)
 
-    monkeypatch.setattr(Segment, "read", slow_read)
     monkeypatch.setattr(ui, "play_timeline", lambda timeline, job, speed: playback.play_timeline(
         timeline, job, speed, lambda: output))
     overview.open_source("Transcript")
     player = overview.playback
     wait_for(player.play.isEnabled)
     assert player.time.text() == "0:00 / 3:00:01"
+    monkeypatch.setattr(Segment, "read", slow_read)
     player.seek.setValue(10800000)
     player.play.click()
     wait_for(entered.is_set)
@@ -283,3 +284,114 @@ def test_long_decode_does_not_block_qt_and_session_switch_cancels(host, app, mon
         release.set()
     wait_for(job.result.done)
     assert output.closed and not output.pcm
+
+
+def test_waveform_samples_real_audio_and_keeps_gaps(tmp_path):
+    chunk(tmp_path, "mic", 0, tone(440, 0.08))
+    chunk(tmp_path, "system", 4, tone(680, 0.60))
+    cancelled = Event()
+    timeline, peaks = playback.load_recording(tmp_path, cancelled)
+    assert timeline.duration == 5
+    assert len(peaks) == 180
+    assert max(peaks[:36]) == pytest.approx(0.08, abs=0.001)
+    assert max(peaks[36:144]) == 0
+    assert max(peaks[144:]) == pytest.approx(0.60, abs=0.001)
+    cancelled.set()
+    assert playback.waveform_envelope(timeline, cancelled) == ()
+
+
+def test_docked_player_survives_layouts_and_cancels_on_switch(host, app, monkeypatch, tmp_path):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtWidgets import QToolButton
+
+    overview, path = setup_overview(host, app, monkeypatch, tmp_path)
+    chunk(path, "mic", 0, tone(440))
+    later = chunk(path, "system", 4, tone(680))
+    host.session_manager.db.add_transcript(
+        overview.sid, START + timedelta(seconds=4), "Seek in the dock", "system",
+        audio_file=f"system/{later.name}",
+    )
+    starts, release = [], Event()
+
+    def play(_timeline, job, speed):
+        starts.append(job.position)
+        assert release.wait(5)
+
+    monkeypatch.setattr(ui, "play_timeline", play)
+    host._show_workspace("chat")
+    host._select_session_by_id(overview.sid)
+    dock = host.dock_workspace
+    player = host._dock_playback
+    assert dock.apply(["Chat", "Transcript"])
+    wait_for(player.play.isEnabled)
+    assert player.title.toolTip() == "Playback fixture"
+    assert player.seek.peaks and max(player.seek.peaks) > 0
+    assert not starts
+    assert dock.apply(["Transcript"])
+    wait_for(player.isVisible)
+    assert host._dock_playback is player
+    QTest.mouseClick(player.seek, Qt.LeftButton,
+                     pos=QPoint(player.seek.width() // 2, player.seek.height() // 2))
+    assert player.seek.value() == pytest.approx(2500, abs=30)
+    QTest.keyClick(player.seek, Qt.Key_Left)
+    assert player.seek.value() == 0
+    QTest.keyClick(player.seek, Qt.Key_Right)
+    assert player.seek.value() == 5000
+    assert not starts
+
+    marker = next(button for button in host.right_shell.findChildren(QToolButton)
+                  if button.accessibleName().startswith("Play from"))
+    manager = host.session_manager
+    manager.start_session("Live capture")
+    marker.click()  # Guard immediately, before the next UI refresh.
+    assert not starts and not marker.isEnabled()
+    assert "Stop the current recording" in player.status.text()
+    assert manager.current is not None and not manager.stops
+    manager.stop_session()
+    host._refresh_recording_indicator()
+    wait_for(marker.isEnabled)
+    marker.click()
+    wait_for(lambda: starts == [4])
+    job = player._job
+    try:
+        other = host.session_manager.db.create_session("Other audio", START, status="completed")
+        host._select_session_by_id(other)
+        assert job.cancelled.is_set()
+        assert player.session_id == other
+        assert player.title.toolTip() == "Other audio"
+        assert not player.seek.peaks
+    finally:
+        release.set()
+    wait_for(lambda: "No saved audio" in player.status.text())
+    assert starts == [4]
+
+
+def test_docked_waveform_load_cancels_when_hidden(host, app, monkeypatch, tmp_path):
+    overview, path = setup_overview(host, app, monkeypatch, tmp_path)
+    chunk(path, "mic", 0, tone(440))
+    entered, release = Event(), Event()
+    actual = playback.waveform_envelope
+
+    def delayed(timeline, cancelled):
+        entered.set()
+        assert release.wait(5)
+        return actual(timeline, cancelled)
+
+    monkeypatch.setattr(playback, "waveform_envelope", delayed)
+    host._show_workspace("chat")
+    assert host.dock_workspace.apply(["Transcript"])
+    player = host._dock_playback
+    wait_for(entered.is_set)
+    job = player._job
+    try:
+        assert "Checking saved audio" in player.status.text()
+        host._show_workspace("overview")
+        assert job.cancelled.is_set()
+        assert not player.isVisible()
+    finally:
+        release.set()
+    wait_for(job.result.done)
+    overview.open_source("Transcript")
+    wait_for(overview.playback.play.isEnabled)
+    assert overview.playback.seek.peaks
+    assert type(player) is type(overview.playback)

@@ -143,6 +143,59 @@ def load_timeline(session_path, cancelled):
         raise PlaybackError(UNREADABLE_AUDIO) from exc
 
 
+
+def waveform_envelope(timeline, cancelled, bars=180):
+    """Read representative audio peaks in fixed timeline bins.
+
+    Bound sampling per bin for long sessions. Intersect each bin with the
+    recordings first so timestamp gaps stay silent even in a sparse session.
+    """
+    bars = min(bars, timeline.frames)
+    if not bars:
+        return ()
+    peaks = []
+    dense = timeline.frames // bars <= SAMPLE_RATE // 20
+    buffer = np.empty(0, dtype=np.float32)
+    buffer_start = 0
+    for index in range(bars):
+        if cancelled.is_set():
+            return ()
+        first = index * timeline.frames // bars
+        last = (index + 1) * timeline.frames // bars
+        if dense:
+            if last > buffer_start + len(buffer):
+                buffer_start = first
+                buffer = timeline.read(first, min(timeline.frames, first + SAMPLE_RATE // 2), cancelled)
+            samples = buffer[first - buffer_start:last - buffer_start]
+        else:
+            # Sample the largest recorded interval in a wide bin.
+            region = (0, 0)
+            for track in timeline.tracks:
+                start = bisect_right(track.ends, first)
+                for clip_index in range(start, len(track.clips)):
+                    if cancelled.is_set():
+                        return ()
+                    clip = track.clips[clip_index]
+                    if clip.first >= last:
+                        break
+                    begin, end = max(first, clip.first), min(last, clip.last)
+                    if end - begin > region[1] - region[0]:
+                        region = (begin, end)
+            begin, end = region
+            samples = ()
+            if end > begin:
+                length = min(end - begin, SAMPLE_RATE // 20)
+                middle = (begin + end - length) // 2
+                samples = timeline.read(middle, middle + length, cancelled)
+        peaks.append(min(1.0, float(np.max(np.abs(samples)))) if len(samples) else 0.0)
+    return tuple(peaks)
+
+def load_recording(session_path, cancelled):
+    timeline = load_timeline(session_path, cancelled)
+    if timeline is None:
+        return None, ()
+    return timeline, waveform_envelope(timeline, cancelled)
+
 def system_output():
     import sounddevice as sd
 
