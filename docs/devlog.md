@@ -2822,3 +2822,13 @@ remains pending.
   collection error. The extra failure is BU243's assertion that Scope
   contains exactly two choices, which predates BU253's Choose folders entry.
 - Owner desktop checks are in the BU253 spec.
+
+## 2026-12-13 — BU253 final compatibility check
+
+Updated BU243’s superseded two-choice Scope assertion to include BU253’s
+explicit folder choice, retaining its current-session and audio-layout checks.
+Added that narrow test maintenance to BU253’s Allowed Files. Combined BU243,
+BU250, BU253 and BU254 verification passed 32 tests with 2 render skips using
+offscreen Qt and a temporary ALSA null device. This resolves the additional
+legacy assertion reported by BU253; the earlier full-suite baseline limitations
+remain recorded above.

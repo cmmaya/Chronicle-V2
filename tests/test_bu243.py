@@ -239,11 +239,11 @@ def test_render_workspace(host, app):
     save('cleared-session')
 
 
-def test_scope_has_two_choices_and_audio_below_scope(host, app):
+def test_scope_has_folder_choice_and_audio_below_scope(host, app):
     from PySide6.QtWidgets import QComboBox
     host.session_manager.db.create_folder('Scope must stay simple')
     host._refresh_folder_scope_items()
-    assert [host.scope_combo.itemData(i) for i in range(host.scope_combo.count())] == ['current', 'any']
+    assert [host.scope_combo.itemData(i) for i in range(host.scope_combo.count())] == ['current', 'any', 'folders']
     select_session(host)
     assert host.scope_combo.itemText(0) == 'Current session'
     grid = host.workspace_header.layout()
