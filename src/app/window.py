@@ -13,6 +13,7 @@ from PySide6.QtCore import (Qt, QTimer, Slot, QThread, Signal,
                              QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData, QTranslator, QSignalBlocker)
 from PySide6.QtGui import (QAction, QPixmap, QColor, QIcon, QShortcut, QKeySequence, QFont)
 from typing import Optional, Callable
+from copy import copy
 from dataclasses import dataclass
 from functools import partial
 import hashlib
@@ -101,7 +102,7 @@ from .settings_dialog import (
 from ..export import exporter
 from .calendar_dialog import DueDateSender
 from ..calendar_sync.due_dates import parse_due_date_entries
-from .notepad import DEFAULT_HOTKEY, NotesAssistantService, SessionGlobalHotkey, SessionNotepad
+from .notepad import DEFAULT_HOTKEY, SessionGlobalHotkey, SessionNotepad
 from .study_dialog import StudyDialog, add_study_settings  # BU199
 from .companion import CompanionBridge, CompanionWindow  # BU223
 from .companion.window import ON_TOP_PREF as COMPANION_ON_TOP_PREF  # BU223
@@ -339,6 +340,10 @@ class AssistantQueryThread(QThread):
         import asyncio
 
         agent_id = self._effective_agent_id()
+        # Other assistant tasks can use the desktop service while a folder
+        # question runs. Give this request its own retrieval state.
+        service = (copy(self.assistant_service) if isinstance(self.folder_id, tuple)
+                   else self.assistant_service)
         streamed = []
 
         def on_delta(text):
@@ -346,10 +351,12 @@ class AssistantQueryThread(QThread):
             self.delta_signal.emit("".join(streamed))
 
         async def run_query():
+            if isinstance(self.folder_id, tuple) and not folder_session_ids(service._db, self.folder_id):
+                return AnswerResponse(success=True, answer="The selected folders contain no sessions.")
             folder = {} if self.folder_id is None else {"folder_id": self.folder_id}
             if self.sources is not None:
                 folder["sources"] = tuple(self.sources)
-            return await self.assistant_service.ask_async(
+            return await service.ask_async(
                 **folder,
                 question=self.question,
                 agent_id=agent_id,
@@ -984,6 +991,9 @@ class FolderSidebar(QListWidget):
 from .workspace import WorkspaceNavigation, WorkspaceSidebar, semantic_icon
 from .ui_kit.editorial import ResponsiveActionRow, editorial_action, editorial_font
 from .workspace.docking import DockWorkspace
+from .workspace.folder_scope import FolderScopeAssistant, choose_folders
+from ..assistant.service import AnswerResponse
+from ..search.folders import folder_names, folder_session_ids, keyword_rows
 
 
 class MainWindow(WorkspaceNavigation, QMainWindow):
@@ -1332,7 +1342,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self.session_manager.check_compact_model()  # BU182: first-run accuracy check
 
             # Initialize Assistant Answer Service
-            self.assistant_service = NotesAssistantService(
+            self.assistant_service = FolderScopeAssistant(
                 db=self.session_manager.db, follow_session_language=True
             )
             self._register_answer_modes()
@@ -2595,7 +2605,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             return
 
         values = {
-            'assistant_scope': self.scope_combo.currentData(),
+            'assistant_scope': ('any' if self.scope_combo.currentData() == 'folders'
+                                else self.scope_combo.currentData()),
             'selected_session_id': self._selected_session_id,
         }
         if values == getattr(self, '_saved_session_scope', None):
@@ -2612,7 +2623,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         prefs = self._read_preferences()
         scope = prefs.get('assistant_scope')
         self._refresh_folder_scope_items()
-        if scope not in ('current', 'any') and self.scope_combo.findData(scope) < 0:
+        if scope not in ('current', 'any'):
             scope = 'any'
 
         try:
@@ -3414,6 +3425,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.scope_combo.setCurrentIndex(1)
         self._refresh_folder_scope_items()
         self.scope_combo.currentIndexChanged.connect(self._on_scope_changed)
+        self.scope_combo.activated.connect(self._activate_folder_scope)
         self.scope_combo.setMinimumHeight(46 if theme.is_pixel() else 40)
         self.scope_combo.setMinimumWidth(140)
         self.scope_combo.setMaximumWidth(210)
@@ -4576,6 +4588,12 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 finally:
                     self._scope_sync_guard = False
 
+        if scope_value in ('current', 'any'):
+            self._folder_scope_previous = scope_value
+            self._folder_scope_ids = ()
+            if self.scope_combo.findData('folders') >= 0:
+                self._refresh_folder_scope_items()
+
         # Skip transcript reload when triggered from _clear_scope (it handles that itself)
         if getattr(self, '_clearing_scope', False):
             self._update_scope_label()
@@ -4588,7 +4606,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             # Load transcripts from the current/active session
             # Allow live transcriptions to be shown (use allow_live=True)
             self._load_session_transcripts_for_current_session(allow_live=True)
-        elif scope_value == 'any' or scope_folder_id(scope_value) is not None:
+        elif scope_value in ('any', 'folders'):
             # Any Session scope doesn't pin a session name in the search bar
             if getattr(self, '_search_input_shows_session', False):
                 self._search_input_shows_session = False
@@ -6079,6 +6097,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     
     def _on_ask_clicked(self):
         """Handle the Ask button click - wires to AssistantAnswerService."""
+        if not self.ask_button.isEnabled():
+            return
         # Get the question from the input
         question = self.question_input.toPlainText().strip()
         
@@ -6140,9 +6160,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._last_scope_marker = self._scope_marker_text(
             explicit_scope, selected_session_id or active_session_id
         )
-        folder_id = scope_folder_id(scope_value)  # BU190
+        folder_id = self._active_folder_scope()
         if folder_id is not None:
-            self._last_scope_marker = f"Folder — {self.scope_combo.currentText()[len('Folder: '):]}"
+            self._last_scope_marker = self._folder_filter_text(folder_id)
 
         # Disable the Ask button while processing
         self.ask_button.setEnabled(False)
@@ -6165,7 +6185,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         explicit_scope: str,
         active_session_id: Optional[int],
         selected_session_id: Optional[int],
-        folder_id: Optional[int] = None,
+        folder_id: Optional[tuple[Optional[int], ...]] = None,
     ):
         """Execute the assistant query in a background thread."""
         # Wait for any previous thread to finish before starting a new one
@@ -6712,8 +6732,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 self._scope_label.setStyleSheet("color: #0078d4; font-weight: bold;")
                 self._scope_label.setVisible(True)
             else:
-                folder = scope_folder_id(scope_value)
-                detail = self.scope_combo.currentText() if folder is not None else "Any session"
+                folder_ids = self._active_folder_scope()
+                detail = self._folder_filter_text(folder_ids) if folder_ids else "Any session"
                 self._scope_label.setText(f"Scope: {detail}")
                 self._scope_label.setVisible(True)
             self._scope_label.setToolTip(self._scope_label.text())
@@ -7599,24 +7619,44 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._on_status_update("The session started, but it could not be added to the folder. "
                                    "Move it from All Sessions.", is_error=True)
 
+    def _active_folder_scope(self):
+        if self.scope_combo.currentData() == 'folders':
+            return getattr(self, '_folder_scope_ids', ())
+        return None
+
+    def _folder_filter_text(self, folder_ids):
+        if folder_ids:
+            return "Folders: " + ", ".join(folder_names(self._list_folders(), folder_ids))
+        return "Choose folders…"
+
+    def _activate_folder_scope(self, _index):
+        folder_ids = self._active_folder_scope()
+        if folder_ids is None:
+            return
+        selected = choose_folders(self, self._list_folders(), folder_ids)
+        if selected is not None:
+            self._folder_scope_ids = selected
+            self._refresh_folder_scope_items()
+        elif not folder_ids:
+            previous = getattr(self, '_folder_scope_previous', 'any')
+            self.scope_combo.setCurrentIndex(self.scope_combo.findData(previous))
+
     def _refresh_folder_scope_items(self):
-        """Keep scope limited to current session or any session."""
-        main = getattr(self, 'scope_combo', None)
-        combos = [main, getattr(self, '_detached_scope_combo', None)]
-        for combo in combos:
+        folder_ids = getattr(self, '_folder_scope_ids', ())
+        label = self._folder_filter_text(folder_ids)
+        for combo in (getattr(self, 'scope_combo', None),
+                      getattr(self, '_detached_scope_combo', None)):
             if combo is None:
                 continue
-            current = combo.currentData()
-            combo.blockSignals(True)
-            try:
-                while combo.count() > 2:
-                    combo.removeItem(combo.count() - 1)
-                index = combo.findData(current) if current is not None else -1
-                combo.setCurrentIndex(index if index >= 0 else 1)
-            finally:
-                combo.blockSignals(False)
-            if combo is main and combo.currentData() != current:
-                self._on_scope_changed(combo.currentIndex())
+            index = combo.findData('folders')
+            if index < 0:
+                combo.addItem(label, 'folders')
+                index = combo.findData('folders')
+            combo.setItemText(index, label)
+            combo.setItemData(index, label, Qt.ToolTipRole)
+            combo.setToolTip(label if combo.currentData() == 'folders' else "")
+        if folder_ids:
+            self._update_scope_label()
 
     def _session_tag_map(self) -> dict:
         """{session id: [tag, ...]} for every tagged session, in one query."""
@@ -7744,6 +7784,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             logger.error(f"Failed to delete folder: {e}")
             QMessageBox.warning(parent, "Delete Folder", "Could not delete the folder. Try again.")
             return False
+        self._folder_scope_ids = tuple(
+            None if folder_id == folder['id'] else folder_id
+            for folder_id in getattr(self, '_folder_scope_ids', ())
+        )
         self._on_folders_changed()
         return True
 
@@ -8926,7 +8970,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         stamp = f"{dt:%b} {dt.day}" if dt.year == datetime.now().year else f"{dt:%b} {dt.day}, {dt.year}"
         return f"{stamp} · {dt:%H:%M}"
 
-    def _search_hits(self, query: str) -> dict:
+    def _search_hits(self, query: str, folder_ids=None) -> dict:
         """Run ``query`` against transcripts, summaries and chats.
 
         Returns ``{kind: [hit, ...]}`` where each hit is a display-ready dict
@@ -8936,7 +8980,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         terms = FindController.parse_terms(query)
         hits = {kind: [] for kind in self._SEARCH_LIMITS}
 
-        for r in db.search_transcripts(query, limit=self._SEARCH_LIMITS["transcript"]):
+        transcripts, summaries, chats = keyword_rows(db, query, self._SEARCH_LIMITS, folder_ids)
+        for r in transcripts:
             ts = r.get("timestamp") or 0
             source = {"mic": "Mic", "microphone": "Mic", "inserted": "Text"}.get(
                 r.get("source"), "System")
@@ -8957,7 +9002,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             })
 
         seen_sessions = set()
-        for r in db.search_summaries(query, limit=self._SEARCH_LIMITS["summary"]):
+        for r in summaries:
             session_id = r.get("session_id")
             if session_id in seen_sessions:  # newest summary per session only
                 continue
@@ -8973,7 +9018,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 "session_name": name,
             })
 
-        for r in db.search_conversations(query, limit=self._SEARCH_LIMITS["chat"]):
+        for r in chats:
             count = r.get("match_count") or 0
             meta = self._search_when(r.get("updated_at"))
             if count:
@@ -9034,6 +9079,41 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         query_input.setClearButtonEnabled(True)
         query_input.addAction(self._make_icon("icon_search_dark.svg"), QLineEdit.LeadingPosition)
         layout.addWidget(query_input)
+
+        folder_ids = self._active_folder_scope()
+        filter_row = QHBoxLayout()
+        folder_filter = QPushButton()
+        folder_filter.setAccessibleName("Choose search folders")
+        clear_folders = QPushButton("Clear folder filter")
+        filter_row.addWidget(folder_filter)
+        filter_row.addWidget(clear_folders)
+        filter_row.addStretch()
+        layout.addLayout(filter_row)
+
+        def show_filter():
+            label = self._folder_filter_text(folder_ids)
+            folder_filter.setText(folder_filter.fontMetrics().elidedText(
+                label, Qt.ElideRight, 360))
+            folder_filter.setToolTip(label)
+            clear_folders.setVisible(folder_ids is not None)
+
+        def edit_filter():
+            nonlocal folder_ids
+            selected = choose_folders(dialog, self._list_folders(), folder_ids or ())
+            if selected is not None:
+                folder_ids = selected
+                show_filter()
+                run_search()
+
+        def clear_filter():
+            nonlocal folder_ids
+            folder_ids = None
+            show_filter()
+            run_search()
+
+        folder_filter.clicked.connect(edit_filter)
+        clear_folders.clicked.connect(clear_filter)
+        show_filter()
 
         chip_row = QHBoxLayout()
         chip_row.setSpacing(8)
@@ -9208,6 +9288,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                     f"Type at least {self._SEARCH_MIN_CHARS} letters" if state['short'] else ""
                 )
                 render_start()
+            elif state['loading']:
+                count_label.setText("Searching…")
             elif state['error']:
                 count_label.setText("")
                 add_message(f"Search failed: {state['error']}")
@@ -9255,8 +9337,13 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             if state['cards']:
                 select(0, reveal=False)
 
+        search_request = 0
+
         def run_search():
+            nonlocal search_request
             debounce.stop()
+            search_request += 1
+            request = search_request
             query = " ".join(query_input.text().split())
             state['short'] = 0 < len(query.replace(" ", "")) < self._SEARCH_MIN_CHARS
             if state['short']:
@@ -9264,14 +9351,35 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             state['query'] = query
             state['error'] = None
             state['hits'] = {kind: [] for kind in self._SEARCH_LIMITS}
-            if query:
-                try:
-                    state['hits'] = self._search_hits(query)
-                except Exception as e:  # noqa: BLE001
-                    logger.error(f"Search dialog query failed: {e}")
-                    state['error'] = str(e)
+            state['loading'] = bool(query)
             refresh_chips()
             render()
+            if not query:
+                return
+
+            selected = folder_ids
+            def complete(hits, error):
+                if request != search_request:
+                    return
+                state['loading'] = False
+                if error is None:
+                    state['hits'] = hits
+                else:
+                    logger.error("Search dialog query failed: %s", error)
+                    state['error'] = str(error)
+                refresh_chips()
+                render()
+                if state.get('open_request') == request:
+                    open_selected()
+
+            def search():
+                if request == search_request:
+                    return (self._search_hits(query) if selected is None
+                            else self._search_hits(query, selected))
+
+            self.session_manager.submit_job(
+                "search content", search,
+                lambda hits, error: self._post_to_ui(lambda: complete(hits, error)))
 
         def run_now(query):
             query_input.blockSignals(True)
@@ -9307,6 +9415,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         def open_selected():
             if debounce.isActive():
                 run_search()
+            if state['loading']:
+                state['open_request'] = search_request
+                return
             if 0 <= state['selected'] < len(state['cards']):
                 open_hit(state['cards'][state['selected']][1])
 
@@ -9338,6 +9449,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         query_input.installEventFilter(query_keys)
 
         def on_text_changed(text):
+            nonlocal search_request
+            search_request += 1
             if len("".join(text.split())) >= self._SEARCH_MIN_CHARS:
                 debounce.start()
             else:
@@ -9349,6 +9462,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         close_btn.clicked.connect(dialog.reject)
 
         def on_finished(_result):
+            nonlocal search_request
+            search_request += 1
             debounce.stop()
             self._search_window_size = dialog.size()
 
@@ -9468,7 +9583,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             )
         # Preserve the current selection from main window
         self._detached_scope_combo.setCurrentIndex(self.scope_combo.currentIndex())
-        self._refresh_folder_scope_items()  # BU190: disabled hint item, tooltips
+        self._refresh_folder_scope_items()
+        self._detached_scope_combo.activated.connect(self._activate_folder_scope)
         # Sync scope changes back to main window (guarded against signal recursion)
         self._detached_scope_combo.currentIndexChanged.connect(
             self._on_detached_scope_changed
@@ -9579,6 +9695,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     
     def _on_detached_ask_clicked(self):
         """Handle the Ask button click in the detached assistant window."""
+        if not self.ask_button.isEnabled() or not self._detached_ask_button.isEnabled():
+            return
         # Get the question from the detached input
         question = self._detached_question_input.toPlainText().strip()
         
@@ -9641,14 +9759,21 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._last_scope_marker = self._scope_marker_text(
             explicit_scope, selected_session_id or active_session_id
         )
-        folder_id = scope_folder_id(scope_value)  # BU190
+        folder_id = self._active_folder_scope()
         if folder_id is not None:
-            self._last_scope_marker = f"Folder — {self._detached_scope_combo.currentText()[len('Folder: '):]}"
+            self._last_scope_marker = self._folder_filter_text(folder_id)
 
         # Disable the Ask button while processing
         self._detached_ask_button.setEnabled(False)
         self._add_message_to_conversation('assistant', "Thinking...")
         
+        if folder_id is not None:
+            self.ask_button.setEnabled(False)
+            self._run_assistant_query(question, agent_id, explicit_scope,
+                                      active_session_id, selected_session_id, folder_id)
+            self._assistant_thread.finished.connect(self._enable_detached_ask)
+            return
+
         # Run the assistant service call in the background
         QTimer.singleShot(50, lambda: self._run_detached_assistant_query(
             question=question,
@@ -9657,9 +9782,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             active_session_id=active_session_id,
             selected_session_id=selected_session_id,
             conversation_id=self._current_conversation_id,
-            folder_id=folder_id,
         ))
-    
+
+    def _enable_detached_ask(self):
+        self._detached_ask_button.setEnabled(True)
+
     def _run_detached_assistant_query(
         self,
         question: str,
@@ -9668,13 +9795,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         active_session_id: Optional[int],
         selected_session_id: Optional[int],
         conversation_id: Optional[int],
-        folder_id: Optional[int] = None,
     ):
-        """Execute the assistant query in the background for detached window."""
+        """Execute the detached assistant's current/any session query."""
         try:
             # Call the assistant service
             response = self.assistant_service.ask(
-                **({} if folder_id is None else {"folder_id": folder_id}),
                 question=question,
                 agent_id=agent_id,
                 explicit_scope=explicit_scope,
