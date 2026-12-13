@@ -289,4 +289,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | [BU255](BU255.md) | Teal main workspace and shared-control refinement (held until explicit start) | Pending | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
 
-| [BU257](BU257.md) | Transcript playback visibility and responsiveness repair | Pending | BU250, BU243, BU245 | None |
+| [BU257](BU257.md) | Transcript playback visibility and responsiveness repair | In Progress (Lane A) | BU250, BU243, BU245 | None |
