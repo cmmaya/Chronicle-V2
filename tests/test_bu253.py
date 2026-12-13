@@ -165,18 +165,18 @@ def test_search_dialog_apply_and_clear(host, app, monkeypatch):
             query.setText("keyword")
             select.click()
             QTest.qWait(150)
-            observations.append((select.text(), clear.isVisible(), scopes[-1:]))
+            observations.append((select.text(), clear.isVisible(), scopes[-1:], host._active_folder_scope()))
             clear.click()
             QTest.qWait(150)
-            observations.append((select.text(), clear.isVisible(), scopes[-1:]))
+            observations.append((select.text(), clear.isVisible(), scopes[-1:], host._active_folder_scope()))
         finally:
             dialog.reject()
 
     QTimer.singleShot(0, exercise)
     host._open_search_dialog()
     assert observations == [
-        ("Folders: Research", True, [(folder,)]),
-        ("Choose folders…", False, [None]),
+        ("Folders: Research", True, [(folder,)], (folder,)),
+        ("Choose folders…", False, [None], None),
     ]
 
 

@@ -7635,11 +7635,15 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             return
         selected = choose_folders(self, self._list_folders(), folder_ids)
         if selected is not None:
-            self._folder_scope_ids = selected
-            self._refresh_folder_scope_items()
+            self._set_folder_scope(selected)
         elif not folder_ids:
             previous = getattr(self, '_folder_scope_previous', 'any')
             self.scope_combo.setCurrentIndex(self.scope_combo.findData(previous))
+
+    def _set_folder_scope(self, folder_ids):
+        self._folder_scope_ids = folder_ids
+        self.scope_combo.setCurrentIndex(self.scope_combo.findData('folders'))
+        self._refresh_folder_scope_items()
 
     def _refresh_folder_scope_items(self):
         folder_ids = getattr(self, '_folder_scope_ids', ())
@@ -9102,12 +9106,14 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             selected = choose_folders(dialog, self._list_folders(), folder_ids or ())
             if selected is not None:
                 folder_ids = selected
+                self._set_folder_scope(selected)
                 show_filter()
                 run_search()
 
         def clear_filter():
             nonlocal folder_ids
             folder_ids = None
+            self._clear_scope()
             show_filter()
             run_search()
 
