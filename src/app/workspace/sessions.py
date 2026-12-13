@@ -192,7 +192,7 @@ class SessionTile(QWidget):
         menu.deleteLater()
 
     def set_selected(self, selected):
-        self.setStyleSheet(f'QWidget#SessionTile {{ background: {theme.semantic("surface" if selected else "canvas")}; border: {2 if selected else 1}px solid {theme.semantic("focus" if selected else "border")}; border-radius: 4px; }}')
+        self.setStyleSheet(f'QWidget#SessionTile {{ background: {theme.semantic("surface" if selected else "canvas")}; border: {2 if selected else 1}px solid {theme.semantic("focus" if selected else "border")}; border-radius: 9px; }}')
 
     def set_meta(self, text):
         day = self.explorer.host._session_day_label(self.session.get('start_time'))

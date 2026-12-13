@@ -78,3 +78,8 @@ hierarchy, content clipping, scope alignment, neutral answers and toolbar-only t
 Static previews cannot verify real keyboard navigation, screen readers, resizing,
 Windows font fallback or reduced motion. Those manual checks belong to implementing
 BUs, not unperformed owner checks recorded as complete here.
+
+BU254 adds six `overview_*` surface roles for Overview cards in Light and
+Dark. Editorial headings prefer Georgia, Liberation Serif, then DejaVu Serif.
+Heading sizes are based on the current Qt font size. The rest of the
+workspace uses the normal application typography.

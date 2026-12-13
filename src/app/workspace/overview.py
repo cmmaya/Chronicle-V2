@@ -3,13 +3,13 @@ from datetime import datetime
 import re
 from ..session import Session
 from PySide6.QtCore import Qt, QEvent, QTimer, QSize
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QBoxLayout,
     QLabel, QPushButton, QToolButton, QMenu, QTextEdit, QTextBrowser, QScrollArea,
     QStackedWidget, QFrame, QListWidget, QListWidgetItem, QDialog, QInputDialog,
-    QGraphicsDropShadowEffect, QApplication, QMessageBox)
+    QApplication, QMessageBox)
 from .. import theme
 from ..settings_dialog import _Scrim
+from ..ui_kit.editorial import editorial_action, editorial_font
 
 
 def label(text, style=''):
@@ -18,6 +18,25 @@ def label(text, style=''):
     widget.setWordWrap(True)
     widget.setStyleSheet(theme.NATIVE_QSS + 'QLabel { background: transparent; ' + style + '}')
     return widget
+
+
+def heading(text, scale=2.15):
+    widget = label(text)
+    editorial_font(widget, scale)
+    return widget
+
+
+def overview_surface(role):
+    frame = QFrame()
+    frame.setObjectName('OverviewCard')
+    frame.setStyleSheet(
+        f'QFrame#OverviewCard {{ background: {theme.semantic("overview_" + role)};'
+        ' border: none; border-radius: 18px; }'
+    )
+    layout = QVBoxLayout(frame)
+    layout.setContentsMargins(24, 20, 24, 22)
+    layout.setSpacing(9)
+    return frame, layout
 
 
 def activity(row):
@@ -118,8 +137,11 @@ class SessionOverview(QWidget):
         self._opener = None
         self._restore_focus = QTimer(self, singleShot=True, interval=0)
         self._restore_focus.timeout.connect(self.restore_history_focus)
+        self.setObjectName("SessionOverview")
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setStyleSheet(f"QWidget#SessionOverview {{ background: {theme.semantic('canvas')}; }}")
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 22, 28, 20)
+        root.setContentsMargins(36, 14, 24, 27)
         self.pages = QStackedWidget()
         root.addWidget(self.pages)
         self.overview = QWidget()
@@ -127,61 +149,64 @@ class SessionOverview(QWidget):
         layout = QVBoxLayout(self.overview)
         layout.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout()
-        top.addWidget(label(self.row['name'], 'font-size: 28px; font-weight: 700;'), 1)
+        self.date = label('')
+        top.addWidget(self.date, 1)
         self.record_button = QPushButton('Start recording')
         self.record_button.clicked.connect(lambda: self.host._start_calendar_recording(self.sid))
         top.addWidget(self.record_button)
         library = QPushButton('Sessions')
+        editorial_action(library, 'sessions')
         library.clicked.connect(lambda: self.host._show_workspace('sessions'))
         top.addWidget(library)
-        layout.addLayout(top)
-        description_row = QHBoxLayout()
-        self.description = label(self.row.get('description') or 'Add a description for this session.', 'font-style: italic;')
-        description_row.addWidget(self.description, 1)
+        self.description = label(self.row.get('description') or 'Add a description for this session.')
         self.edit = QPushButton('Edit')
+        editorial_action(self.edit, 'edit')
         self.edit.setAccessibleName('Edit meeting description')
         self.edit.clicked.connect(self.edit_description)
-        description_row.addWidget(self.edit)
-        layout.addLayout(description_row)
+        top.addWidget(self.edit)
+        layout.addLayout(top)
+        layout.addWidget(heading(self.row['name'], 3.65))
+        layout.addWidget(self.description)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
         content = QWidget()
         grid = QGridLayout(content)
-        grid.setContentsMargins(0, 12, 6, 12)
+        grid.setContentsMargins(0, 25, 6, 12)
         grid.setSpacing(18)
-        grid.setAlignment(Qt.AlignTop)
-        grid.setColumnStretch(0, 3)
-        grid.setColumnStretch(1, 2)
+        grid.setRowStretch(3, 1)
+        grid.setColumnStretch(0, 8)
+        grid.setColumnStretch(1, 5)
         self.openers, self.previews = {}, {}
-        summary = self.card('Summary', 'blue')
-        summary.setMaximumHeight(260)
+        summary = self.card('Summary')
         grid.addWidget(summary, 0, 0, 1, 2 if host.width() < 1000 else 1)
         notes_transcript = QWidget()
-        notes_transcript.setMaximumHeight(260)
         nt = QHBoxLayout(notes_transcript); nt.setContentsMargins(0, 0, 0, 0)
-        nt.addWidget(self.card('Notes', 'olive'), 1)
-        nt.addWidget(self.card('Transcript', 'beige'), 1)
+        nt.setSpacing(18)
+        nt.addWidget(self.card('Notes'), 1)
+        nt.addWidget(self.card('Transcript'), 1)
         grid.addWidget(notes_transcript, 1, 0)
         rail = QWidget()
         rail_layout = QVBoxLayout(rail); rail_layout.setContentsMargins(0, 0, 0, 0)
-        properties = QFrame()
-        pl = QVBoxLayout(properties)
-        pl.addWidget(label('Session details', f'font-weight: 700; font-size: 16px; background: {theme.semantic("olive")}; padding: 6px;'))
-        self.session_details = label('')
+        rail_layout.setSpacing(18)
+        properties, pl = overview_surface('details')
+        pl.addWidget(heading('Session details'))
+        self.session_details = label('', 'font-size: 12pt;')
+        pl.addSpacing(5)
         pl.addWidget(self.session_details)
         rail_layout.addWidget(properties)
-        rail_layout.addWidget(self.card('Documents', 'beige'))
-        history = QFrame(); hl = QVBoxLayout(history)
-        header = QHBoxLayout(); header.addWidget(label('Previous conversations', f'font-weight: 700; font-size: 16px; background: {theme.semantic("beige")}; padding: 6px;'), 1)
+        rail_layout.addWidget(self.card('Documents'))
+        history, hl = overview_surface('history')
+        header = QHBoxLayout()
+        header.addWidget(heading('Previous conversations'), 1)
         self.history_button = QPushButton('View all')
+        editorial_action(self.history_button)
         self.history_button.clicked.connect(self.show_history)
         header.addWidget(self.history_button); hl.addLayout(header)
         self.history_rows = QVBoxLayout(); hl.addLayout(self.history_rows)
-        history.setMinimumHeight(274)
-        history.setStyleSheet(theme.NATIVE_QSS + f'QFrame {{ border: none; }}')
         hl.addStretch()
-        rail_layout.addWidget(history, 1)
+        rail_layout.addWidget(history)
+        rail_layout.addStretch()
         grid.addWidget(rail, 0 if host.width() >= 1000 else 2, 1 if host.width() >= 1000 else 0, 2, 1)
         self._grid, self._summary_card, self._sources_row, self._rail = grid, summary, notes_transcript, rail
         self._narrow = None
@@ -191,7 +216,13 @@ class SessionOverview(QWidget):
         self.composer = QTextEdit()
         self.composer.setAccessibleName('New question about this session')
         self.composer.setPlaceholderText('Ask about this session… starts a new conversation')
-        self.composer.setFixedHeight(66)
+        self.composer.setMinimumHeight(62)
+        self.composer.setMaximumHeight(82)
+        self.composer.setStyleSheet(
+            f"QTextEdit {{ background: {theme.semantic('surface')}; border-radius: 12px;"
+            f" border: 1px solid {theme.semantic('border')}; padding: 8px; }}"
+            f" QTextEdit:focus {{ border-color: {theme.semantic('focus')}; }}"
+        )
         composer.addWidget(self.composer, 1)
         self.send = QPushButton('Ask →'); self.send.clicked.connect(self.ask)
         composer.addWidget(self.send)
@@ -205,6 +236,9 @@ class SessionOverview(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if not hasattr(self, '_grid'): return
+        self._sources_row.layout().setDirection(
+            QBoxLayout.TopToBottom if self.width() < 630 else QBoxLayout.LeftToRight
+        )
         narrow = self.width() < 850
         if narrow == self._narrow: return
         self._narrow = narrow
@@ -233,24 +267,31 @@ class SessionOverview(QWidget):
             self.host.activateWindow()
             self.history_button.setFocus()
 
-    def card(self, name, colour):
-        frame = QFrame(); frame.setObjectName('OverviewCard')
-        frame.setStyleSheet(theme.NATIVE_QSS + f'QFrame#OverviewCard {{ background: {theme.semantic("canvas")}; border: 1px solid {theme.semantic("border")}; border-radius: 6px; }}')
-        shadow = QGraphicsDropShadowEffect(frame); shadow.setBlurRadius(10); shadow.setOffset(0, 2); shadow.setColor(QColor(0, 0, 0, 22)); frame.setGraphicsEffect(shadow)
-        layout = QVBoxLayout(frame); layout.setContentsMargins(14, 12, 14, 16)
+    def card(self, name):
+        frame, layout = overview_surface(name.lower())
         header = QHBoxLayout()
-        title = label(name, f'font-size: 17px; font-weight: 700; background: {theme.semantic(colour)}; padding: 6px;')
-        header.addWidget(title, 1)
-        button = QPushButton('Open'); button.setAccessibleName(f'Open {name}')
+        header.addWidget(heading(name), 1)
+        button = QPushButton()
+        editorial_action(button, 'expand')
+        action = f'Expand {name.lower()}'
+        button.setAccessibleName(action)
+        button.setToolTip(action)
         button.clicked.connect(lambda: self.open_source(name))
         header.addWidget(button); self.openers[name] = button
         layout.addLayout(header)
-        preview = label(''); self.previews[name] = preview
-        preview.setMinimumHeight(78 if name == 'Documents' else 138)
+        preview = label('', 'font-size: 12pt;'); self.previews[name] = preview
         preview.setAlignment(Qt.AlignTop)
+        layout.addSpacing(8)
         layout.addWidget(preview, 1)
+        if self.row['status'] == 'completed' and name in ('Summary', 'Notes', 'Transcript'):
+            # Reserve a short reading area for populated source previews. Empty
+            # sources and prepared sessions keep their content-driven height.
+            limit = 5 if name == 'Summary' else 6
+            if len(self.preview_text(name)) > 95:
+                preview.setMinimumHeight(limit * preview.fontMetrics().lineSpacing())
         if name == 'Summary':
-            self.summary_button = QToolButton(); self.summary_button.setText('Summary actions ▾')
+            layout.addSpacing(12)
+            self.summary_button = QToolButton(); self.summary_button.setText('Summary actions')
             self.summary_button.setPopupMode(QToolButton.InstantPopup)
             self.summary_button.setMenu(self.summary_menu(self.summary_button))
             layout.addWidget(self.summary_button, 0, Qt.AlignRight)
@@ -313,10 +354,11 @@ class SessionOverview(QWidget):
         self.record_button.setEnabled(not busy)
         self.record_button.setToolTip('Stop the current recording first.' if busy else '')
         started = datetime.fromtimestamp(row['start_time'])
+        self.date.setText(f'{started:%B %d, %Y · %H:%M}')
         duration = max(0, int(((row.get('end_time') or row['start_time']) - row['start_time']) / 60))
         folder = self.db.get_folder(row['folder_id']) if row.get('folder_id') else None
         timing = ('Ready to record' if row['status'] == Session.STATUS_PREPARED
-                  else f"{started:%B %d, %Y · %H:%M}\n{duration} minutes · {row['status']}")
+                  else f"{duration} minutes · {row['status']}")
         self.session_details.setText(
             f"{timing}\n{(folder or {}).get('name', 'No folder')}\n{row.get('speaker_count', 0)} speakers"
         )
@@ -334,8 +376,9 @@ class SessionOverview(QWidget):
             w = self.history_rows.takeAt(0).widget()
             if w: w.deleteLater()
         for row in rows[:3]:
-            button = QPushButton(history_text(row)); button.setMinimumHeight(64)
-            button.setStyleSheet('text-align: left; padding: 8px;')
+            button = QPushButton(history_text(row))
+            editorial_action(button)
+            button.setStyleSheet(button.styleSheet() + 'QPushButton { text-align: left; }')
             button.clicked.connect(lambda _=False, cid=row['id']: self.host._load_conversation(cid))
             self.history_rows.addWidget(button)
         if not rows: self.history_rows.addWidget(label('No conversations yet. Your first question starts one.'))

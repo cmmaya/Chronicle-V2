@@ -982,6 +982,7 @@ class FolderSidebar(QListWidget):
 
 
 from .workspace import WorkspaceNavigation, WorkspaceSidebar, semantic_icon
+from .ui_kit.editorial import editorial_action, editorial_font
 from .workspace.docking import DockWorkspace
 
 
@@ -3116,13 +3117,16 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(2 if corporate else 10)
         self._sidebar_layout = layout
-        nav_icon = QSize(20, 20) if corporate else QSize(28, 28)
+        nav_icon = QSize(16, 16) if corporate else QSize(28, 28)
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(8)
         self.sidebar_brand = QLabel("Chronicle")
         self.sidebar_brand.setObjectName("BrandTitle")
+        if corporate:
+            self.sidebar_brand.setStyleSheet("QLabel#BrandTitle { font-weight: 400; }")
+            editorial_font(self.sidebar_brand, 2.2)
         header.addWidget(self.sidebar_brand, 1)
 
         self.sidebar_menu_button = PixelToolButton()
@@ -3142,22 +3146,23 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if corporate:
             layout.addSpacing(14)
 
-        switch = QHBoxLayout()
+        track = QFrame()
+        track.setObjectName("WorkspaceSwitch")
+        track.setStyleSheet(f"QFrame#WorkspaceSwitch {{ background: {theme.semantic('hover')}; border-radius: 15px; }}")
+        switch = QHBoxLayout(track)
+        switch.setContentsMargins(3, 3, 3, 3)
+        switch.setSpacing(2)
         self.chat_workspace_button = QPushButton("Chat")
         self.sessions_workspace_button = QPushButton("Sessions")
         for button, name in ((self.chat_workspace_button, "chat"),
                              (self.sessions_workspace_button, "sessions")):
             button.setCheckable(True)
-            button.setMinimumHeight(40)
+            editorial_action(button, name, segment=True)
             button.setAccessibleName(name.title() + " workspace")
             button.clicked.connect(lambda checked=False, n=name: self._show_workspace(n))
             switch.addWidget(button)
         self.chat_workspace_button.setChecked(True)
-        for button in (self.chat_workspace_button, self.sessions_workspace_button):
-            button.setStyleSheet(theme.NATIVE_QSS + (
-                f"QPushButton {{ background: {theme.semantic('navigation')}; color: {theme.semantic('text')}; }}"
-                f"QPushButton:checked {{ background: {theme.semantic('pressed')}; font-weight: 600; }}"))
-        layout.addLayout(switch)
+        layout.addWidget(track)
         self.recording_indicator = QLabel("Not recording")
         self.recording_indicator.setWordWrap(True)
         self.recording_indicator.setAccessibleName("Recording status")

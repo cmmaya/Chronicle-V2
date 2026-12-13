@@ -86,3 +86,8 @@ Computed from opaque sRGB tokens with WCAG relative luminance; normal text ≥4.
 | dark | control_border / canvas | 5.89 | 3 |
 | dark | control_border / navigation | 5.46 | 3 |
 | dark | control_border / surface | 4.92 | 3 |
+
+BU254 overview surfaces use the semantic text color across all six card roles.
+Computed from the sRGB tokens using WCAG relative luminance, the lowest
+text-to-card contrast is 13.02:1 in Light and 11.04:1 in Dark. These ratios
+cover the primary text pair, not every control or interactive state.

@@ -547,7 +547,7 @@ class CompanionWindow(QWidget):
         button.setFocusPolicy(Qt.StrongFocus)
         button.setFixedSize(34, 34)
         button.setIcon(companion_icon(icon))
-        button.setIconSize(QSize(22, 22))
+        button.setIconSize(QSize(16, 16))
         button.setToolTip(tooltip)
         button.setAccessibleName(tooltip)
         return button
@@ -610,7 +610,7 @@ class CompanionWindow(QWidget):
             button.setCursor(Qt.PointingHandCursor)
             button.setFixedSize(34, 34)
             button.setIcon(companion_icon(view.icon))
-            button.setIconSize(QSize(22, 22))
+            button.setIconSize(QSize(16, 16))
             button.setToolTip(view.title)
             button.setAccessibleName(view.title)
             button.clicked.connect(lambda _checked=False, n=name: self.show_view(n))

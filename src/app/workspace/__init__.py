@@ -85,7 +85,7 @@ class WorkspaceNavigation:
         if name == 'overview' and overview is not None:
             self.workspace_stack.setCurrentWidget(overview)
         self.chat_workspace_button.setChecked(name == 'chat')
-        self.sessions_workspace_button.setChecked(name == 'sessions')
+        self.sessions_workspace_button.setChecked(name in ('sessions', 'overview'))
         # Keep the original widgets alive: no reconstruction, scope change, draft,
         # scroll reset or splitter movement on a round trip.
         if not hasattr(self, 'dock_workspace'):
