@@ -243,4 +243,4 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
 
 ## Owner-requested transcript repair
 
-- **[BU257](BU257.md) — Transcript playback visibility and responsiveness repair (Lane A, Pending):** restore shared player/waveform in main Transcript and overview expansion; measure and repair slow opening, window/drag lag and stuck selection cursor. Coordinate with BU255; BU249 remains separate.
+- **[BU257](BU257.md) — Transcript playback visibility and responsiveness repair (Lane A, Done, owner check pending):** shared player in both Transcript views, bounded saved-session rendering and drag/seek cleanup. Native listening, recording and cursor check pending.

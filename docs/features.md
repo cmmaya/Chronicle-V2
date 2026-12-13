@@ -117,6 +117,10 @@ the view. Playback is available after an active or paused recording ends.
 Settings → Recording → **Playback speed** sets the default (1×). The player can
 change speed for the current view.
 
+**Long saved transcripts (BU257).** Use **Earlier** and **Later** to move through
+the session while the waveform remains available. In the main Transcript pane,
+Find can jump across pages and Download includes the full transcript.
+
 ## 1. Recording sessions
 
 | Feature | Status | Notes / Settings |

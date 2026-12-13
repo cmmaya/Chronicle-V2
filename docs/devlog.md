@@ -2858,3 +2858,20 @@ cursor. Requires launcher-version verification, both Transcript destinations,
 real-widget evidence, measured performance and cursor/worker lifecycle checks.
 BU250 follow-up 8fff9c6 must be inspected before new work. Planning only here;
 implementation delegated to a separate GPT-6.2 Sol low-reasoning chat.
+
+
+## 2026-12-13 — BU257 Transcript playback and responsiveness repair
+
+Integrated BU250’s shared waveform player into the checkout used by the
+desktop launcher. Merged the repair with the local BU255 styling and BU256
+provider work. Saved transcript preparation runs on the job thread and both
+views render bounded pages. Main-pane Find and download read the complete
+transcript. The player avoids polling transport controls during loading and
+refreshes only the position during playback; seek and tab presses end on
+release, cancellation or loss of the gesture.
+
+The 1,200-entry benchmark measured approximately 95 ms to open after the
+repair, down from 9.1 seconds on the BU250 baseline. Actual Qt captures from
+the launcher checkout show the player and transcript in Light and Dark.
+Full and targeted results, reproducible timings and native owner checks are
+in [validation](design/validation/BU257/README.md).

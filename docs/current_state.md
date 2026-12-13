@@ -2,7 +2,12 @@
 
 ## Execution Status
 
-- **BU257 — Transcript playback visibility and responsiveness repair: Pending (2026-12-13).** Owner reports absent main Transcript playback/waveform, slow tab opening/window/dragging and stuck selection cursor. Includes actual launcher integration, shared player visibility, profiling, cancellation and cursor lifecycle checks; see BU257.
+- **BU257 — Transcript playback visibility and responsiveness repair: Done (owner check pending) (2026-12-13).**
+  The desktop launcher checkout now includes BU250’s shared waveform player and
+  BU257’s saved-session paging, background preparation and gesture cleanup.
+  On the 1,200-entry Qt fixture, opening took about 95 ms after the repair
+  (9.1 seconds before). Native listening, recording and drag/cursor checks are
+  listed in [validation](design/validation/BU257/README.md).
 
 - **BU250 — Local session audio playback: Done (owner check pending) (2026-12-13).**
   The docked Transcript and the Transcript expanded from a session overview use a
