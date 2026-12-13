@@ -112,6 +112,24 @@ class WorkspaceNavigation:
             self.workspace_stack.addWidget(self.session_overview)
         self._show_workspace('overview')
 
+    def _session_playback_worker(self):
+        worker = getattr(self, '_playback_worker', None)
+        if worker is None:
+            from PySide6.QtWidgets import QApplication
+            from ...audio.playback import PlaybackWorker
+            worker = self._playback_worker = PlaybackWorker()
+            QApplication.instance().aboutToQuit.connect(worker.close)
+        return worker
+
+    def _cancel_session_playback(self):
+        overview = getattr(self, 'session_overview', None)
+        player = getattr(overview, 'playback', None)
+        if player is not None:
+            player.cancel()
+        worker = getattr(self, '_playback_worker', None)
+        if worker is not None:
+            worker.cancel()
+
     def _ask_workspace_session(self):
         item = self.workspace_sessions.currentItem()
         if item is None or item.data(Qt.UserRole) is None:

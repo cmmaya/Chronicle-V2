@@ -1642,7 +1642,15 @@ class SettingsDialog(WorkspaceModal):
         self.draft._get_preference("vad_aggressiveness", self.agg_slider.value())
         self.threshold_slider.valueChanged.connect(self._on_vad_changed)
         self.agg_slider.valueChanged.connect(self._on_vad_changed)
-        return "Choose how Chronicle records and transcribes audio."
+        from ..audio.playback import SPEED_HELP, SPEED_PREFERENCE
+        from .workspace.playback import fill_speeds
+
+        speed = QComboBox()
+        fill_speeds(speed, self.draft._get_preference(SPEED_PREFERENCE, 1.0))
+        speed.currentIndexChanged.connect(
+            lambda: self.draft._set_preference(SPEED_PREFERENCE, speed.currentData()))
+        layout.addWidget(_SettingCard("Playback speed", SPEED_HELP, speed))
+        return "Choose how Chronicle records, transcribes and plays audio."
 
     @staticmethod
     def _scale(left: str, right: str) -> QHBoxLayout:

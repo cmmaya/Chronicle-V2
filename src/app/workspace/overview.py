@@ -10,6 +10,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
 from .. import theme
 from ..settings_dialog import _Scrim
 from ..ui_kit.editorial import editorial_action, editorial_font, outline_icon
+from ...audio.playback import SPEED_PREFERENCE
+from .playback import SessionPlayback, transcript_html
 
 
 _NO_DOCUMENTS = 'No documents yet. Open Documents to manage this session’s files.'
@@ -359,13 +361,16 @@ class SessionOverview(QWidget):
 
     def refresh_recording(self):
         row = self.db.get_session(self.sid)
+        active = self.host.session_manager.get_active_session()
+        busy = active is not None and active.status in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
+        player = getattr(self, 'playback', None)
+        if player is not None:
+            player.set_availability(row, busy)
         if row is None:
             self.record_button.hide()
             return
         self.row = row
         self.record_button.setVisible(row['status'] == Session.STATUS_PREPARED)
-        active = self.host.session_manager.get_active_session()
-        busy = active is not None and active.status in (Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
         self.record_button.setEnabled(not busy)
         self.record_button.setToolTip('Stop the current recording first.' if busy else '')
         started = datetime.fromtimestamp(row['start_time'])
@@ -456,6 +461,7 @@ class SessionOverview(QWidget):
         old = getattr(self, 'detail', None)
         if old:
             self.pages.removeWidget(old); old.deleteLater()
+        self.playback = None
         self.detail = QWidget(); layout = QVBoxLayout(self.detail)
         layout.setContentsMargins(0, 0, 0, 0)
         back = QPushButton('← Back to overview'); back.clicked.connect(self.back)
@@ -489,14 +495,35 @@ class SessionOverview(QWidget):
             browser.setStyleSheet(theme.NATIVE_QSS + f'QTextBrowser {{ background: {theme.semantic("canvas")}; color: {theme.semantic("text")}; border: none; padding: 22px; font-size: 15px; }}')
             if name == 'Summary': browser.setMarkdown(self.source_text(name))
             else:
+                manager, sid = self.host.session_manager, self.sid
+                self.playback = SessionPlayback(
+                    self.host._session_playback_worker(),
+                    lambda: manager._get_session_path(sid),
+                    self.host._get_preference(SPEED_PREFERENCE, 1.0),
+                )
+                layout.addWidget(self.playback)
+                self.refresh_recording()
+                browser.setOpenLinks(False)
+                browser.document().setDefaultStyleSheet(
+                    f'a {{ color: {theme.semantic("text")}; text-decoration: underline; }}')
+                browser.anchorClicked.connect(self.playback.activate_link)
                 browser.setPlainText('Loading transcript…')
+                has_recording = self.row.get('origin') != 'text' and not self.row.get('audio_removed_at')
+
                 def load():
-                    lines = self.db.get_transcripts(self.sid)
-                    return '\n\n'.join(f"{datetime.fromtimestamp(t['timestamp']):%H:%M:%S}  {t.get('speaker_name') or t.get('speaker') or ''}  {t.get('text', '')}" for t in lines)
+                    return transcript_html(self.db.get_transcripts(self.sid), has_recording=has_recording)
+
                 def loaded(text, error):
                     from shiboken6 import isValid
-                    if not isValid(browser): return
-                    browser.setPlainText('Could not load transcript. Return to overview and try again.' if error else (text or self.source_text('Transcript', preview=True)))
+                    if not isValid(browser):
+                        return
+                    if error:
+                        browser.setPlainText('Could not load transcript. Return to overview and try again.')
+                    elif text:
+                        browser.setHtml(text)
+                    else:
+                        browser.setPlainText(self.source_text('Transcript', preview=True))
+
                 self.host._run_document_job(load, loaded)
             layout.addWidget(browser, 1)
         self.pages.addWidget(self.detail); self.pages.setCurrentWidget(self.detail)

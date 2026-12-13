@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from .compactor import SAMPLE_RATE, _chunk_times, _load_metadata
+from .compactor import IMPORTED_SUFFIX, SAMPLE_RATE, _chunk_times, _load_metadata
 
 logger = logging.getLogger(__name__)
 AUDIO_REMOVED = "Audio was removed to save space"
@@ -29,11 +29,23 @@ class Segment:
     def compacted(self) -> bool:
         return self.offset is not None
 
-    def read(self, start: float = 0, end: float | None = None) -> np.ndarray:
+    def playback_bounds(self, frames: int, rate: int) -> tuple[float, float]:
+        """Return the leading overlap to skip and the playable length in seconds."""
+        if self.compacted:
+            return 0, self.duration
+        if self.end is not None and IMPORTED_SUFFIX not in self.path.stem:
+            # Match the compactor: live chunks can include the preceding chunk's tail.
+            wanted = round((self.end - self.start).total_seconds() * rate)
+            if 0 < wanted < frames:
+                return (frames - wanted) / rate, wanted / rate
+        return 0, frames / rate
+
+    def read(self, start: float = 0, end: float | None = None, *,
+             skip: float = 0) -> np.ndarray:
         """Read a piece of this segment as 16 kHz mono float32."""
         with sf.SoundFile(self.path) as audio:
             rate = audio.samplerate
-            origin = round((self.offset or 0) * rate)
+            origin = round(((self.offset or 0) + skip) * rate)
             begin = origin + round(start * rate)
             stop = end if end is not None else self.duration
             limit = audio.frames if stop is None else origin + round(stop * rate)

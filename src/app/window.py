@@ -5250,6 +5250,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             # Start session via manager (auto-starts recording)
             enable_live = self.live_transcription_action.isChecked() and mode != PROCESSING_LIGHT
             options = {} if prepared_session_id is None else {'prepared_session_id': prepared_session_id}
+            self._cancel_session_playback()
             self.session_manager.start_session(session_name, auto_record=True, enable_live_transcription=enable_live,
                                                processing_mode=mode,
                                                transcription_language=transcription_language, **options)
@@ -5955,6 +5956,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._apply_app_logs_visibility(prefs["show_app_logs"])
         if changes.keys() & {"home_display_name", "home_greeting"}:
             self._refresh_home_greeting()
+        if "session_playback_speed" in changes:
+            player = getattr(getattr(self, "session_overview", None), "playback", None)
+            if player is not None:
+                player.set_default_speed(prefs["session_playback_speed"])
         if "reduced_motion" in changes:
             theme.set_reduced_motion(prefs["reduced_motion"])
         if "companion_on_top" in changes and self._companion_window is not None:
@@ -8309,6 +8314,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         transcripts and screenshots) rather than creating a new session.
         """
         try:
+            self._cancel_session_playback()
             session = self.session_manager.resume_stopped_session(session_id)
             if not session:
                 return
@@ -9790,6 +9796,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     
     def closeEvent(self, event):
         """Handle window close event."""
+        self._cancel_session_playback()
         companion = getattr(self, '_companion_window', None)
         quitting = getattr(self, '_quit_requested', False) or getattr(self, 'restart_requested', False)
         if companion is not None and companion.isVisible() and not quitting:
@@ -9848,6 +9855,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 self._notes_dialog.close()
 
         # Closing for real: give the capture hotkey back to the system (BU110).
+        worker = getattr(self, '_playback_worker', None)
+        if worker is not None:
+            worker.close()
         self._capture_hotkey.unregister()
         self._notes_shutdown = True
         self._close_companion()  # BU223
