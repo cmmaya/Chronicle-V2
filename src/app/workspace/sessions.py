@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (
     QComboBox, QMenu, QSizePolicy, QStackedWidget,
 )
 from .. import theme
-from ..ui_kit.editorial import outline_icon
+from ... import paths
+from ..ui_kit.editorial import outline_icon, quiet_action_qss
 
 
 LAYOUT_PREF = 'sessions_explorer_layout'
@@ -231,13 +232,20 @@ class SessionsExplorer(QWidget):
         self._pending_scroll = 0
         self.setObjectName('SessionsExplorer')
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
+        chevron_name = "icon_chevron_down_dark.svg" if theme.active() == theme.DARK else "icon_chevron_down_light.svg"
+        chevron = paths.asset_path("themes", "boring_corporate", "icons", chevron_name).as_posix()
+        self.setStyleSheet(quiet_action_qss("QPushButton", "QToolButton", "QComboBox") + f"""
             QWidget#SessionsExplorer {{ background: {theme.semantic('canvas')}; }}
-            QPushButton, QToolButton {{ padding: 4px 12px; min-height: 24px; color: {theme.semantic('text')}; background: {theme.semantic('surface')}; border: 1px solid {theme.semantic('control_border')}; border-radius: 8px; }}
-            QPushButton:hover, QToolButton:hover {{ background: {theme.semantic('hover')}; }}
-            QPushButton:checked {{ background: {theme.semantic('pressed')}; border: 2px solid {theme.semantic('focus')}; font-weight: 600; }}
-            QPushButton:focus, QToolButton:focus {{ border: 2px solid {theme.semantic('focus')}; }}
-            QComboBox {{ min-height: 32px; padding-left: 8px; border: 1px solid {theme.semantic('control_border')}; border-radius: 8px; background: {theme.semantic('surface')}; color: {theme.semantic('text')}; }}
+            QComboBox {{ padding-right: 24px; }}
+            QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right;
+                width: 24px; border: none; }}
+            QComboBox::down-arrow {{ image: url("{chevron}"); width: 14px;
+                height: 14px; border: none; margin: 0; }}
+            QPushButton::menu-indicator {{ image: url("{chevron}"); width: 14px;
+                height: 14px; subcontrol-origin: padding; subcontrol-position: center right; }}
+            QLineEdit {{ border: 1px solid {theme.semantic('border')};
+                border-radius: 12px; padding: 6px 10px; }}
+            QLineEdit:focus {{ border-color: {theme.semantic('focus')}; }}
         """)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 24, 24, 16)
@@ -288,6 +296,15 @@ class SessionsExplorer(QWidget):
         folder_column.addWidget(QLabel('Folders'))
         self.folders = FolderSidebar()
         self.folders.setAccessibleName('Session folders')
+        self.folders.setStyleSheet(theme.NATIVE_QSS + f'''
+            QListWidget {{ background: {theme.semantic('surface')}; border: none; border-radius: 12px; }}
+            QListWidget::item {{ background: transparent; color: {theme.semantic('text')};
+                border: 1px solid transparent; border-radius: 12px; padding: 7px 9px; }}
+            QListWidget::item:hover {{ background: {theme.semantic('hover')}; }}
+            QListWidget::item:selected {{ background: {theme.semantic('workspace_chat_strip')};
+                color: {theme.semantic('workspace_accent')}; }}
+            QListWidget::item:focus {{ border-color: {theme.semantic('focus')}; }}
+        ''')
         self.folders.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.folders.setTextElideMode(Qt.ElideRight)
         self.folders.setMinimumWidth(164)
@@ -319,6 +336,7 @@ class SessionsExplorer(QWidget):
         import_menu.addAction('Audio recording…', lambda: host._upload_audio_from_all_sessions(self))
         import_menu.addAction('Text transcript…', lambda: host._upload_transcript_from_all_sessions(self))
         import_button.setMenu(import_menu)
+        import_button.setStyleSheet("QPushButton { padding-right: 26px; }")
         footer.addWidget(import_button)
         tools = QPushButton('Folder tools…')
         menu = QMenu(tools)
@@ -327,6 +345,7 @@ class SessionsExplorer(QWidget):
         menu.addAction('Study folder…', lambda: host._study_folder(self))
         menu.addAction('Open action items', lambda: host._open_action_items(None, '', self))
         tools.setMenu(menu)
+        tools.setStyleSheet("QPushButton { padding-right: 26px; }")
         footer.addWidget(tools)
         outer.addLayout(footer)
         self.search.textChanged.connect(self.render)

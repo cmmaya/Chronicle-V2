@@ -923,13 +923,24 @@ _RADIUS_RE = re.compile(r"(border(?:-(?:top|bottom)-(?:left|right))?-radius\s*:\
 _FONT_SIZE_PX_RE = re.compile(r"(font-size\s*:\s*)(\d+)px")
 
 
+EDITORIAL_FAMILIES = ("Charter", "Cambria", "Noto Serif", "Georgia", "DejaVu Serif")
+
+
 def font_family() -> str:
-    return STYLE[_active]["font"]
+    """Shared UI/chat family; safe before the GUI application is constructed."""
+    if is_pixel():
+        return STYLE[_active]["font"]
+    from PySide6.QtGui import QFontDatabase, QGuiApplication
+
+    if QGuiApplication.instance() is None:
+        return "serif"
+    available = set(QFontDatabase.families())
+    return next((name for name in EDITORIAL_FAMILIES if name in available), "serif")
 
 
 def display_font_family() -> str:
     """Family for large headings (the empty-state title)."""
-    return STYLE[_active]["display_font"]
+    return STYLE[_active]["display_font"] if is_pixel() else font_family()
 
 
 def _radius(px: int) -> int:
@@ -955,7 +966,7 @@ def _font_size(match) -> str:
 
 
 def _restyle(text: str) -> str:
-    family = STYLE[_active]["font"]
+    family = font_family()
     text = _FONT_FAMILY_RE.sub(lambda m: f'{m.group(1)}"{family}"', text)
     text = _FONT_WEIGHT_RE.sub(lambda m: f"{m.group(1)}600", text)
     text = _LETTER_SPACING_RE.sub(lambda m: f"{m.group(1)}0px", text)
@@ -1013,7 +1024,7 @@ def font(point_size: float, bold: bool = False):
     """A QFont in the theme's family."""
     from PySide6.QtGui import QFont
 
-    result = QFont(STYLE[_active]["font"])
+    result = QFont(font_family())
     result.setPointSizeF(point_size)
     result.setBold(bold)
     return result
@@ -1026,7 +1037,7 @@ def _font_class(base, family):
     no per-theme branch."""
 
     def themed_family(name):
-        return family if isinstance(name, str) and name.lower() == "courier new" else name
+        return (family() if callable(family) else family) if isinstance(name, str) and name.lower() == "courier new" else name
 
     def themed_weight(weight):
         value = getattr(weight, "value", weight)
@@ -1065,7 +1076,7 @@ def _install_font_class():
 
     if getattr(QtGui.QFont, "_chronicle_family", None):
         return
-    QtGui.QFont = _font_class(QtGui.QFont, STYLE[_active]["font"])
+    QtGui.QFont = _font_class(QtGui.QFont, font_family)
 
 
 def app_wide_qss() -> str:
@@ -1076,7 +1087,7 @@ def app_wide_qss() -> str:
         return desktop_qss()
     if STYLE[_active]["pixel"]:
         return ""
-    family = STYLE[_active]["font"]
+    family = font_family()
     return f"""
     QWidget {{
         font-family: "{family}";

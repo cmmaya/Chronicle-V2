@@ -2,6 +2,45 @@
 
 ## Execution Status
 
+- **BU264 — Preserve answer presentation on chat reload: Done (owner check
+  pending) (2026-12-13).** Schema 19 stores versioned presentation on assistant
+  messages. New built-in answers keep their rounded citation pills and italic
+  quotes after reopening. Legacy unclassified answers stay ordinary Markdown.
+  28 focused tests pass, including real UI reload and version-18 migration;
+  full-suite collection still exits in `tests/test_summary.py`. Restart and
+  check a new cited answer across navigation and a second restart.
+
+- **BU262 — Session selector navigation and polished recent sessions: Done
+  (owner check pending) (2026-12-13).** The Chat header selector opens Sessions.
+  Empty search shows up to five recent sessions, and typing filters session names.
+  [Qt previews, results and owner checks](design/validation/BU262/README.md).
+
+- **BU263 — Remove redundant workspace labels: Done (owner check pending).**
+  Idle recording text and the chat conversation heading are hidden; active
+  recording status and history titles remain available. Compilation passed.
+
+- **BU261 — Normalize desktop UI typography to chat: Done (owner check pending)
+  (2026-12-13).** Desktop controls, headings and chat now share the response
+  editorial serif family and fallback stack. Sizes and Notes sizing remain
+  independent. 27 focused checks passed; full collection still stops in
+  `test_summary.py`. Restart and check Light/Dark controls at narrow widths.
+  Existing local changes preserved; no commit/push on the dirty checkout.
+
+
+- **BU260 — Editorial chat typography and structured evidence styling: Done
+  (owner check pending) (2026-12-13).** Light and Dark Chat use larger,
+  readable serif text. Original built-in answer styles show recognized
+  transcript citations as green timestamp tags with italic evidence quotes.
+  Reopened answers use ordinary Markdown because stored messages lack mode
+  metadata. [Qt previews, results and owner checks](design/validation/BU260/README.md).
+
+- **BU259 — Compact chat bubbles and sent-time hover: Done (owner check pending)
+  (2026-12-13).** User messages fit their content with rounded right-aligned
+  bubbles, responsive wrapping and tighter spacing. Hover shows local sent time,
+  including saved history. Six focused Qt checks pass with audio mocked; full
+  suite collection stops in `tests/test_summary.py` (`exit(1)`). Restart and check
+  message hover and resizing in light/dark themes. Existing checkout edits preserved.
+
 - **BU258 — Seek from audio to transcript: Done (owner check pending) (2026-12-13).**
   Both saved Transcript views scroll continuously. Waveform and keyboard seeks
   scroll to and highlight a timestamped chunk, including directly within long
@@ -27,13 +66,16 @@
   and can return to Any session. Empty and deleted selections stay restricted.
   Manual desktop checks are listed in the BU spec.
 
-- **BU255 — Teal main workspace and shared-control refinement: Pending, explicit-start
-  hold (2026-12-13).** Spec in `docs/build_plan/BU255.md` targets the selected local
-  `docs/design/proposals/workspace-teal-v1.png`; preserves BU254 editorial overview and
-  BU252 behavior. Requires repeated real-widget comparisons, >=90/100 rubric, two
-  fresh final passes including reopen/restart and owner high-similarity approval.
-  Planning only: no claim, app changes or implementation tests. PNG is ignored and
-  must be explicitly included when publication is authorized.
+
+- **BU256 — OpenRouter request budget:** requests without an explicit output limit now
+  default to 4096 tokens, avoiding full-model-window credit reservations. Restart
+  Chronicle and retry the failed chat for the owner check.
+
+- **BU255 — Teal main workspace: In Progress (2026-12-13).** Owner approved
+  the reviewed appearance for local use. The normal desktop launcher now uses
+  the approved styling from this checkout. The last scored review and remaining
+  validation are recorded in `docs/design/validation/BU255/README.md`.
+
 
 
 - **BU254 — Reference-matched desktop UI refinement: Done (owner check pending).**
@@ -669,3 +711,6 @@ None
 
 BU252 moved capture toggles below Scope. BU253 added explicit folder selection
 to Search content and to the Current session / Any session scope picker.
+
+- **BU260 refinement (2026-12-13):** citation timestamps now use rounded green
+  pills with centered text and even padding; 23 focused Qt checks pass.

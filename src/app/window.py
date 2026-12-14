@@ -7,15 +7,18 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout,
                                 QFrame, QAbstractItemView, QSplitter, QLineEdit, QCompleter,
                                 QToolButton, QToolBar, QBoxLayout, QSizePolicy, QInputDialog,
                                 QTabWidget, QButtonGroup, QGraphicsOpacityEffect, QFileDialog,
-                                QProgressBar, QSpinBox, QKeySequenceEdit, QStackedWidget)
+                                QProgressBar, QSpinBox, QKeySequenceEdit, QStackedWidget,
+                                QStyledItemDelegate, QStyle)
 from PySide6.QtCore import (Qt, QTimer, Slot, QThread, Signal,
-                             QStringListModel, QSize, QPoint, QStandardPaths,
+                             QSize, QPoint, QRect, QStandardPaths, QModelIndex,
                              QPropertyAnimation, QEasingCurve, QObject, QEvent, QMimeData, QTranslator, QSignalBlocker)
-from PySide6.QtGui import (QAction, QPixmap, QColor, QIcon, QShortcut, QKeySequence, QFont)
+from PySide6.QtGui import (QAction, QPixmap, QColor, QIcon, QShortcut, QKeySequence, QFont,
+                           QFontMetrics, QStandardItem, QStandardItemModel)
 from typing import Optional, Callable
 from copy import copy
 from dataclasses import dataclass
 from functools import partial
+from itertools import islice
 import hashlib
 import json
 import logging
@@ -40,7 +43,7 @@ from .pixel_widgets import (
     pixel_group_header, transcript_gap_separator, pixel_empty_hint,
     PixelAnswerCard, PixelCandidateCard,
     pixel_spend_chip, pixel_rail_notice, pixel_group_label,
-    format_answer_html, PixelDropOverlay,
+    format_answer_html, chat_markdown_to_html, PixelDropOverlay,
     PixelDocumentBadge, PixelDocumentsChip, REMOVED_DOCUMENT_LABEL,
     PixelTitleBar, PixelResizeFrame, set_accent, enable_native_snap, snap_overhang,
     PixelDueDateCard, PixelDueDateList, PixelSearchResultCard, search_snippet,
@@ -60,6 +63,8 @@ from ..summarization.templates import load_sections, parse_custom_summary, parse
 from ..config import (ASSISTANT_AGENTS, SESSION, SCREENSHOT, ALLOWED_MODELS,
                       SESSION_DOCUMENTS, get_selected_model,
                       set_selected_model)
+from .chat_presentation import chat_font_css
+from ..assistant.answer_modes import configured_evidence_presentation, stored_evidence_presentation
 from ..assistant.screenshot_contract import parse_screenshot_refs
 from ..assistant.document_contract import parse_document_refs
 from ..assistant.session_documents import (
@@ -285,7 +290,7 @@ class AssistantQueryThread(QThread):
     error_signal = Signal(str)  # Emits error message
     delta_signal = Signal(str)  # Emits the answer so far, while it streams
 
-    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None, task="assistant", folder_id=None, sources=None):
+    def __init__(self, assistant_service, question, agent_id, explicit_scope, active_session_id, selected_session_id, conversation_id, system_instruction=None, persist=True, use_context=True, model=None, stream=False, reasoning_effort=None, max_tokens=None, task="assistant", folder_id=None, sources=None, presentation=None):
         super().__init__()
         self.sources = sources  # BU228: answer-mode sources, None = all
         self.folder_id = folder_id  # BU190: Folder scope
@@ -299,6 +304,8 @@ class AssistantQueryThread(QThread):
         self.assistant_service = assistant_service
         self.question = question
         self.agent_id = agent_id
+        self.presentation = (configured_evidence_presentation(assistant_service, agent_id)
+                             if system_instruction is None else presentation)
         self.explicit_scope = explicit_scope
         self.active_session_id = active_session_id
         self.selected_session_id = selected_session_id
@@ -335,7 +342,8 @@ class AssistantQueryThread(QThread):
         # The caller passes its own sources, length and model; drop the mode's.
         base = {k: v for k, v in base.items()
                 if k not in ('sources', 'use_context', 'max_tokens', 'answer_model')}
-        agents[derived_id] = dict(base, system_instruction=self.system_instruction)
+        agents[derived_id] = dict(base, system_instruction=self.system_instruction,
+                                  presentation=self.presentation)
         return derived_id
 
     def run(self):
@@ -999,6 +1007,60 @@ from ..assistant.service import AnswerResponse
 from ..search.folders import folder_names, folder_session_ids, keyword_rows
 
 
+class SessionSuggestionDelegate(QStyledItemDelegate):
+    """Lay out a session name and date using the header input typography."""
+
+    def __init__(self, field, popup):
+        super().__init__(popup)
+        self._field = field
+        self._popup = popup
+        if theme.is_pixel():
+            self._text, self._date = QColor("#FFF0BF"), QColor("#BFD2FF")
+            self._hover, self._selected = QColor("#274F9B"), QColor("#3E6B9B")
+        else:
+            self._text = QColor(theme.semantic("text"))
+            self._date = QColor(theme.semantic("secondary"))
+            self._hover = QColor(theme.semantic("hover"))
+            self._selected = QColor(theme.semantic("pressed"))
+
+    def _date_font(self):
+        font = QFont(self._field.font())
+        if font.pixelSize() > 0:
+            font.setPixelSize(max(10, font.pixelSize() - 2))
+        else:
+            font.setPointSizeF(max(8, font.pointSizeF() - 1.5))
+        return font
+
+    def sizeHint(self, option, index):
+        metrics = QFontMetrics(self._field.font())
+        return QSize(0, max(38, metrics.height() + 16))
+
+    def paint(self, painter, option, index):
+        painter.save()
+        rect = option.rect
+        if index == self._popup.currentIndex():
+            painter.fillRect(rect, self._selected)
+        elif option.state & QStyle.State_MouseOver:
+            painter.fillRect(rect, self._hover)
+
+        content = rect.adjusted(12, 0, -12, 0)
+        date = index.data(Qt.UserRole + 1)
+        date_font = self._date_font()
+        date_width = QFontMetrics(date_font).horizontalAdvance(date)
+        if date and content.width() >= date_width + 90:
+            painter.setFont(date_font)
+            painter.setPen(self._date)
+            painter.drawText(content, Qt.AlignRight | Qt.AlignVCenter, date)
+            content.adjust(0, 0, -date_width - 16, 0)
+
+        font = self._field.font()
+        name = QFontMetrics(font).elidedText(index.data(Qt.DisplayRole), Qt.ElideRight, content.width())
+        painter.setFont(font)
+        painter.setPen(self._text)
+        painter.drawText(content, Qt.AlignLeft | Qt.AlignVCenter, name)
+        painter.restore()
+
+
 class MainWindow(WorkspaceNavigation, QMainWindow):
     """Main application window with session controls."""
 
@@ -1191,7 +1253,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # Square icon buttons on the sidebar rail (BU157: smaller ghost
         # circles in Boring Corporate).
         self._rail_button_size = 54 if theme.is_pixel() else 40
-        self._center_control_max_width = 1620  # Expanded horizontal width
+        self._center_control_max_width = 1620 if theme.is_pixel() else 600
         self._search_bar_max_width = 750  # Session scope/search bar at the top
         
         # Create UI components
@@ -1215,12 +1277,29 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             # row hidden (the first message never appeared). BU157
             QTimer.singleShot(0, self._sync_empty_chat_state)
 
-        """Clear the session-name display in the search bar when the user
-        clicks into it to start a new search."""
-        if event.type() == event.Type.MouseButtonPress:
-            if obj is getattr(self, 'session_search_input', None) and getattr(self, '_search_input_shows_session', False):
-                self._search_input_shows_session = False
-                self.session_search_input.clear()
+        if obj is getattr(self, 'session_search_input', None):
+            if event.type() == QEvent.MouseButtonPress or (
+                event.type() == QEvent.FocusIn
+                and event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
+            ):
+                if getattr(self, '_search_input_shows_session', False):
+                    self.session_search_input.clear()
+                    self._on_workspace_session_query_edited("")
+                else:
+                    self._show_session_suggestions(self.session_search_input.text())
+            elif event.type() == QEvent.KeyPress:
+                popup = self._session_completer.popup()
+                key = event.key()
+                if popup.isVisible() and key in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter):
+                    index = popup.currentIndex()
+                    if key != Qt.Key_Escape and index.isValid():
+                        self._on_session_completer_selected(index.data(Qt.UserRole))
+                    popup.hide()
+                    return True
+                if key in (Qt.Key_Down, Qt.Key_Up) and not popup.isVisible():
+                    if not getattr(self, '_search_input_shows_session', False):
+                        self._show_session_suggestions(self.session_search_input.text())
+                        return popup.isVisible()
         return super().eventFilter(obj, event)
 
     @property
@@ -1534,7 +1613,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             # Clear the current answer display
             self._answer_container = QWidget()
             self._answer_layout = QVBoxLayout(self._answer_container)
-            self._answer_layout.setSpacing(24)
+            self._answer_layout.setSpacing(16)
             self._answer_layout.setContentsMargins(42, 18, 42, 18)
             self._answer_layout.addStretch()
             # A reloaded conversation never re-creates the transient scope prompt (BU093)
@@ -1560,7 +1639,13 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                         self._screenshot_refs_shown = True
 
                 # Use the same method as new messages to ensure proper formatting
-                self._add_message_to_conversation(role, content)
+                display = {}
+                if role == 'user':
+                    display['sent_at'] = msg.get('timestamp')
+                presentation = stored_evidence_presentation(msg)
+                if presentation:
+                    display['presentation'] = presentation
+                self._add_message_to_conversation(role, content, **display)
                 self._add_document_badge_to_conversation(document_names)
             
             # Update the scroll area
@@ -2766,7 +2851,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         for source, _label, _on_icon, _off_icon, fallback in _MUTE_TOGGLES:
             button = PixelToolButton(compact=True)
             button.setFixedSize(_MUTE_BUTTON_SIZE, _MUTE_BUTTON_SIZE)
-            button.setIconSize(QSize(22, 22))
+            button.setIconSize(QSize(22, 22) if theme.is_pixel() else QSize(16, 16))
             button.setText(fallback)
             button.clicked.connect(partial(self._on_mute_toggle_clicked, source))
             self._mute_buttons[source] = button
@@ -2777,7 +2862,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # Slightly see-through so the toggles don't compete with the chat.
         opacity = QGraphicsOpacityEffect(row)
         opacity.setOpacity(0.7)
-        row.setGraphicsEffect(opacity)
+        if theme.is_pixel():
+            row.setGraphicsEffect(opacity)
         return row
 
     def _refresh_mute_button_faces(self):
@@ -2787,7 +2873,12 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             if button is None:
                 continue
             muted = self._muted_sources.get(source, False)
-            button.setIcon(self._make_icon(off_icon if muted else on_icon))
+            filename = off_icon if muted else on_icon
+            if theme.is_pixel():
+                button.setIcon(self._make_icon(filename))
+            else:
+                from .workspace import semantic_icon
+                button.setIcon(semantic_icon(filename, "workspace_accent") or self._make_icon(filename))
             button.setToolTip(f"{'Unmute' if muted else 'Mute'} {label.lower()}")
 
     def _update_mute_controls(self):
@@ -2885,10 +2976,19 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             central_layout.addWidget(self._sidebar_divider, 0)
         self.workspace_stack = QStackedWidget()
         self.dock_workspace = DockWorkspace(self.center_shell, self.right_shell)
-        workspace_page = QWidget()
+        workspace_page = QFrame()
+        workspace_page.setObjectName("TealWorkspace")
         workspace_layout = QVBoxLayout(workspace_page)
         workspace_layout.setContentsMargins(0, 0, 0, 0)
         workspace_layout.setSpacing(0)
+        if not theme.is_pixel():
+            workspace_page.setStyleSheet(theme.NATIVE_QSS + f"""
+                QFrame#TealWorkspace {{ background: {theme.semantic('canvas')};
+                    border: 1px solid {theme.semantic('workspace_edge')}; border-radius: 20px; }}
+            """)
+            workspace_layout.setContentsMargins(10, 10, 10, 10)
+            workspace_layout.setSpacing(8)
+            self._sidebar_divider.hide()
         workspace_layout.addWidget(self.workspace_header)
         workspace_layout.addWidget(self.dock_workspace, 1)
         self.workspace_stack.addWidget(workspace_page)
@@ -3136,13 +3236,13 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if corporate:
             panel.setStyleSheet(theme.NATIVE_QSS + (
                 "QWidget { background: transparent; }"
-                f"QListWidget {{ font-size: 14px; font-weight: 400; color: {theme.semantic('text')}; }}"))
+                f"QListWidget {{ font-size: 16px; font-weight: 400; color: {theme.semantic('text')}; }}"))
         layout = QVBoxLayout(panel)
         margins = (20, 8, 10, 10) if corporate else (10, 10, 10, 10)
         layout.setContentsMargins(*margins)
         layout.setSpacing(5 if corporate else 10)
         self._sidebar_layout = layout
-        nav_icon = QSize(16, 16) if corporate else QSize(28, 28)
+        nav_icon = QSize(20, 20) if corporate else QSize(28, 28)
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
@@ -3152,6 +3252,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if corporate:
             self.sidebar_brand.setStyleSheet("QLabel#BrandTitle { font-weight: 400; }")
             editorial_font(self.sidebar_brand, 2.2)
+            self.sidebar_brand.setStyleSheet(self.sidebar_brand.styleSheet() +
+                "QLabel#BrandTitle { font-size: 27px; font-weight: 700; }")
         header.addWidget(self.sidebar_brand, 1)
 
         self.sidebar_menu_button = PixelToolButton()
@@ -3162,6 +3264,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.sidebar_menu_button.setMinimumSize(50, 50)
         if corporate:
             self.sidebar_menu_button.setText("")
+            self.sidebar_menu_button.setIconSize(nav_icon)
             self.sidebar_menu_button.setFixedSize(36, 36)
         self.sidebar_menu_button.clicked.connect(self._toggle_left_sidebar)
         set_accent(self.sidebar_menu_button, "menu")
@@ -3182,14 +3285,24 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         for button, name in ((self.chat_workspace_button, "chat"),
                              (self.sessions_workspace_button, "sessions")):
             button.setCheckable(True)
-            editorial_action(button, name, segment=True)
+            editorial_action(button, name, segment=True, size=18 if corporate else 14)
+            if corporate:
+                button.setStyleSheet(button.styleSheet() + "QPushButton { font-size: 16px; }")
+            if corporate and name == "chat":
+                button.setStyleSheet(button.styleSheet() + f"""
+                    QPushButton:checked {{ background: {theme.semantic('workspace_chat_strip')};
+                        color: {theme.semantic('workspace_accent')}; }}
+                """)
             button.setAccessibleName(name.title() + " workspace")
             button.clicked.connect(lambda checked=False, n=name: self._show_workspace(n))
             switch.addWidget(button)
         self.chat_workspace_button.setChecked(True)
         layout.addWidget(track)
-        self.recording_indicator = QLabel("Not recording")
+        self.recording_indicator = QLabel("")
+        self.recording_indicator.hide()
         self.recording_indicator.setWordWrap(True)
+        if corporate:
+            self.recording_indicator.setStyleSheet("font-size: 15px;")
         self.recording_indicator.setAccessibleName("Recording status")
         layout.addWidget(self.recording_indicator)
         if corporate:
@@ -3226,6 +3339,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             (self.settings_button, "  Settings", "Settings"),
         ]
 
+        if corporate:
+            for button, _, _ in self._sidebar_action_buttons:
+                button.setStyleSheet(button.styleSheet() + "QPushButton#PixelButton { font-size: 16px; }")
+                button.setMinimumHeight(42)
+
         self.sidebar_history_panel = PixelPanel(inner=True)
         history_panel = self.sidebar_history_panel
         history_layout = QVBoxLayout(history_panel)
@@ -3238,7 +3356,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             history_layout.setSpacing(2)
             layout.addSpacing(6)
         history_label = QLabel("Conversations")
-        history_label.setStyleSheet("font-size: 12px; font-weight: 600; letter-spacing: 0px;")
+        history_label.setStyleSheet(f"font-size: {15 if corporate else 12}px; font-weight: 600;")
         history_layout.addWidget(history_label)
 
         self.conversations_list = QListWidget()
@@ -3306,6 +3424,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self.view_screenshots_icon_button,
         ]
 
+        if corporate:
+            for button in self._sidebar_session_control_buttons:
+                button.setIconSize(nav_icon)
         layout.addLayout(controls)
         return panel
 
@@ -3334,7 +3455,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
 
         self.chat_workspace_button.setText("C" if collapsed else "Chat")
         self.sessions_workspace_button.setText("S" if collapsed else "Sessions")
-        self.recording_indicator.setVisible(True)
+        self.recording_indicator.setVisible(bool(self.recording_indicator.text()))
         if collapsed:
             self.left_shell.setMinimumWidth(self._sidebar_collapsed_width)
             self.left_shell.setMaximumWidth(self._sidebar_collapsed_width)
@@ -3385,7 +3506,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 button.setText(expanded_text)
                 button.setToolTip(tooltip)
                 self._set_style_property(button, "iconOnly", False)
-                button.setMinimumHeight(52 if theme.is_pixel() else 38)
+                button.setMinimumHeight(52 if theme.is_pixel() else 42)
                 button.setMaximumSize(16777215, 16777215)
                 self._sidebar_layout.setAlignment(button, Qt.Alignment())
             self.sidebar_header_layout.setAlignment(self.sidebar_menu_button, Qt.Alignment())
@@ -3426,8 +3547,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         top_bar.setContentsMargins(12, 4, 8, 4)
         top_bar.setSpacing(8)
         if not theme.is_pixel():
-            top_bar_frame.setFixedHeight(48)
-            top_bar.setContentsMargins(14, 0, 6, 0)
+            top_bar_frame.setMinimumHeight(48)
+            top_bar_frame.setStyleSheet(theme.NATIVE_QSS +
+                "QFrame#UnifiedSearchBar { background: transparent; border: none; }")
+            top_bar.setContentsMargins(4, 0, 4, 0)
 
         self.scope_combo = QComboBox()
         self.scope_combo.setObjectName("ScopeCombo")
@@ -3440,59 +3563,124 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.scope_combo.setMinimumHeight(46 if theme.is_pixel() else 40)
         self.scope_combo.setMinimumWidth(140)
         self.scope_combo.setMaximumWidth(210)
-        top_bar.addWidget(self.scope_combo, 0)
+        if theme.is_pixel():
+            top_bar.addWidget(self.scope_combo, 0)
+        else:
+            scope_control = QFrame()
+            scope_control.setObjectName("WorkspaceScope")
+            scope_control.setStyleSheet(theme.NATIVE_QSS + f"""
+                QFrame#WorkspaceScope {{ border: 1px solid {theme.semantic('workspace_edge')};
+                    border-radius: 11px; }}
+                QLabel {{ font-size: 14px; }}
+            """)
+            scope_layout = QHBoxLayout(scope_control)
+            scope_layout.setContentsMargins(10, 0, 3, 0)
+            scope_layout.setSpacing(8)
+            scope_label = QLabel("Scope")
+            scope_label.setBuddy(self.scope_combo)
+            scope_layout.addWidget(scope_label)
+            scope_layout.addWidget(self.scope_combo)
+            self.scope_combo.setAccessibleName("Scope")
+            from .. import paths
+            chevron_name = "icon_chevron_down_dark.svg" if theme.active() == theme.DARK else "icon_chevron_down_light.svg"
+            chevron = paths.asset_path("themes", "boring_corporate", "icons", chevron_name).as_posix()
+            self.scope_combo.setStyleSheet(theme.NATIVE_QSS + f"""
+                QComboBox#ScopeCombo {{ background: transparent; border: 1px solid transparent;
+                    padding: 0 20px 0 5px; font-size: 14px; border-radius: 6px; }}
+                QComboBox#ScopeCombo:focus {{ border-color: {theme.semantic('focus')}; }}
+                QComboBox#ScopeCombo::drop-down {{ subcontrol-origin: padding;
+                    subcontrol-position: top right; width: 20px; border: none; }}
+                QComboBox#ScopeCombo::down-arrow {{ image: url("{chevron}");
+                    width: 12px; height: 12px; border: none; margin: 0; }}
+            """)
+            top_bar.addWidget(scope_control)
+        search_row_layout = top_bar
+        if not theme.is_pixel():
+            top_bar.addStretch(1)
+            search_field = QFrame()
+            search_field.setObjectName("WorkspaceSessionField")
+            search_field.setMaximumWidth(410)
+            search_field.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+            search_field.setStyleSheet(theme.NATIVE_QSS + f"""
+                QFrame#WorkspaceSessionField {{ border: 1px solid {theme.semantic('control_border')};
+                    background: {theme.semantic('canvas')}; border-radius: 12px; }}
+            """)
+            search_row_layout = QHBoxLayout(search_field)
+            search_row_layout.setContentsMargins(10, 1, 3, 1)
+            search_row_layout.setSpacing(6)
+            from .workspace import semantic_icon
+            magnifier = QLabel()
+            magnifier.setPixmap(semantic_icon("icon_search_dark.svg", "workspace_accent").pixmap(16, 16))
+            search_row_layout.addWidget(magnifier)
+            top_bar.addWidget(search_field, 4)
 
         self.session_search_input = QLineEdit()
         self.session_search_input.setObjectName("SessionSearchInput")
         self.session_search_input.setPlaceholderText("Search sessions...")
         self.session_search_input.setMinimumHeight(46 if theme.is_pixel() else 40)
-        self.session_search_input.installEventFilter(self)
-        top_bar.addWidget(self.session_search_input, 1)
+        search_row_layout.addWidget(self.session_search_input, 1)
+        if not theme.is_pixel():
+            self.session_search_input.setMinimumWidth(60)
+            self._workspace_session_date = QLabel()
+            self._workspace_session_date.setStyleSheet(theme.NATIVE_QSS +
+                f"color: {theme.semantic('secondary')}; font-size: 12px;")
+            self._workspace_session_date.hide()
+            search_row_layout.addWidget(self._workspace_session_date)
 
         self.session_search_button = PixelToolButton()
         self.session_search_button.setIcon(self._make_icon("icon_search_dark.svg"))
         self.session_search_button.setIconSize(QSize(28, 28))
         self.session_search_button.setText("⌕")
         self.session_search_button.setToolTip("Show all sessions")
-        self.session_search_button.clicked.connect(self._show_all_sessions_window)
+        self.session_search_button.clicked.connect(lambda: self._show_workspace("sessions"))
         self.session_search_button.setStyleSheet("QToolButton { background: transparent; color: #071C4B; border: none; min-width: 46px; min-height: 46px; max-width: 50px; max-height: 50px; }")
         if not theme.is_pixel():
             self.session_search_button.setStyleSheet(
                 corporate_button_qss("ghost", "QToolButton", 34, padding="0px"))
             self.session_search_button.setFixedSize(34, 34)
-        top_bar.addWidget(self.session_search_button, 0)
+        if not theme.is_pixel():
+            self.session_search_button.setIcon(semantic_icon("icon_chevron_down_dark.svg", "workspace_accent"))
+            self.session_search_button.setIconSize(QSize(12, 12))
+            self.session_search_button.setAccessibleName("Show all sessions")
+        search_row_layout.addWidget(self.session_search_button, 0)
         self.show_all_sessions_button = self.session_search_button
 
-        self._session_completer = QCompleter()
-        self._session_completer.setFilterMode(Qt.MatchContains)
-        self._session_completer.setCaseSensitivity(Qt.CaseInsensitive)
+        self._session_completer_map = {}
+        self._session_completer_model = QStandardItemModel(self)
+        self._session_completer = QCompleter(self._session_completer_model, self)
+        self._session_completer.setCompletionMode(QCompleter.UnfilteredPopupCompletion)
         self._session_completer.setMaxVisibleItems(5)
-        self._session_completer.activated.connect(self._on_session_completer_selected)
-        self.session_search_input.setCompleter(self._session_completer)
-        
-        # Apply navy style to completer popup
-        self._session_completer.popup().setStyleSheet("""
-            QAbstractItemView {
-                background-color: #071D52;
-                color: #FFFFFF;
-                border: 2px solid #3E6B9B;
-                selection-background-color: #3E6B9B;
-                selection-color: #FFFFFF;
-                font-family: "Courier New";
-                font-size: 14px;
-            }
+        self._session_completer.activated[QModelIndex].connect(
+            lambda index: self._on_session_completer_selected(index.data(Qt.UserRole))
+        )
+        self._session_completer.setWidget(self.session_search_input)
+        self.session_search_input.installEventFilter(self)
+        self.session_search_input.textEdited.connect(self._on_workspace_session_query_edited)
+        popup = self._session_completer.popup()
+        popup.setAccessibleName("Session suggestions")
+        popup.setMouseTracking(True)
+        popup.setUniformItemSizes(True)
+        popup.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        popup.setItemDelegate(SessionSuggestionDelegate(self.session_search_input, popup))
+        background, edge = ("#071D52", "#3E6B9B") if theme.is_pixel() else (
+            theme.semantic("surface"), theme.semantic("workspace_edge")
+        )
+        popup.setStyleSheet(theme.NATIVE_QSS + f"""
+            QAbstractItemView {{ background: {background}; border: 1px solid {edge}; outline: none; }}
         """)
         if not theme.is_pixel():
-            from .ui_kit import desktop_qss
-            self._session_completer.popup().setStyleSheet(desktop_qss())
-            self.session_search_input.setStyleSheet(desktop_qss())
+            self.session_search_input.setStyleSheet(theme.NATIVE_QSS + f"""
+                QLineEdit#SessionSearchInput {{ background: transparent; border: 1px solid transparent;
+                    border-radius: 6px; padding: 0 3px; font-size: 14px; }}
+                QLineEdit#SessionSearchInput:focus {{ border-color: {theme.semantic('focus')}; }}
+            """)
         self._refresh_session_completer()
 
         # Keep capture controls in their own row below the scope bar.
         header_grid = QGridLayout()
         header_grid.setContentsMargins(0, 0, 0, 0)
         header_grid.setVerticalSpacing(0)
-        header_grid.addWidget(self._build_mute_toggle_row(), 1, 0, Qt.AlignRight | Qt.AlignTop)
+        header_grid.addWidget(self._build_mute_toggle_row(), 1, 0, (Qt.AlignRight if theme.is_pixel() else Qt.AlignLeft) | Qt.AlignTop)
         # Centred, but free to widen up to its cap: an AlignHCenter cell would
         # pin it to its size hint, which is narrower than the chat column.
         top_bar_frame.setMaximumWidth(16777215)
@@ -3523,8 +3711,6 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         scope_row.addStretch(1)
         if theme.is_pixel():
             top_bar.insertWidget(0, self._scope_label, 1)
-        else:
-            top_bar.insertWidget(0, QLabel('Scope'))
         self._scope_label.setMinimumWidth(100)
         self._scope_label.setWordWrap(True)
         self._scope_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
@@ -3534,11 +3720,20 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.scope_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.scope_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.scope_combo.setMinimumContentsLength(16)
-        self.session_search_input.setMaximumWidth(220)
+        if theme.is_pixel():
+            self.session_search_input.setMaximumWidth(220)
+        else:
+            self.scope_combo.setMinimumWidth(135)
+            self.scope_combo.setMaximumWidth(175)
+            self.scope_combo.setMinimumHeight(36)
+            self.session_search_input.setMinimumHeight(34)
         self.scope_combo.setItemText(0, "Current session")
         self.scope_combo.setItemText(1, "Any session")
         clear_scope = QPushButton("Clear")
-        clear_scope.setFixedWidth(60)
+        if not theme.is_pixel():
+            clear_scope.setStyleSheet(corporate_button_qss("ghost", "QPushButton", 34, padding="0 8px", font_px=14)
+                + f"QPushButton:enabled {{ color: {theme.semantic('workspace_accent')}; }}")
+        self.workspace_clear_scope = clear_scope
         clear_scope.setToolTip("Search across any session, including while recording")
         clear_scope.clicked.connect(self._clear_scope)
         top_bar.addWidget(clear_scope)
@@ -3550,7 +3745,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         layout.addWidget(self.workspace_session_heading)
         self.chat_name_label = QLabel("New conversation")
         self.chat_name_label.setStyleSheet("font-size: 12px;")
-        layout.addWidget(self.chat_name_label)
+        self.chat_name_label.hide()
 
         self.session_name_label = QLabel("Session Name:")
         self.session_name_label.setVisible(False)
@@ -3573,7 +3768,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._answer_layout.addStretch()
         self._answer_scroll_area.setWidget(self._answer_container)
         if not theme.is_pixel():
-            self._answer_layout.setSpacing(24)
+            self._answer_layout.setSpacing(16)
         # Same pinning as the transcript stream: follow the bottom while the
         # user is there, re-pinning once the new bubble has its real height.
         self._answer_autoscroll = True
@@ -3599,6 +3794,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if not theme.is_pixel():
             # A 60px pill: radius 30 in the theme QSS needs this exact height.
             input_bar.setFixedHeight(60)
+            input_bar.setStyleSheet(theme.NATIVE_QSS + f"""
+                QFrame#ChatInputBar {{ background: {theme.semantic('canvas')};
+                    border: 1px solid {theme.semantic('control_border')}; border-radius: 14px; }}
+            """)
             input_layout.setContentsMargins(7, 6, 6, 6)
             input_layout.setSpacing(6)
 
@@ -3608,8 +3807,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.question_input.setAccessibleName("Ask a question")
         self.question_input.setMinimumWidth(84)
         self.question_input.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        self.question_input.setMaximumHeight(50 if theme.is_pixel() else 44)
-        self.question_input.setMinimumHeight(50 if theme.is_pixel() else 44)
+        if theme.is_pixel():
+            self.question_input.setFixedHeight(50)
+        else:
+            self.question_input.setMinimumHeight(48)
+            self.question_input.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         self.question_input.submitted.connect(self._on_ask_clicked)
         input_layout.addWidget(self.question_input, 1)
 
@@ -3641,14 +3843,18 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if not theme.is_pixel():
             self.send_button = QToolButton()
             self.send_button.setObjectName("SendButton")
-            self.send_button.setText("↑")
+            self.send_button.setText("→")
             self.send_button.setAccessibleName("Send question")
             self.send_button.setIconSize(QSize(18, 18))
             self.send_button.setFixedSize(36, 36)
             self.send_button.setCursor(Qt.PointingHandCursor)
             self.send_button.setToolTip("Send (Ctrl+Enter)")
             self.send_button.setStyleSheet(
-                corporate_button_qss("primary", "QToolButton#SendButton", 36, padding="0px"))
+                corporate_button_qss("primary", "QToolButton#SendButton", 36, padding="0px")
+                + f"""QToolButton#SendButton:enabled:!hover:!pressed {{
+                    background: {theme.semantic('workspace_primary')};
+                    color: {theme.semantic('workspace_on_primary')}; border-radius: 10px; }}
+                QToolButton#SendButton:disabled {{ border-radius: 10px; }}""")
             self.send_button.clicked.connect(self._on_ask_clicked)
             self.question_input.textChanged.connect(self._sync_send_button)
             input_layout.addWidget(self.send_button, 0, Qt.AlignVCenter)
@@ -3689,8 +3895,14 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                                 ("Import", self._home_import),
                                 ("Search sessions", lambda: self._show_workspace("sessions"))):
             button = QPushButton(label)
-            button.setMinimumHeight(36)
-            button.setMinimumWidth(95)
+            button.setMinimumHeight(38)
+            if label == "Record" and not theme.is_pixel():
+                button.setStyleSheet(corporate_button_qss("primary", "QPushButton", 38, font_px=14)
+                    + f"""QPushButton:enabled:!hover:!pressed {{
+                        background: {theme.semantic('workspace_primary')};
+                        color: {theme.semantic('workspace_on_primary')}; border-radius: 9px; }}""")
+            button.ensurePolished()
+            button.setMinimumWidth(max(95, button.sizeHint().width() + 12))
             button.clicked.connect(callback)
             actions.addWidget(button)
             home_buttons.append(button)
@@ -3698,7 +3910,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._home_action_reflow = ResponsiveActionRow(self.home_actions, actions, home_buttons)
         layout.addWidget(self.home_actions)
         self.home_actions.setVisible(self._chat_is_empty())
-        self.chat_input_bar.setFixedHeight(124 if self._chat_is_empty() else 74)
+        self.chat_input_bar.setFixedHeight(88 if self._chat_is_empty() else 68)
         if not theme.is_pixel():
             layout.addWidget(self._empty_chat_bottom, 3)
 
@@ -3767,10 +3979,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._empty_chat_heading.setStyleSheet(theme.NATIVE_QSS + (
             f"QLabel {{ color: {theme.semantic('text')}; background: transparent; border: none;"
             f" font-family: '{theme.display_font_family()}'; font-size: 25px;"
-            " font-weight: 400; padding-bottom: 22px; }"))
+            " font-weight: 600; padding-bottom: 25px; }"))
         self._empty_chat_bottom = QWidget()
         self._empty_chat_bottom.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
-        layout.addWidget(self._empty_chat_top, 1)
+        layout.addWidget(self._empty_chat_top, 2)
         layout.addWidget(self._empty_chat_heading, 0)
         self._answer_container.installEventFilter(self)
         self._empty_chat_shown = None
@@ -3798,7 +4010,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if hasattr(self, "chat_calendar"):
             self.chat_calendar.setVisible(empty and self.chat_calendar.layout().count() > 0)
         if hasattr(self, "chat_input_bar"):
-            self.chat_input_bar.setFixedHeight(124 if empty else 74)
+            self.chat_input_bar.setFixedHeight(88 if empty else 68)
         self._answer_scroll_area.setVisible(not empty)
         self._empty_chat_top.setVisible(empty)
         self._empty_chat_heading.setVisible(empty)
@@ -4428,8 +4640,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._sync_transcript_filter_options()
         self._clear_transcript_rows()
 
-    def _add_message_to_conversation(self, role: str, text: str):
-        """Add a pixel-styled message bubble to the conversation view."""
+    def _add_message_to_conversation(self, role: str, text: str, *, sent_at='now', presentation=None):
+        """Add a chat message, retaining saved sent times when loading history."""
         if not hasattr(self, '_answer_layout') or not self._answer_layout:
             return None
 
@@ -4438,11 +4650,25 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._thinking_message_widget = None
 
         align = "right" if role == 'user' else "left"
+        if role != 'assistant':
+            presentation = None
         variant = "cream" if role == 'user' else self._answer_variant()
         row = aligned_bubble(text, variant=variant, align=align,
-                             max_width=self._chat_bubble_width(role))
+                             max_width=self._chat_bubble_width(role),
+                             chat=True, presentation=presentation)
         row.setProperty('role', role)
         row.setProperty('message_text', text)
+        row.setProperty('chat_presentation', presentation)
+        if role == 'user':
+            try:
+                sent = datetime.now() if sent_at == 'now' else datetime.fromtimestamp(float(sent_at))
+                tooltip = sent.strftime('Sent %b %d, %Y at %H:%M:%S')
+            except (TypeError, ValueError, OverflowError, OSError):
+                tooltip = 'Sent time unavailable'
+            bubble = bubble_of_row(row)
+            if bubble is not None:
+                bubble.setToolTip(tooltip)
+                bubble.label.setToolTip(tooltip)
 
         if text == "Thinking...":
             self._thinking_message_widget = row
@@ -4456,7 +4682,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self._scroll_answer_to_bottom()
 
         if hasattr(self, '_detached_answer_layout') and self._detached_answer_layout:
-            self._add_message_to_detached_conversation(role, text)
+            self._add_message_to_detached_conversation(role, text, presentation=presentation)
 
         return row
 
@@ -4505,7 +4731,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # A rebuilt view holds no live scope prompt (BU093)
         self._pending_scope_prompt = None
 
-    def _replace_thinking_message(self, new_text: str):
+    def _replace_thinking_message(self, new_text: str, *, presentation=None):
         """Replace the pixel 'Thinking...' bubble with the assistant response."""
         if not hasattr(self, '_answer_layout') or not self._answer_layout:
             return
@@ -4516,23 +4742,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 self._answer_layout.takeAt(index)
                 self._thinking_message_widget.deleteLater()
 
-        row = aligned_bubble(new_text, variant=self._answer_variant(), align="left",
-                             max_width=self._chat_bubble_width('assistant'))
-        row.setProperty('role', 'assistant')
-        row.setProperty('message_text', new_text)
-        self._answer_layout.insertWidget(
-            self._answer_layout.count() - 1,
-            row
-        )
         self._thinking_message_widget = None
-        self._prepare_reading_row(row, 'assistant')
+        self._add_message_to_conversation('assistant', new_text, presentation=presentation)
 
-        self._scroll_answer_to_bottom()
-
-        if hasattr(self, '_detached_answer_layout') and self._detached_answer_layout:
-            self._add_message_to_detached_conversation('assistant', new_text)
-
-    def _add_message_to_detached_conversation(self, role: str, text: str):
+    def _add_message_to_detached_conversation(self, role: str, text: str, *, presentation=None):
         """Add a message to the detached window's conversation view.
         
         Args:
@@ -4567,7 +4780,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         bubble_layout.addLayout(header_layout)
         
         # Message text
-        text_label = QLabel(text)
+        text_label = QLabel()
+        text_label.setTextFormat(Qt.RichText)
+        text_label.setText(chat_markdown_to_html(text, presentation if role == 'assistant' else None))
+        text_label.setStyleSheet(f"QLabel {{ {chat_font_css()} }}")
         text_label.setWordWrap(True)
         text_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         bubble_layout.addWidget(text_label)
@@ -6340,7 +6556,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 response.answer or "", response.screenshot_refs
             )
             # Replace "Thinking..." with the actual response
-            self._replace_thinking_message(answer_text + self._scope_suffix())
+            presentation = getattr(getattr(self, '_assistant_thread', None), 'presentation', None)
+            self._replace_thinking_message(answer_text + self._scope_suffix(), presentation=presentation)
             # BU150: documents the answer used -> badge under the bubble.
             self._add_document_badge_to_conversation(
                 [ref['name'] for ref in response.document_refs])
@@ -6724,76 +6941,55 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         """
         return self._selected_session_id
     
-    def _load_recent_sessions(self, limit: int = 5):
-        """Load the most recent sessions for the search dropdown.
-        
-        Args:
-            limit: Maximum number of sessions to load (default 5)
-        """
-        # Store recent sessions in memory for dropdown
-        self._recent_sessions = self._get_filtered_sessions("", limit)
-    
-    def _filter_sessions_by_name(self, filter_text: str):
-        """Filter sessions by name matching the filter text.
-        
-        Args:
-            filter_text: Text to filter session names by
-        """
-        # Store filtered sessions in memory for dropdown
-        self._recent_sessions = self._get_filtered_sessions(filter_text, 5)
-    
-    def _on_session_search_text_changed(self, text: str):
-        """Handle text changes in the session search input.
-        
-        Args:
-            text: The current text in the search field
-        """
-        # Filter and show dropdown automatically
-        self._show_session_search_dropdown()
-    
     def _refresh_session_completer(self):
-        """Refresh the completer with current session list."""
-        # Skip if session_manager not initialized yet
+        """Cache session names and dates in descending timestamp order."""
         if not self.session_manager:
             return
-        
         try:
             sessions = self.session_manager.db.list_sessions()
-            
-            # Create list of display strings
-            from datetime import datetime
-            session_list = []
-            session_map = {}  # Maps display text to session_id
-            
-            for session in sessions:
-                session_id = session.get('id')
-                session_name = session.get('name', 'Unnamed')
-                start_time = session.get('start_time', 0)
-                
-                # Format display text
-                if start_time:
-                    try:
-                        dt = datetime.fromtimestamp(start_time)
-                        display_text = f"{session_name} - {dt.strftime('%Y-%m-%d %H:%M')}"
-                    except:
-                        display_text = f"{session_name} (ID: {session_id})"
-                else:
-                    display_text = f"{session_name} (ID: {session_id})"
-                
-                session_list.append(display_text)
-                session_map[display_text] = session_id
-            
-            # Sort by most recent
-            session_list.sort()
-            
-            # Update completer
-            self._session_completer_model = QStringListModel(session_list)
-            self._session_completer.setModel(self._session_completer_model)
-            self._session_completer_map = session_map
-            
-        except Exception as e:
-            logger.error(f"Failed to refresh session completer: {e}")
-    
+        except Exception:
+            logger.exception("Failed to refresh session suggestions")
+            return
+
+        self._session_completer_map = {}
+        for session in sorted(sessions, key=self._session_suggestion_sort_key, reverse=True):
+            stamp = session.get("start_time")
+            try:
+                date = datetime.fromtimestamp(stamp).strftime("%b %d, %Y · %H:%M")
+            except (TypeError, ValueError, OSError, OverflowError):
+                date = ""
+            self._session_completer_map[session["id"]] = (session.get("name") or "Unnamed", date)
+        self._session_completer.popup().hide()
+
+    @staticmethod
+    def _session_suggestion_sort_key(session):
+        stamp = session.get("start_time")
+        return (stamp if isinstance(stamp, (int, float)) else float("-inf"), session["id"])
+
+    def _show_session_suggestions(self, text):
+        query = text.strip().casefold()
+        matches = (
+            (session_id, name, date)
+            for session_id, (name, date) in self._session_completer_map.items()
+            if query in name.casefold()
+        )
+        model = self._session_completer_model
+        model.clear()
+        for session_id, name, date in (matches if query else islice(matches, 5)):
+            item = QStandardItem(name)
+            item.setData(session_id, Qt.UserRole)
+            item.setData(date, Qt.UserRole + 1)
+            item.setData(f"{name}, {date}" if date else name, Qt.AccessibleTextRole)
+            item.setToolTip(f"{name}\n{date}" if date else name)
+            model.appendRow(item)
+        popup = self._session_completer.popup()
+        if not model.rowCount():
+            popup.hide()
+            return
+        field = self.session_search_input
+        width = min(max(field.width(), 440), field.screen().availableGeometry().width())
+        self._session_completer.complete(QRect(0, 0, width, field.height()))
+
     def _session_name_for_id(self, session_id) -> Optional[str]:
         """Return the display name for a session id, or None."""
         if session_id is None:
@@ -6916,15 +7112,16 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 self.view_summary_icon_button.setEnabled(False)
                 self.view_summary_icon_button.setToolTip("No session selected")
     
-    def _on_session_completer_selected(self, text: str):
-        """Handle session selection from completer.
-        
-        Args:
-            text: The selected text
-        """
-        session_id = self._session_completer_map.get(text)
-        if session_id is not None:
-            self._select_session_by_id(session_id, display_name=text)
+    def _on_workspace_session_query_edited(self, text):
+        self._search_input_shows_session = False
+        if hasattr(self, "_workspace_session_date"):
+            self._workspace_session_date.hide()
+        self._show_session_suggestions(text)
+
+    def _on_session_completer_selected(self, session_id):
+        if session_id in self._session_completer_map:
+            name, _date = self._session_completer_map[session_id]
+            self._select_session_by_id(session_id, display_name=name)
 
     def _select_session_by_id(self, session_id: int, display_name: Optional[str] = None):
         """Select a session as the assistant's transcript scope and load its lines.
@@ -8628,127 +8825,6 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if reload is not None:
             reload()
 
-    def _on_session_search_selected(self, index: int):
-        """Handle session selection from the combobox.
-        
-        Args:
-            index: The selected index
-        """
-        session_id = self.session_search_combo.currentData()
-        if session_id is not None:
-            self._selected_session_id = session_id
-            self._update_scope_label()
-            # Clear previous transcripts and load new ones
-            self._clear_transcription_view()
-            self._load_transcripts_for_session(session_id)
-            logger.info(f"Selected session for assistant: {session_id}")
-        else:
-            self._selected_session_id = None
-            self._update_scope_label()
-    
-    def _on_session_search_dropdown_opened(self, index: int):
-        """Handle when the dropdown is opened - load recent sessions.
-        
-        Args:
-            index: The selected index (can be -1 if no selection)
-        """
-        # Load recent sessions when dropdown is opened
-        current_text = self.session_search_input.text()
-        if not current_text:
-            self._load_recent_sessions(5)
-    
-    def _show_session_search_dropdown(self):
-        """Show the session search dropdown popup."""
-        # Load recent sessions first
-        current_text = self.session_search_input.text()
-        if not current_text:
-            self._load_recent_sessions(5)
-        
-        # Get current sessions from the internal list
-        sessions_to_show = self._get_filtered_sessions(current_text)
-        
-        # Create a popup list
-        popup = QDialog(self)
-        popup.setWindowFlags(Qt.Popup)
-        popup.setAttribute(Qt.WA_DeleteOnClose)
-        
-        layout = QVBoxLayout(popup)
-        layout.setContentsMargins(0, 0, 0, 0)
-        
-        # Create list widget
-        list_widget = QListWidget()
-        list_widget.setMaximumHeight(200)
-        
-        # Populate with sessions
-        from datetime import datetime
-        for session in sessions_to_show:
-            session_id = session.get('id')
-            session_name = session.get('name', 'Unnamed')
-            start_time = session.get('start_time', 0)
-            
-            # Format display text
-            if start_time:
-                try:
-                    dt = datetime.fromtimestamp(start_time)
-                    display_text = f"{session_name} - {dt.strftime('%Y-%m-%d %H:%M')}"
-                except:
-                    display_text = f"{session_name} (ID: {session_id})"
-            else:
-                display_text = f"{session_name} (ID: {session_id})"
-            
-            item = QListWidgetItem(display_text)
-            item.setData(Qt.UserRole, session_id)
-            list_widget.addItem(item)
-        
-        layout.addWidget(list_widget)
-        
-        # Handle selection
-        def on_item_clicked(item):
-            session_id = item.data(Qt.UserRole)
-            if session_id is not None:
-                self._selected_session_id = session_id
-                self._update_scope_label()
-                # Clear previous transcripts and load new ones
-                self._clear_transcription_view()
-                self._load_transcripts_for_session(session_id)
-                # Also update the input text
-                self.session_search_input.setText(item.text())
-                logger.info(f"Selected session for assistant: {session_id}")
-            popup.close()
-        
-        list_widget.itemClicked.connect(on_item_clicked)
-        
-        # Position popup below the button
-        pos = self.session_search_button.mapToGlobal(self.session_search_button.rect().bottomLeft())
-        popup.move(pos)
-        popup.exec()
-    
-    def _get_filtered_sessions(self, filter_text: str = "", limit: int = 5):
-        """Get sessions filtered by text.
-        
-        Args:
-            filter_text: Text to filter session names by
-            limit: Maximum number of sessions to return
-        Returns:
-            List of session dictionaries
-        """
-        try:
-            all_sessions = self.session_manager.db.list_sessions()
-            
-            # Filter by name (case-insensitive)
-            if filter_text:
-                filtered = [s for s in all_sessions if filter_text.lower() in s.get('name', '').lower()]
-            else:
-                filtered = all_sessions
-            
-            # Sort by start_time descending (newest first) and take limit
-            sorted_sessions = sorted(filtered, key=lambda s: s.get('start_time', 0), reverse=True)[:limit]
-            return sorted_sessions
-            
-        except Exception as e:
-            logger.error(f"Failed to get filtered sessions: {e}")
-            return []
-    
     def _display_candidates(self, candidates: list, handoff: bool = False):
         """Display candidate sessions for user selection.
 
@@ -9805,7 +9881,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 
                 if text:
                     # Add to detached window
-                    self._add_message_to_detached_conversation(role, text)
+                    self._add_message_to_detached_conversation(
+                        role, text, presentation=original_frame.property('chat_presentation'))
     
     def _on_detached_ask_clicked(self):
         """Handle the Ask button click in the detached assistant window."""
@@ -9913,6 +9990,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         """Execute the detached assistant's current/any session query."""
         try:
             # Call the assistant service
+            presentation = configured_evidence_presentation(self.assistant_service, agent_id)
             response = self.assistant_service.ask(
                 question=question,
                 agent_id=agent_id,
@@ -9930,7 +10008,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                     response.answer or "", response.screenshot_refs
                 )
                 # Add assistant's response to conversation view
-                self._add_message_to_conversation('assistant', answer_text + self._scope_suffix())
+                self._add_message_to_conversation(
+                    'assistant', answer_text + self._scope_suffix(), presentation=presentation)
                 self._add_document_badge_to_conversation(
                     [ref['name'] for ref in response.document_refs])
                 if response.screenshot_refs:

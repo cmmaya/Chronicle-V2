@@ -342,3 +342,40 @@ from a source to return to the same overview and unsent question. The sidebar's
 Chat/Sessions switch shows the active workspace, with Sessions selected while
 you read a session overview. In a narrow split view, the composer and Notes
 actions stay within their panes and the home actions can stack.
+
+### OpenRouter credit reservations (BU256)
+
+OpenRouter calls default to a maximum of 4096 output tokens when a feature does not
+set its own limit. Explicit feature budgets remain unchanged. This avoids reserving
+credits for the model’s entire response window; actual input cost and key spending
+limits can still cause credit errors.
+
+### Chat message presentation (BU259, BU260)
+User messages use compact rounded bubbles aligned to the right; short messages
+fit their text and long questions wrap with the Chat pane. Assistant replies stay
+plain on the canvas, with tighter spacing between turns. Hover over a user message
+to see its local sent date and time, including reopened conversations. Existing
+appearance settings control the theme; no new setting is needed.
+
+In Light and Dark, Chat messages use larger editorial type for reading. When a
+predefined answer style cites transcript evidence in the supported format, Chat
+shows green timestamp tags and italic source quotations. New built-in answers retain this styling when the conversation is reopened
+(BU264). Custom styles and older answers saved without presentation metadata
+use ordinary Markdown. Companion timestamp tags can open
+the corresponding moment in the transcript.
+
+BU260 timestamp tags have rounded pill backgrounds with centered text and balanced padding.
+
+### Shared desktop typography (BU261)
+Light and Dark use the same editorial serif family for chat responses, navigation,
+controls, headings, transcripts and notes, with installed-font fallbacks. Chat
+retains its larger reading size; Notes keeps its existing text-size setting.
+Choose the theme in Settings → General and restart to apply it.
+
+- Workspace: the left panel hides idle recording status; chat omits the conversation heading. Active recording status and history titles remain visible.
+
+### Session selector (BU262)
+The Chat header chevron opens the Sessions view. Click or Tab into the search
+field to see the five latest sessions, or type to filter names. Suggestions use
+the current UI font, comfortable row spacing and secondary dates. Mouse and
+keyboard selection preserve the chosen session scope; existing theme settings apply.

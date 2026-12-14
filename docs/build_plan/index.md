@@ -287,8 +287,22 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | [BU254](BU254.md) | Reference-matched desktop UI refinement | Done (owner check pending) | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
 
-| [BU255](BU255.md) | Teal main workspace and shared-control refinement (held until explicit start) | Pending | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
+| [BU255](BU255.md) | Teal main workspace and shared-control refinement | In Progress (Lane Solo) | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
+
+| [BU256](BU256.md) | Bound OpenRouter request credit reservations | Done (owner check pending) | BU185 | None |
 
 | [BU257](BU257.md) | Transcript playback visibility and responsiveness repair | Done (owner check pending) | BU250, BU243, BU245 | None |
 
 | [BU258](BU258.md) | Seek from audio to transcript | Done (owner check pending) | BU257, BU250 | None |
+
+| [BU259](BU259.md) | Compact chat bubbles and sent-time hover | Done (owner check pending) | BU242, BU255 (local styling) | None |
+
+| [BU260](BU260.md) | Editorial chat typography and structured evidence styling | Done (owner check pending) | BU259, BU228 | None |
+
+| [BU261](BU261.md) | Normalize desktop UI typography to chat | Done (owner check pending) | BU260 | None |
+
+| [BU263](BU263.md) | Remove redundant workspace labels | Done (owner check pending) | BU243 | None |
+
+| [BU262](BU262.md) | Session selector navigation and polished recent sessions | Done (owner check pending) | BU255 (local), BU261 when available | None |
+
+| [BU264](BU264.md) | Preserve answer presentation on chat reload | Done (owner check pending) | BU260 | None |

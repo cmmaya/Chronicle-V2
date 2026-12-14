@@ -5,6 +5,7 @@ from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
+from .answer_modes import TRANSCRIPT_EVIDENCE
 from .context import search_query
 from .context_models import (
     ConversationTurn, ScreenshotReference, TranscriptExcerpt, render_screenshot_section,
@@ -265,7 +266,8 @@ class AssistantAnswerService:
         # raw response BEFORE persistence so the sentinel never re-enters the
         # prompt as conversation history on later turns.
         return self._finalize_answer(
-            answer, is_any_session, conversation_id, session_ids, question
+            answer, is_any_session, conversation_id, session_ids, question,
+            presentation=agent.get("presentation"),
         )
 
     async def ask_async(
@@ -434,7 +436,7 @@ class AssistantAnswerService:
 
         return self._finalize_answer(
             answer, is_any_session, conversation_id, session_ids, question,
-            persist=persist,
+            persist=persist, presentation=agent.get("presentation"),
         )
 
     def _finalize_answer(
@@ -445,6 +447,7 @@ class AssistantAnswerService:
         session_ids: List[int],
         question: str,
         persist: bool = True,
+        presentation: Optional[str] = None,
     ) -> AnswerResponse:
         """Strip the answer contract trailer, persist, and build the response.
 
@@ -507,6 +510,7 @@ class AssistantAnswerService:
                     session_ids[0] if session_ids else None,
                     question,
                     answer + stored_suffix,
+                    presentation=presentation,
                 )
             except Exception:
                 # Don't fail the answer if persistence fails - just log
@@ -1114,6 +1118,7 @@ class AssistantAnswerService:
         session_id: Optional[int],
         question: str,
         answer: str,
+        *, presentation: Optional[str] = None,
     ) -> int:
         """Persist user question and assistant answer to database."""
         # Create new conversation if needed
@@ -1127,6 +1132,7 @@ class AssistantAnswerService:
         self._db.add_message(conversation_id, "user", question)
 
         # Add assistant answer
-        self._db.add_message(conversation_id, "assistant", answer)
+        display = {"presentation": presentation} if presentation == TRANSCRIPT_EVIDENCE else {}
+        self._db.add_message(conversation_id, "assistant", answer, **display)
 
         return conversation_id

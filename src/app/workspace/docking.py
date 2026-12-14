@@ -18,18 +18,26 @@ class ViewTabs(QTabBar):
         self.setExpanding(False)
         self.setDrawBase(False)
         if not theme.is_pixel():
-            self.setStyleSheet(f"""
-                QTabBar::tab {{ background: {theme.semantic('navigation')}; color: {theme.semantic('secondary')}; padding: 8px 12px; border: none; border-bottom: 2px solid transparent; }}
-                QTabBar::tab:selected {{ background: {theme.semantic('canvas')}; color: {theme.semantic('text')}; font-weight: 600; border-bottom: 3px solid {theme.semantic('focus')}; }}
+            self._tab_style = theme.NATIVE_QSS + f"""
+                QTabBar::tab {{ background: transparent; color: {theme.semantic('secondary')}; padding: 7px 14px; border: none; border-top-left-radius: 9px; border-top-right-radius: 9px; font-size: 14px; border-bottom: 2px solid transparent; }}
+                QTabBar::tab:selected {{ background: {theme.semantic('canvas')}; color: {theme.semantic('text')}; font-weight: 600; border-bottom: 3px solid {theme.semantic('workspace_accent')}; }}
                 QTabBar::tab:hover {{ background: {theme.semantic('hover')}; }}
                 QTabBar::tab:disabled {{ color: {theme.semantic('disabled_text')}; }}
                 QTabBar:focus {{ border: 2px solid {theme.semantic('focus')}; }}
-            """)
+            """
         self.setAccessibleName(f'Pane {pane + 1} views')
         self.setToolTip('Drag a tab to either side to split, or to the top for a single view.')
         for view in VIEWS:
             self.addTab(view)
         self.currentChanged.connect(lambda i: dock.select(pane, VIEWS[i]))
+
+    def set_strip(self, role):
+        if not hasattr(self, "_tab_style"):
+            return
+        self.setStyleSheet(self._tab_style + f"""
+            QTabBar {{ background: {theme.semantic(role)}; border-top-left-radius: 15px;
+                border-top-right-radius: 15px; padding: 3px 9px 0; }}
+        """)
 
     def mousePressEvent(self, event):
         self.before_drag = self.dock.state()
@@ -103,11 +111,16 @@ class DockWorkspace(QWidget):
         root.setSpacing(0)
         self.splitter = QSplitter(Qt.Horizontal)
         self.splitter.setChildrenCollapsible(False)
+        if not theme.is_pixel():
+            self.splitter.setHandleWidth(12)
         self.panes, self.tabs, self.bodies = [], [], []
         self.parking = QWidget(self)
         self.parking.hide()
         for index in range(2):
             pane = QWidget()
+            pane.setObjectName("WorkspaceReadingPane")
+            if not theme.is_pixel():
+                pane.setAttribute(Qt.WA_StyledBackground, True)
             pane.setMinimumWidth(300)
             layout = QVBoxLayout(pane)
             layout.setContentsMargins(0, 0, 0, 0)
@@ -117,7 +130,8 @@ class DockWorkspace(QWidget):
             bar.addWidget(tabs, 1)
             layout.addLayout(bar)
             body = QVBoxLayout()
-            body.setContentsMargins(0, 0, 0, 0)
+            inset = 0 if theme.is_pixel() else 5
+            body.setContentsMargins(inset, inset, inset, inset)
             layout.addLayout(body, 1)
             self.splitter.addWidget(pane)
             self.panes.append(pane)
@@ -149,7 +163,15 @@ class DockWorkspace(QWidget):
                 tabs.setTabEnabled(i, view == 'Chat' or self.session_id is not None)
                 tabs.setTabToolTip(i, 'Choose a session in Scope first.' if view != 'Chat' and self.session_id is None else f'Open {view}; drag to arrange panes')
             if pane < len(self.views):
-                tabs.setCurrentIndex(VIEWS.index(self.views[pane]))
+                view = self.views[pane]
+                tabs.setCurrentIndex(VIEWS.index(view))
+                if not theme.is_pixel():
+                    strip = "workspace_chat_strip" if view == "Chat" else "workspace_notes_strip"
+                    tabs.set_strip(strip)
+                    self.panes[pane].setStyleSheet(theme.NATIVE_QSS + f"""
+                        QWidget#WorkspaceReadingPane {{ background: {theme.semantic('canvas')};
+                            border: 1px solid {theme.semantic('workspace_edge')}; border-radius: 16px; }}
+                    """)
             tabs.blockSignals(False)
 
     def state(self):

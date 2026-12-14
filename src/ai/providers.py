@@ -261,6 +261,11 @@ class OpenAICompatibleProvider(_HTTPProvider):
             payload["temperature"] = temperature
         if stream:
             payload["stream"] = True
+        # OpenRouter checks the maximum possible cost before accepting a call.
+        # Without a cap it can reserve the model's entire output window,
+        # rejecting even a short chat while the account still has credits.
+        if max_tokens is None and self.is_openrouter:
+            max_tokens = 4096
         if max_tokens:
             payload["max_tokens"] = int(max_tokens)
         if model in self.provider_routing:

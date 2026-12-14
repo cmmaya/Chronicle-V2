@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from html import escape
 from urllib.parse import quote
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QTextCursor, QTextFormat
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
     QScrollArea, QTextBrowser, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -13,10 +13,6 @@ from PySide6.QtWidgets import (
 from .. import theme
 from ...audio.session_audio import SAMPLE_RATE
 from .playback import _color
-
-
-def _seek_color():
-    return _color("hover") if theme.is_pixel() else theme.semantic("blue")
 
 
 @dataclass(frozen=True)
@@ -38,11 +34,11 @@ class TranscriptLine:
         stamp = escape(self.timestamp_text)
         if stamp and playback_links and self.timestamp is not None:
             chunk = quote(self.playback_key, safe="")
-            stamp = (f'<a style="color: {_color("focus")}" title="Play from {stamp}" '
+            stamp = (f'<a style="color: {_color("muted")}; text-decoration: none" title="Play from {stamp}" '
                      f'href="playback:{self.timestamp}?chunk={chunk}">▶ {stamp}</a>')
         speaker = escape(self.speaker)
         if speaker and rename_speakers and self.speaker_id:
-            speaker = (f'<a style="color: {_color("muted")}" title="Rename speaker" '
+            speaker = (f'<a style="color: {_color("muted")}; text-decoration: none" title="Rename speaker" '
                        f'href="speaker:{self.speaker_id}">{speaker}</a>')
         text = escape(self.text).replace("\n", "<br>")
         meta = " · ".join(part for part in (stamp, speaker) if part)
@@ -96,6 +92,10 @@ class _TranscriptText(QTextBrowser):
 
     def __init__(self, html, parent):
         super().__init__(parent)
+        self._seek_block = None
+        self._hover = None
+        self._find_selections = []
+        self.viewport().setMouseTracking(True)
         self.setOpenLinks(False)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -110,6 +110,70 @@ class _TranscriptText(QTextBrowser):
         self.ensurePolished()
         self.setHtml(html)
         self.document().setDocumentMargin(12)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._seek_block is None:
+            return
+        block = self.document().findBlockByNumber(self._seek_block)
+        if not block.isValid():
+            return
+        bounds = self.document().documentLayout().blockBoundingRect(block)
+        card = QRectF(5, bounds.top() - 3, self.viewport().width() - 10, bounds.height() + 6)
+        if not card.intersects(QRectF(event.rect())):
+            return
+        accent = QColor(_color("focus"))
+        tint = QColor(accent)
+        tint.setAlpha(25)
+        with QPainter(self.viewport()) as painter:
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(tint)
+            painter.drawRoundedRect(card, 8, 8)
+            painter.setBrush(accent)
+            painter.drawRoundedRect(QRectF(6, card.top() + 6, 3, max(0, card.height() - 12)), 1.5, 1.5)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        point = event.position().toPoint()
+        cursor = self.cursorForPosition(point)
+        block = cursor.block()
+        layout = block.layout()
+        hover = None
+        if block.isValid() and layout.lineCount() and "\u2028" in block.text():
+            first = layout.lineAt(0)
+            origin = self.document().documentLayout().blockBoundingRect(block).topLeft()
+            metadata = first.naturalTextRect().translated(origin)
+            if metadata.contains(event.position()):
+                hover = block.blockNumber()
+        self._set_hover(hover)
+
+    def leaveEvent(self, event):
+        self._set_hover(None)
+        super().leaveEvent(event)
+
+    def _set_hover(self, block_number):
+        if block_number != self._hover:
+            self._hover = block_number
+            self._apply_selections()
+
+    def decorate(self, seek_block, find_selections):
+        self._seek_block = seek_block
+        self._find_selections = find_selections
+        self._apply_selections()
+        self.viewport().update()
+
+    def _apply_selections(self):
+        selections = list(self._find_selections)
+        if self._hover is not None:
+            block = self.document().findBlockByNumber(self._hover)
+            selection = QTextEdit.ExtraSelection()
+            selection.cursor = QTextCursor(block)
+            end = block.text().index("\u2028")
+            selection.cursor.movePosition(QTextCursor.NextCharacter, QTextCursor.KeepAnchor, end)
+            selection.format.setForeground(QColor(_color("focus")))
+            selections.append(selection)
+        self.setExtraSelections(selections)
 
     def wheelEvent(self, event):
         self.scrolled.emit(event)
@@ -316,8 +380,7 @@ class SavedTranscript(QScrollArea):
     def _decorate(self, number):
         browser = self._browsers[number]
         selections = []
-        for index, color in ((self.seek_index, _seek_color()),
-                             (self.find_index, _color("focus"))):
+        for index, color in ((self.find_index, _color("focus")),):
             if index is None or index // self.BLOCK_SIZE != number:
                 continue
             block = browser.document().findBlockByNumber(index % self.BLOCK_SIZE)
@@ -340,4 +403,7 @@ class SavedTranscript(QScrollArea):
                     selection.format.setForeground(QColor(_color("on_action")))
                     selections.append(selection)
                     cursor = browser.document().find(term, cursor)
-        browser.setExtraSelections(selections)
+        seek_block = None
+        if self.seek_index is not None and self.seek_index // self.BLOCK_SIZE == number:
+            seek_block = self.seek_index % self.BLOCK_SIZE
+        browser.decorate(seek_block, selections)

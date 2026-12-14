@@ -25,7 +25,14 @@
     "overview_transcript": "#FCEFE5",
     "overview_documents": "#FAEEF0",
     "overview_details": "#F1F3ED",
-    "overview_history": "#F6F0EB"
+    "overview_history": "#F6F0EB",
+    "workspace_accent": "#0D4C4E",
+    "workspace_primary": "#0D4C4E",
+    "workspace_on_primary": "#FFFFFF",
+    "workspace_chat_strip": "#DCEAF1",
+    "workspace_notes_strip": "#E8EDE5",
+    "workspace_sidebar": "#F6F3EF",
+    "workspace_edge": "#DEDCD8"
   },
   "dark": {
     "canvas": "#202220",
@@ -53,6 +60,13 @@
     "overview_transcript": "#3A3029",
     "overview_documents": "#3A2C31",
     "overview_details": "#30342D",
-    "overview_history": "#36302C"
+    "overview_history": "#36302C",
+    "workspace_accent": "#A0D8D3",
+    "workspace_primary": "#A0D8D3",
+    "workspace_on_primary": "#142827",
+    "workspace_chat_strip": "#293B44",
+    "workspace_notes_strip": "#303C33",
+    "workspace_sidebar": "#282922",
+    "workspace_edge": "#474B44"
   }
 }

@@ -64,7 +64,10 @@ def test_openai_compatible_request_shape(name, url, auth):
     assert p.chat(MSGS, "some-model", temperature=0.2) == "hi there"
     assert str(rec.last.url) == url
     assert rec.last.method == "POST"
-    assert rec.payload == {"model": "some-model", "messages": MSGS, "temperature": 0.2}
+    expected = {"model": "some-model", "messages": MSGS, "temperature": 0.2}
+    if name == "openrouter":
+        expected["max_tokens"] = 4096
+    assert rec.payload == expected
     assert ("authorization" in rec.last.headers) == auth
     if auth:
         assert rec.last.headers["authorization"] == f"Bearer {KEY}"

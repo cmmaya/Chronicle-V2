@@ -62,9 +62,9 @@ class OpenRouterClient:
     ) -> str:
         """Send a chat completion request and return the response text (synchronous).
 
-        ``max_tokens`` caps the reply. OpenRouter reserves the model's whole
-        maximum against the account's credits when it is left out, so short
-        calls (the question detector) should always pass one."""
+        ``max_tokens`` caps the reply. The OpenRouter provider defaults to
+        4096 when omitted, avoiding a reservation for the full model window.
+        Short calls (the question detector) should pass a smaller explicit cap."""
         return self.provider.chat(
             messages, self._model(model),
             temperature if temperature is not None else self.temperature, images=images,

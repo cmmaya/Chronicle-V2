@@ -50,6 +50,19 @@ OLD_LIVE_PREF = "live_qa_answer_mode"
 OLD_CHAT_PREF = "companion_chat_mode"
 MAX_NAME = 24
 
+TRANSCRIPT_EVIDENCE = "transcript_evidence_v1"
+_EVIDENCE_INSTRUCTIONS = (
+    "For each transcript citation, use a standalone Markdown line in this format: "
+    "> [Transcript: Meeting Name] 00:02:15, 00:03:00–00:03:18\n"
+    "Use the actual session name and only timestamps provided in the transcript "
+    "(HH:MM:SS). Use a comma followed by a space between timestamps and one line "
+    "per source. When you quote an exact transcript passage, put each line of "
+    "that passage immediately below its citation, prefixed with '> ' and without "
+    "adding quotation marks. Leave a blank line after the group. This format is "
+    "only for transcript evidence. Keep document and screenshot references as "
+    "requested elsewhere and never invent a source, quote, or timestamp."
+)
+
 
 @dataclass
 class AnswerMode:
@@ -216,6 +229,28 @@ def can_delete(modes: List[AnswerMode]) -> bool:
     return len(modes) > 1
 
 
+def evidence_presentation(mode: AnswerMode) -> Optional[str]:
+    """Only the predefined transcript-enabled instructions use this contract."""
+    original = builtin(mode.id) if mode.builtin else None
+    if (original is not None and mode.instructions.strip() == original.instructions.strip()
+            and SOURCE_TRANSCRIPT in mode.sources):
+        return TRANSCRIPT_EVIDENCE
+    return None
+
+
+def configured_evidence_presentation(service, agent_id) -> Optional[str]:
+    """Read the presentation from the resolved service mode at dispatch time."""
+    agent = getattr(service, "_agents", {}).get(agent_id) or {}
+    return TRANSCRIPT_EVIDENCE if agent.get("presentation") == TRANSCRIPT_EVIDENCE else None
+
+
+def stored_evidence_presentation(message) -> Optional[str]:
+    """Use versioned provenance if persisted separately from the answer text."""
+    if message.get("role") == "assistant" and message.get("presentation") == TRANSCRIPT_EVIDENCE:
+        return TRANSCRIPT_EVIDENCE
+    return None
+
+
 def build_instructions(mode: AnswerMode, has_documents: bool = False) -> dict:
     """Turn ``mode`` into keyword arguments for an answer.
 
@@ -232,6 +267,8 @@ def build_instructions(mode: AnswerMode, has_documents: bool = False) -> dict:
     if session and SOURCE_GENERAL not in mode.sources:
         rules.append("Answer only from the session material you were given. If it does not "
                      "contain the answer, say so plainly instead of guessing.")
+    if evidence_presentation(mode):
+        rules.append(_EVIDENCE_INSTRUCTIONS)
     if rules:
         instruction = instruction + "\n\n" + "\n".join(rules)
     return {
@@ -263,5 +300,6 @@ def agent_registry(prefs) -> dict:
             "use_context": kwargs["use_context"],
             "max_tokens": kwargs["max_tokens"],
             "answer_model": kwargs["model"],
+            "presentation": evidence_presentation(mode),
         }
     return registry

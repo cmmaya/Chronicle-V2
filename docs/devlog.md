@@ -2833,6 +2833,25 @@ offscreen Qt and a temporary ALSA null device. This resolves the additional
 legacy assertion reported by BU253; the earlier full-suite baseline limitations
 remain recorded above.
 
+## 2026-12-13 — BU255 local integration after owner review
+
+Applied the approved workspace, narrower composer, larger sidebar controls,
+and blended Sessions and overview buttons to the checkout used by the desktop
+launcher. Retained local preferences and environment changes. Owner approved
+local use. BU255 remains In Progress while the formal screenshot and validation
+checks remain open.
+
+
+## BU256 — Bound OpenRouter request credit reservations (2026-12-13)
+
+Fixed uncapped OpenRouter requests reserving the model's maximum output cost and
+raising HTTP 402 despite a positive balance. The shared provider now supplies
+4096 output tokens when omitted; explicit budgets and other services are preserved.
+Added tests/test_bu256.py and adjusted BU185's OpenRouter request expectation.
+Syntax and 10 direct payload checks passed. Focused/full pytest stalled without
+results and were stopped. Live retry after restarting Chronicle remains pending.
+Unrelated dirty-checkout work preserved; no pull/commit/push performed.
+
 ## 2026-12-13 — BU250 shared Transcript waveform player
 
 Added the player to the docked main-window Transcript and reused the same
@@ -2892,3 +2911,88 @@ to the former pagination or timestamp widgets. Native full pytest timed
 out. Mocked full pytest stopped at the existing local database and
 PulseAudio collection errors. See the [Qt renders, benchmark and owner
 checks](design/validation/BU258/README.md).
+
+
+## 2026-12-13 — BU259: Compact chat bubbles and sent-time hover
+
+Owner requested ChatGPT-like user messages using supplied screenshots as visual
+references. Removed fixed-width expansion for short user messages, added rounded
+borderless fills and content measurement with responsive wrapping, and reduced
+chat turn spacing from 24 to 16 px. User message tooltips show local sent date and
+time; history uses the existing database timestamp and unknown times are labelled
+unavailable. No schema, provider, or preference changes.
+
+Validation: BU259 + BU252 offscreen Qt tests: 6 passed with sounddevice mocked.
+Reviewed light/dark renders. Normal focused run timed out in native audio startup;
+full-suite collection with audio mocked stopped at `tests/test_summary.py:33`
+(`exit(1)`, no transcripts). `git diff --check` passed. Native tooltip/appearance
+owner check pending. Pre-existing dirty checkout preserved; no sync/commit/push.
+
+## 2026-12-13 — BU260: Editorial chat typography and structured evidence styling
+
+Scoped larger serif typography to Chat in non-pixel themes. Added a local,
+opt-in transcript citation renderer for original built-in prompts, covering
+desktop and companion streams and multiple citations, ranges and exact quotes.
+Kept user message hover and raw saved answer text. Reopened messages render as
+ordinary Markdown because the storage format has no mode provenance.
+
+Integrated BU260, BU259 and BU252 Qt checks passed 23/23. Legacy fixture
+failures in BU225 and BU150 and the full-suite collection blockers are recorded
+with the four [Qt previews and owner checks](design/validation/BU260/README.md).
+
+## 2026-12-13 — BU260: Round and center timestamp tags
+
+Owner requested rounded timestamp bubbles. Qt ignores CSS radius on rich-text
+spans, so timestamp tags now use cached 2× painted inline pills with rounded ends,
+even padding and centered text. Existing companion transcript links wrap the
+pill images. Raw answer storage and the evidence contract are unchanged.
+BU260 + BU259 + BU252: 23 passed offscreen with sounddevice mocked.
+Inspected an actual QLabel render of the owner’s timestamp range.
+
+
+## 2026-12-13 — BU261: Normalize UI typography to chat
+Prepared and executed the owner-requested BU. Moved chat's editorial family stack
+into the theme resolver; widget QSS, legacy QFont mapping, display headings and
+workspace editorial headings now share it. Resolution is safe before QApplication
+and respects pixel paths and explicit monospace. Existing sizes/weights retained.
+27 focused tests passed (BU261/260/259/252) with offscreen Qt and mocked audio.
+Full suite collection stopped at existing test_summary.py exit(1). Owner should
+restart and check Light/Dark and narrow controls. Preserved pre-existing dirty
+workspace; no pull, staging, commit or push of unrelated work.
+
+## 2026-12-13 — BU263: Remove redundant workspace labels
+
+Removed idle recording text and its occupied space, including on sidebar toggles.
+Removed the conversation heading from the chat layout. Active recording status
+and history titles remain. Python compilation passed; visual owner check pending.
+Preserved unrelated local edits; no commit or push.
+
+## 2026-12-13 — BU262: Session selector navigation and polished recent sessions
+
+Routed the Chat header selector to the Sessions workspace and added the five
+newest suggestions on empty search. Search filters names case-insensitively.
+Keyboard and mouse selection use session IDs, including when names and
+displayed dates are identical. Suggestion rows use the header font with
+theme-aware selection, secondary dates and ellipsis for long names.
+
+Reviewed real Qt Light and Dark captures. The full suite stopped during
+collection because the summary fixture requires a local sessions table and
+the system-audio fixture requires PulseAudio.
+[Captures, focused results and owner checks](design/validation/BU262/README.md).
+
+
+## 2026-12-13 — BU264: Keep citation styling when reopening chat
+
+Fixed missing persistence of BU260 presentation metadata. Schema 19 adds a
+nullable assistant_messages.presentation field through the existing backup and
+migration path. Sync/async service dispatch saves the resolved answer mode's
+versioned identifier alongside the original answer text. Existing main and
+companion loaders restore it. Explicit instruction overrides carry their own
+presentation instead of inheriting a different mode's styling. Custom/unknown
+modes remain plain; legacy rows are preserved without invented provenance.
+
+Validation: BU264/260/259/246, 28 passed offscreen with sounddevice mocked.
+Tests exercise real service saving, repeated UI reload, v18 migration and database
+reopen without paid calls or opening the user's database. Full collection exits
+in tests/test_summary.py:33 (no transcripts). Owner restart/revisit check pending.
+Preserved unrelated dirty checkout edits; no commit or push.

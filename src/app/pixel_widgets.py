@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QSize, Signal, QTimer, QEvent, QMargins
 import html as html_escape
 import re
+from .chat_presentation import chat_font_css, render_chat
 from .pixel_theme import asset_path
 from . import theme
 from PySide6.QtGui import (
@@ -145,6 +146,7 @@ def highlight_terms_html(text: str, terms, bg: str, fg: str) -> str:
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
 _ITALIC_RE = re.compile(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", re.DOTALL)
 _CODE_RE = re.compile(r"`([^`]+)`")
+_CHAT_TIME_RE = re.compile(r"\[?\b(\d{1,2}:\d{2}(?::\d{2})?)\b\]?")
 
 # Block-level markdown the models actually emit in answers: ATX headings,
 # thematic breaks, and bullet/numbered lists. They are rendered as inline
@@ -207,16 +209,31 @@ def _latex_to_html(expr: str) -> str:
     return f"<i>{expr.replace('{', '').replace('}', '')}</i>"
 
 
-def _inline_markdown_to_html(text: str) -> str:
+def _inline_markdown_to_html(text: str, *, link_times=False) -> str:
     """Escape ``text`` and convert the inline span markers only."""
-    escaped = _MATH_RE.sub(
-        lambda m: _latex_to_html(m.group(1)), html_escape.escape(text)
-    )
-    coded = _CODE_RE.sub(
-        lambda m: ('<span style="background:rgba(0,0,0,0.12);">'
-                   f'{m.group(1)}</span>'),
-        escaped,
-    )
+    def prose(fragment):
+        escaped = _MATH_RE.sub(
+            lambda m: _latex_to_html(m[1]), html_escape.escape(fragment))
+        if link_times:
+            escaped = _CHAT_TIME_RE.sub(
+                lambda m: f'<a href="t:{m[1]}" style="color:{theme.semantic("focus")};">{m[0]}</a>',
+                escaped,
+            )
+        return escaped
+
+    if link_times:
+        # Link legacy companion timestamps only in prose fragments, before
+        # generating code spans. No substitution runs on rendered link tags.
+        pieces = _CODE_RE.split(text)
+        coded = "".join(
+            f'<span style="background:rgba(0,0,0,0.12);">{html_escape.escape(piece)}</span>'
+            if index % 2 else prose(piece) for index, piece in enumerate(pieces)
+        )
+    else:
+        coded = _CODE_RE.sub(
+            lambda m: f'<span style="background:rgba(0,0,0,0.12);">{m[1]}</span>',
+            prose(text),
+        )
     bolded = _BOLD_RE.sub(lambda m: f"<b>{m.group(1)}</b>", coded)
     return _ITALIC_RE.sub(lambda m: f"<i>{m.group(1)}</i>", bolded)
 
@@ -227,7 +244,7 @@ def _indent_html(spaces: str) -> str:
     return "&nbsp;" * (4 * (width // 2))
 
 
-def _markdown_line_to_html(raw: str) -> str:
+def _markdown_line_to_html(raw: str, *, chat=False, link_times=False) -> str:
     """Convert a single markdown line to inline HTML."""
     line = raw.rstrip()
     if not line.strip():
@@ -240,20 +257,21 @@ def _markdown_line_to_html(raw: str) -> str:
     if heading is not None:
         level = len(heading.group(1))
         size = _HEADING_SIZES[level]
-        body = _inline_markdown_to_html(heading.group(2))
-        return f'<b><span style="font-size:{size}pt;">{body}</span></b>'
+        heading_size = f"{max(18, 25 - 2 * level)}px" if chat else f"{size}pt"
+        body = _inline_markdown_to_html(heading.group(2), link_times=link_times)
+        return f'<b><span style="font-size:{heading_size};">{body}</span></b>'
 
     bullet = _BULLET_RE.match(line)
     if bullet is not None:
         return (f'{_indent_html(bullet.group(1))}&#8226;&nbsp;'
-                f'{_inline_markdown_to_html(bullet.group(2))}')
+                f'{_inline_markdown_to_html(bullet.group(2), link_times=link_times)}')
 
     numbered = _NUMBER_RE.match(line)
     if numbered is not None:
         return (f'{_indent_html(numbered.group(1))}{numbered.group(2)}.&nbsp;'
-                f'{_inline_markdown_to_html(numbered.group(3))}')
+                f'{_inline_markdown_to_html(numbered.group(3), link_times=link_times)}')
 
-    return _inline_markdown_to_html(line)
+    return _inline_markdown_to_html(line, link_times=link_times)
 
 
 def _join_markdown_lines(parts) -> str:
@@ -308,6 +326,25 @@ def format_answer_html(text: str) -> str:
             f'<b><span style="color:#FFE9A8;">{label}:</span></b> {body}'
         )
     return theme.remap(_join_markdown_lines(rendered))
+
+
+def chat_markdown_to_html(text, presentation=None, *, companion=False):
+    """Chat-specific Markdown, sharing layout across desktop and companion."""
+    def markdown_line(line):
+        if not companion:
+            return _markdown_line_to_html(line, chat=True)
+        match = _ANSWER_LABEL_RE.match(line.lstrip())
+        body = _markdown_line_to_html(
+            line.lstrip()[match.end():] if match else line, chat=True,
+            link_times=presentation is None,
+        )
+        if match:
+            label = html_escape.escape(match[1].strip())
+            body = f'<b>{label}:</b> {body}'
+        return body
+
+    return render_chat(text, markdown_line, _join_markdown_lines,
+                       presentation=presentation, link_times=companion)
 
 
 # =========================
@@ -877,6 +914,9 @@ class PixelBubble(QWidget):
         parent=None,
         segmented: bool = False,
         tag=None,
+        *,
+        chat=False,
+        presentation=None,
     ):
         """
         Args:
@@ -908,12 +948,16 @@ class PixelBubble(QWidget):
         self._max_width = max_width
         self._fill_width = False  # set_max_width() turns this on
         self._tag = tag
+        self._chat = chat
+        self._chat_presentation = presentation
 
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setAutoFillBackground(False)
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Minimum)
 
         footer_match = _SCOPE_FOOTER_RE.search(text)
+        if chat and tail == "right":
+            footer_match = None
         body_text = (text[: footer_match.start()] if footer_match else text).strip()
         footer_text = footer_match.group(1) if footer_match else None
         self._body_text = body_text
@@ -940,6 +984,7 @@ class PixelBubble(QWidget):
                 background: transparent;
                 border: none;
                 padding-right: 6px;
+                {chat_font_css() if chat else ""}
             }}
             """
         )
@@ -1138,6 +1183,8 @@ class PixelBubble(QWidget):
         if self._match_terms:
             bg, fg = FIND_TERM_ON_CREAM if self.variant == "cream" else FIND_TERM_ON_BLUE
             html = highlight_terms_html(text, self._match_terms, bg, fg)
+        elif self._chat:
+            html = chat_markdown_to_html(text, self._chat_presentation)
         else:
             html = simple_markdown_to_html(text)
         if self._tag and label is self.label:
@@ -1464,7 +1511,7 @@ class PixelScopePrompt(QWidget):
 
 
 def aligned_bubble(text: str, variant: str = "blue", align: str = "left", max_width: int = 520,
-                   segmented: bool = False, tag=None) -> QWidget:
+                   segmented: bool = False, tag=None, *, chat=False, presentation=None) -> QWidget:
     """
     Retorna una fila con burbuja alineada.
     MainWindow ya usa esta función para chat y transcripts.
@@ -1479,7 +1526,7 @@ def aligned_bubble(text: str, variant: str = "blue", align: str = "left", max_wi
 
     tail = "right" if align == "right" else "left"
     bubble = PixelBubble(text=text, variant=variant, tail=tail, max_width=max_width,
-                         segmented=segmented, tag=tag)
+                         segmented=segmented, tag=tag, chat=chat, presentation=presentation)
 
     if align == "right":
         layout.addStretch(1)

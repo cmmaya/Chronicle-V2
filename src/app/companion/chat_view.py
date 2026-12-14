@@ -35,7 +35,9 @@ from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea,
                                QToolButton, QVBoxLayout, QWidget)
 
+from ...assistant.answer_modes import stored_evidence_presentation
 from .. import theme
+from ..chat_presentation import chat_font_css
 from ..ui_kit import view_qss
 from .views import CompanionView, placeholder_label
 
@@ -43,7 +45,6 @@ logger = logging.getLogger(__name__)
 
 EXPLAIN_PROMPT = "Explain this part of the meeting in plain words"
 _QUOTE_RE = re.compile(r'^Quote: "(.*)"$', re.M)
-_TIME_RE = re.compile(r"\[?\b(\d{1,2}:\d{2}(?::\d{2})?)\b\]?")
 
 
 TYPE_PREF = "companion_chat_answer_type"
@@ -147,6 +148,7 @@ class ChatEntry(QFrame):
         self.response = None
         self.error = None
         self.done = False
+        self.presentation = None
         self.cancelled = False
         self.on_retry: Optional[Callable[[], None]] = None
         self.on_cancel: Optional[Callable[[], None]] = None
@@ -164,6 +166,8 @@ class ChatEntry(QFrame):
         self.question_label = QLabel(f"> {question}" if kind == "question" else question)
         self.question_label.setObjectName("CompanionChatQuestion")
         self.question_label.setWordWrap(True)
+        self.question_label.setTextFormat(Qt.PlainText)
+        self.question_label.setStyleSheet(f"QLabel#CompanionChatQuestion {{ {chat_font_css()} }}")
         self.question_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.question_label.setVisible(kind != "explain")
         layout.addWidget(self.question_label)
@@ -171,6 +175,7 @@ class ChatEntry(QFrame):
         self.answer_label.setObjectName("CompanionChatAnswer")
         self.answer_label.setWordWrap(True)
         self.answer_label.setTextFormat(Qt.RichText)
+        self.answer_label.setStyleSheet(f"QLabel#CompanionChatAnswer {{ {chat_font_css()} }}")
         self.answer_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
         self.answer_label.setOpenExternalLinks(False)
         self.answer_label.linkActivated.connect(lambda href: self.on_link and self.on_link(href))
@@ -250,11 +255,10 @@ class ChatEntry(QFrame):
         self.stop_button.setVisible(self.kind != "auto")
 
     def _render(self, text: str, screenshot_refs=()) -> None:
-        from ..pixel_widgets import format_answer_html
+        from ..pixel_widgets import chat_markdown_to_html
 
-        body = format_answer_html(drop_empty_sources(text)) if text else ""
-        body = _TIME_RE.sub(
-            lambda m: f'<a href="t:{m.group(1)}" style="color:{theme.semantic('focus')};">{m.group(0)}</a>', body)
+        body = chat_markdown_to_html(
+            drop_empty_sources(text), self.presentation, companion=True) if text else ""
         for shot in screenshot_refs:
             body += (f'<br><a href="shot:{int(shot)}" style="color:{theme.semantic('focus')};">'
                      f'View screenshot #{int(shot)}</a>')
@@ -488,6 +492,7 @@ class ChatView(CompanionView):
             max_tokens=kwargs["max_tokens"],
             stream=True,
         )
+        entry.presentation = thread.presentation
         shown = [0]
 
         def on_delta(so_far):
@@ -581,6 +586,7 @@ class ChatView(CompanionView):
                 self.thread_layout.insertWidget(self.thread_layout.count() - 1, pending)
                 self.entries.append(pending)
             elif pending is not None:
+                pending.presentation = stored_evidence_presentation(message)
                 pending.text = message.get("content") or ""
                 pending.finish(None)
                 pending = None

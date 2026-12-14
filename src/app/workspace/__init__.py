@@ -5,17 +5,17 @@ from .. import theme
 from ... import paths
 import re
 from ..pixel_widgets import PixelPanel
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QInputDialog, QSplitter
 
 
-def semantic_icon(filename):
+def semantic_icon(filename, role="text"):
     """Reuse shipped sans-serif icons with the current readable text colour."""
     from PySide6.QtSvg import QSvgRenderer
     path = paths.asset_path("themes", "boring_corporate", "icons", filename)
     if not path.is_file():
         return None
-    source = re.sub(r"#[0-9A-Fa-f]{6}\b", theme.semantic("text"), path.read_text())
+    source = re.sub(r"#[0-9A-Fa-f]{6}\b", theme.semantic(role), path.read_text())
     renderer = QSvgRenderer(source.encode())
     pixmap = QPixmap(48, 48)
     pixmap.fill(Qt.transparent)
@@ -31,7 +31,7 @@ class WorkspaceSidebar(PixelPanel):
         if theme.is_pixel():
             return super().paintEvent(event)
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(theme.semantic("navigation")))
+        painter.fillRect(self.rect(), QColor(theme.semantic("workspace_sidebar")))
 
 
 class WorkspaceNavigation:
@@ -184,7 +184,7 @@ class WorkspaceNavigation:
             return
         session = self.session_manager.get_active_session() if self.session_manager else None
         if session is None:
-            text = "Not recording"
+            text = ""
         else:
             status = str(session.status)
             started = getattr(session, 'start_time', None)
@@ -192,6 +192,7 @@ class WorkspaceNavigation:
             state = "Paused" if status == 'paused' else "Recording" if status == 'active' else "Processing"
             text = f"{state} · {session.name} · {self._format_elapsed(elapsed)}"
         self.recording_indicator.setText(text)
+        self.recording_indicator.setVisible(bool(text))
         dock = getattr(self, 'dock_workspace', None)
         player = getattr(self, '_dock_playback', None)
         if dock is not None and player is not None and player.isVisible():
@@ -243,9 +244,16 @@ class WorkspaceNavigation:
             self.scope_combo.setItemText(self.scope_combo.findData('current'), 'Current session')
             self.workspace_session_heading.setText(name or '')
             self.workspace_session_heading.setVisible(bool(name))
-            if getattr(self, '_search_input_shows_session', False):
-                self.session_search_input.clear()
-                self._search_input_shows_session = False
+            field = getattr(self, '_workspace_session_date', None)
+            if field is not None:
+                selected = getattr(self, '_search_input_shows_session', False)
+                session = self.session_manager.db.get_session(session_id) if selected and session_id is not None else None
+                timestamp = session.get('start_time') if session else None
+                if selected and name:
+                    self.session_search_input.setText(name)
+                    self.session_search_input.setCursorPosition(0)
+                field.setText(datetime.fromtimestamp(timestamp).strftime('%b %d · %H:%M') if timestamp else '')
+                field.setVisible(bool(timestamp))
             self.session_search_input.setPlaceholderText('Find a session…')
         if session_id is not None and not hasattr(self, '_workspace_notes'):
             from ..notepad import SessionNotepad
@@ -258,19 +266,29 @@ class WorkspaceNavigation:
             if self._notepad is not None:
                 self._workspace_notes.link_peer(self._notepad)
             if not theme.is_pixel():
-                from ..ui_kit.editorial import ResponsiveActionRow, editorial_action
+                from ..ui_kit.editorial import ResponsiveActionRow, editorial_action, outline_icon
 
                 notes = self._workspace_notes
                 toolbar = QWidget(notes)
                 notes.layout().removeItem(notes._actions)
                 toolbar.setLayout(notes._actions)
-                notes._actions.removeWidget(notes.status)
                 note_actions = (notes.screenshot_button, notes.undo_enhance_button, notes.enhance_button)
                 for button in note_actions:
                     editorial_action(button)
-                notes.layout().insertWidget(0, notes.status)
-                notes.layout().insertWidget(1, toolbar)
-                notes._toolbar_reflow = ResponsiveActionRow(toolbar, notes._actions, note_actions)
+                notes.screenshot_button.setIcon(semantic_icon("icon_camera.svg", "workspace_accent"))
+                notes.screenshot_button.setIconSize(QSize(16, 16))
+                notes.enhance_button.setIcon(outline_icon("sparkle", 14, "workspace_accent"))
+                notes.enhance_button.setIconSize(QSize(14, 14))
+                notes.layout().insertWidget(0, toolbar)
+                notes._toolbar_reflow = ResponsiveActionRow(toolbar, notes._actions, (notes.status, *note_actions))
+                notes.editor.setPlaceholderText("Take notes…")
+                notes.setObjectName("WorkspaceNotepad")
+                notes.setStyleSheet(theme.NATIVE_QSS + f"""
+                    QWidget#WorkspaceNotepad QTextEdit {{ background: {theme.semantic('canvas')}; color: {theme.semantic('text')};
+                        border: 1px solid {theme.semantic('workspace_edge')}; border-radius: 12px;
+                        padding: 12px; }}
+                    QWidget#WorkspaceNotepad QTextEdit:focus {{ border-color: {theme.semantic('focus')}; }}
+                """)
             dock.add_notes(self._workspace_notes)
         notes = getattr(self, '_workspace_notes', None)
         if notes is not None:
@@ -296,7 +314,16 @@ class WorkspaceNavigation:
                 if event.type() in (QEvent.Resize, QEvent.Show):
                     margins = reading_layout.contentsMargins()
                     available = scroll_area.viewport().width() - margins.left() - margins.right()
-                    width = max(80, min(self._chat_bubble_width(role), available))
+                    width = max(40, min(self._chat_bubble_width(role), available))
+                    if role == 'user' and not transcript:
+                        # Measure rendered text, including explicit line breaks.
+                        # Reserve the bubble padding inside the pane width cap.
+                        from PySide6.QtGui import QTextDocument
+                        document = QTextDocument()
+                        document.setHtml(bubble.label.text())
+                        natural = max((bubble.label.fontMetrics().horizontalAdvance(line)
+                                       for line in document.toPlainText().splitlines()), default=0)
+                        width = min(width, max(40, natural + 48))
                     if width != watcher.last_width:
                         watcher.last_width = width
                         bubble.set_max_width(width)
@@ -310,14 +337,15 @@ class WorkspaceNavigation:
         if role == 'user':
             bubble.variant = 'plain'
             bubble.setObjectName('WorkspaceQuestion')
+            bubble.layout().setContentsMargins(16, 9, 16, 9)
             bubble.setAttribute(Qt.WA_StyledBackground, True)
-            bubble.setStyleSheet(f"QWidget#WorkspaceQuestion {{ background: {theme.semantic('surface')}; border: 1px solid {theme.semantic('border')}; border-radius: 4px; }}")
+            bubble.setStyleSheet(f"QWidget#WorkspaceQuestion {{ background: {theme.semantic('surface')}; border: none; border-radius: 18px; }}")
         aligned_row = bubble.parentWidget()
-        aligned_row.layout().setAlignment(bubble, Qt.Alignment())
-        aligned_row.layout().setStretch(aligned_row.layout().indexOf(bubble), 1)
+        aligned_row.layout().setAlignment(bubble, Qt.AlignRight if role == 'user' else Qt.Alignment())
+        aligned_row.layout().setStretch(aligned_row.layout().indexOf(bubble), 0 if role == 'user' else 1)
         row.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
         watcher = ReadingWidth(row)
         row.installEventFilter(watcher)
         scroll_area.viewport().installEventFilter(watcher)
         row._reading_width = watcher
-        bubble.set_max_width(max(80, min(self._chat_bubble_width(role), scroll_area.viewport().width() - 84)))
+        watcher.eventFilter(row, QEvent(QEvent.Resize))

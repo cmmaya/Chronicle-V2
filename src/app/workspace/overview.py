@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, Q
     QApplication, QMessageBox)
 from .. import theme
 from ..settings_dialog import _Scrim
-from ..ui_kit.editorial import editorial_action, editorial_font, outline_icon
+from ..ui_kit.editorial import editorial_action, editorial_font, outline_icon, quiet_action_qss
 from .transcript import SavedTranscript, TranscriptLine
 
 
@@ -83,6 +83,7 @@ class HistoryDialog(QDialog):
             layout.addWidget(label('No conversations yet. Ask a question on this overview to start one.'))
         layout.addWidget(self.rows, 1)
         self.close_button = QPushButton('Close')
+        self.close_button.setStyleSheet(quiet_action_qss("QPushButton"))
         self.close_button.clicked.connect(self.reject)
         layout.addWidget(self.close_button, 0, Qt.AlignRight)
         self.rows.itemClicked.connect(self.resume)
@@ -207,10 +208,7 @@ class SessionOverview(QWidget):
         header = QHBoxLayout()
         header.addWidget(heading('Previous conversations'), 1)
         self.history_button = QPushButton('View all')
-        editorial_action(self.history_button)
-        self.history_button.setStyleSheet(self.history_button.styleSheet() + f'''
-            QPushButton:!focus {{ border-color: {theme.semantic('control_border')}; }}
-        ''')
+        self.history_button.setStyleSheet(quiet_action_qss("QPushButton"))
         self.history_button.clicked.connect(self.show_history)
         header.addWidget(self.history_button); hl.addLayout(header)
         self.history_rows = QVBoxLayout(); hl.addLayout(self.history_rows)
@@ -234,7 +232,8 @@ class SessionOverview(QWidget):
         )
         composer.addWidget(self.composer, 1)
         self.send = QPushButton('Ask →'); self.send.clicked.connect(self.ask)
-        self.send.setMinimumSize(92, 46)
+        self.send.setMinimumSize(92, 38)
+        self.send.setStyleSheet(quiet_action_qss("QPushButton", primary=True))
         composer.addWidget(self.send)
         layout.addLayout(composer)
         layout.addWidget(label('New conversation · This session only', 'font-size: 12px;'))
@@ -311,9 +310,7 @@ class SessionOverview(QWidget):
                 preview.setMinimumHeight(limit * preview.fontMetrics().lineSpacing())
         if name == 'Summary':
             layout.addSpacing(12)
-            self.summary_button = QToolButton(); self.summary_button.setText('Summary actions')
-            self.summary_button.setPopupMode(QToolButton.InstantPopup)
-            self.summary_button.setMenu(self.summary_menu(self.summary_button))
+            self.summary_button = self._make_summary_action()
             layout.addWidget(self.summary_button, 0, Qt.AlignRight)
         return frame
 
@@ -477,14 +474,16 @@ class SessionOverview(QWidget):
             player.setParent(self)
         if old:
             self.pages.removeWidget(old); old.deleteLater()
-        self.detail = QWidget(); layout = QVBoxLayout(self.detail)
+        self.detail = QWidget()
+        self.detail.setStyleSheet(quiet_action_qss("QPushButton", "QToolButton"))
+        layout = QVBoxLayout(self.detail)
         layout.setContentsMargins(0, 0, 0, 0)
         back = QPushButton('← Back to overview'); back.clicked.connect(self.back)
         layout.addWidget(back, 0, Qt.AlignLeft)
         layout.addWidget(label(self.row['name'], 'font-size: 24px; font-weight: 700;'))
         heading = QHBoxLayout(); heading.addWidget(label(name, 'font-size: 20px; font-weight: 700;'), 1)
         if name == 'Summary':
-            action = QToolButton(); action.setText('Summary actions ▾'); action.setPopupMode(QToolButton.InstantPopup); action.setMenu(self.summary_menu(action)); heading.addWidget(action)
+            heading.addWidget(self._make_summary_action())
         layout.addLayout(heading)
         if name == 'Notes':
             self._dock_state = self.host.dock_workspace.state()
@@ -589,6 +588,15 @@ class SessionOverview(QWidget):
             self._summary_sections.append(section)
             content.addWidget(section)
         content.addStretch(); scroll.setWidget(body); layout.addWidget(scroll, 1)
+
+    def _make_summary_action(self):
+        button = QToolButton()
+        button.setText('Summary actions ▾')
+        button.setPopupMode(QToolButton.InstantPopup)
+        button.setStyleSheet(quiet_action_qss("QToolButton") +
+                             "QToolButton::menu-indicator { image: none; width: 0px; }")
+        button.setMenu(self.summary_menu(button))
+        return button
 
     def summary_menu(self, parent):
         menu = QMenu(parent)

@@ -233,12 +233,12 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
   screenshot review, high similarity gate and final owner visual approval.
   Two agent review passes at 93/100. Owner visual approval and native checks remain open.
 
-- **[BU255 — Teal main workspace and shared-control refinement](BU255.md) (Solo, 🟡, Pending):**
+- **[BU255 — Teal main workspace and shared-control refinement](BU255.md) (Solo, 🟡, In Progress):**
   selected `workspace-teal-v1.png` governs main workspace/shared-control refinements;
   preserves BU254 editorial overview and BU252 scope/capture/docking. Requires repeated
   real-widget review, >=90/100 rubric with category minimums, two fresh final passes
-  including reopen/restart, and owner high-similarity approval. **Planning only; held
-  from automatic selection until owner explicitly starts BU255.** Target PNG is local/
+  including reopen/restart, and owner high-similarity approval. The owner approved local use through
+  the normal launcher. Target PNG is local/
   ignored and must be included explicitly in future authorized publication.
 
 ## Owner-requested transcript repair
@@ -246,3 +246,12 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
 - **[BU257](BU257.md) — Transcript playback visibility and responsiveness repair (Lane A, Done, owner check pending):** shared player in both Transcript views, bounded saved-session rendering and drag/seek cleanup. Native listening, recording and cursor check pending.
 
 - **[BU258](BU258.md) — Seek from audio to transcript (Lane A, Done, owner check pending):** waveform seeking highlights the timestamped chunk, with continuous transcript scrolling and larger typography.
+
+## Owner-requested typography follow-up (2026-12-13)
+
+- [BU261](BU261.md) — Normalize desktop UI typography to chat (Solo, 🟡).
+  Done (owner check pending); requires BU260.
+
+- **[BU262 — Session selector navigation and polished recent sessions](BU262.md) (Solo, Done; owner check pending):**
+  the Chat header opens Sessions and empty search previews the five latest sessions.
+  Suggestions follow the active UI typography and use session IDs for selection.

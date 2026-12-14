@@ -13,7 +13,7 @@ from ..config import SESSION_DOCUMENTS
 logger = logging.getLogger(__name__)
 
 # Bump when a step is added to Database._migrate().
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 _SYNC_TABLES = (
     'sessions', 'transcripts', 'diarized_transcripts', 'session_speakers',
@@ -786,6 +786,11 @@ class Database:
                     'CREATE UNIQUE INDEX IF NOT EXISTS sessions_calendar_occurrence '
                     'ON sessions (calendar_provider, calendar_account, calendar_occurrence)'
                 )
+
+        if from_version < 19:
+            # BU264: preserve renderer provenance without modifying message text.
+            self._add_column(cursor, 'assistant_messages', 'presentation TEXT')
+            conn.commit()
 
     @staticmethod
     def _migrate_template_sections(cursor: sqlite3.Cursor) -> None:
@@ -2489,13 +2494,14 @@ class Database:
 
     # Assistant Message Methods
 
-    def add_message(self, conversation_id: int, role: str, content: str) -> int:
+    def add_message(self, conversation_id: int, role: str, content: str, *, presentation: Optional[str] = None) -> int:
         """Add a message to a conversation.
 
         Args:
             conversation_id: ID of the conversation
             role: Message role ('user' or 'assistant')
             content: Message content (plain text)
+            presentation: Optional versioned assistant renderer identifier (BU264).
 
         Returns:
             ID of the inserted message
@@ -2507,9 +2513,9 @@ class Database:
             cursor = self.connection.cursor()
             now = int(datetime.now().timestamp())
             cursor.execute('''
-                INSERT INTO assistant_messages (conversation_id, role, content, timestamp)
-                VALUES (?, ?, ?, ?)
-            ''', (conversation_id, role, content, now))
+                INSERT INTO assistant_messages (conversation_id, role, content, timestamp, presentation)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (conversation_id, role, content, now, presentation if role == "assistant" else None))
             # Update conversation's updated_at timestamp
             cursor.execute('''
                 UPDATE assistant_conversations SET updated_at = ? WHERE id = ?

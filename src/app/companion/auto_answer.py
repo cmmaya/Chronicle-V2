@@ -107,16 +107,19 @@ def _default_detector(on_candidates, bridge):
 
 
 def _default_answer_thread(bridge, question, mode, session_id):
-    from ...assistant.answer_modes import build_instructions, get_mode, modes_from_getter
+    from ...assistant.answer_modes import (build_instructions, evidence_presentation,
+                                           get_mode, modes_from_getter)
     from ..window import AssistantQueryThread  # lazy: window.py imports the companion
 
     # BU228: the auto-answer mode's instructions, sources and model.
-    kwargs = build_instructions(get_mode(modes_from_getter(bridge.get_pref), mode))
+    answer_mode = get_mode(modes_from_getter(bridge.get_pref), mode)
+    kwargs = build_instructions(answer_mode)
     return AssistantQueryThread(
         assistant_service=bridge.assistant_service, question=question, agent_id=None,
         explicit_scope="current_session", active_session_id=session_id,
         selected_session_id=session_id, conversation_id=None,
         system_instruction=kwargs["system_instruction"], persist=False,
+        presentation=evidence_presentation(answer_mode),
         use_context=kwargs["use_context"], sources=kwargs["sources"],
         model=kwargs["model"],  # None: Settings > AI > Live answers, else the main model
         stream=True, reasoning_effort=LIVE_QA.get("answer_reasoning_effort"),
@@ -362,6 +365,7 @@ class AutoAnswer(QObject):
             entry.fail("The answer could not start. Check Settings → AI.")
             return
 
+        entry.presentation = getattr(thread, "presentation", None)
         sent = {"text": ""}
 
         def on_delta(so_far):

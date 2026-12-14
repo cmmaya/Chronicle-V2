@@ -96,7 +96,7 @@ def test_waveform_seeks_far_into_continuous_transcript(host, app, monkeypatch, t
     browser, block = verify_visible(reader, count - 1)
     assert "1199" in block.text()
     assert block.text().startswith("▶ ")
-    assert any(selection.cursor.block() == block for selection in browser.extraSelections())
+    assert browser._seek_block == block.blockNumber()
     assert len(reader._browsers) <= 4
 
     QTest.keyClick(player.seek, Qt.Key_Left)
@@ -116,7 +116,7 @@ def test_waveform_seeks_far_into_continuous_transcript(host, app, monkeypatch, t
     QTest.mouseRelease(browser.viewport(), Qt.LeftButton, pos=right)
     browser.copy()
     assert "Transcript entry 1199" in app.clipboard().text()
-    assert browser.extraSelections()
+    assert browser._seek_block == block.blockNumber()
 
     seek_click(player.seek, 0)
     app.processEvents()
@@ -202,7 +202,7 @@ def test_native_transcript_renders(themed_host, app, monkeypatch, tmp_path, appe
         app.processEvents()
         browser, block = verify_visible(reader, 37)
         assert browser.document().defaultFont().pixelSize() == 16
-        assert browser.extraSelections() and "0037" in block.text()
+        assert browser._seek_block == block.blockNumber() and "0037" in block.text()
         assert browser.width() <= reader.viewport().width()
         destination = os.environ.get("BU258_RENDER_DIR")
         if destination:
