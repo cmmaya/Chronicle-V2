@@ -175,7 +175,7 @@ def test_agenda_rows_actions_and_already_recording(agenda_host, app):  # noqa: F
     host._refresh_chat_agenda()
     rows = {r.item.event.id: r for r in host.chat_agenda.row_widgets()}
     assert set(rows) == {'past', 'now', 'next'}
-    assert rows['next'].prepare_button.text() == 'Prepare'
+    assert rows['next'].state_mark() == ''  # BU265: no Prepare button; clicking prepares
     assert rows['next'].start_button.isHidden()
     assert not rows['now'].start_button.isHidden()
 
@@ -184,7 +184,7 @@ def test_agenda_rows_actions_and_already_recording(agenda_host, app):  # noqa: F
     assert manager.get_active_session().name == 'Standup'
     host._refresh_chat_agenda(fetch=False)
     rows = {r.item.event.id: r for r in host.chat_agenda.row_widgets()}
-    assert rows['now'].prepare_button.text() == 'Open overview'
+    assert rows['now'].state_mark() == 'Recorded'
     assert rows['now'].start_button.isHidden()
 
     # Another running event while recording: "Already recording", no Start.
@@ -196,22 +196,22 @@ def test_agenda_rows_actions_and_already_recording(agenda_host, app):  # noqa: F
     manager.stop_session(auto_transcribe=False, finalize=False)
     host._refresh_chat_agenda(fetch=False)
     rows = {r.item.event.id: r for r in host.chat_agenda.row_widgets()}
-    rows['now'].prepare_button.click()
+    rows['now'].activate()
     assert host.session_overview.sid == sid
-    rows['next'].prepare_button.click()
+    rows['next'].activate()
     assert manager.db.get_calendar_session('google', 'me@example.com', 'primary:next') is not None
 
 
 def test_toggle_and_status_messages(agenda_host, app):  # noqa: F811
     host, provider, _ = agenda_host
     host._refresh_chat_agenda()
-    assert host.chat_agenda.status_label.text() == 'Nothing on your calendar today.'
+    assert host.chat_agenda.status_label.text() == 'Nothing on your calendar this week.'
     provider._events = [ev('later', NOW + timedelta(days=3), title='Trip')]
     host.chat_agenda.toggle_button.click()
-    assert host.chat_agenda.toggle_button.text() == 'Show today only'
+    assert host.chat_agenda.expanded
     assert [r.item.event.id for r in host.chat_agenda.row_widgets()] == ['later']
     host.chat_agenda.toggle_button.click()
-    assert host.chat_agenda.row_widgets() == []
+    assert not host.chat_agenda.expanded and host.chat_agenda.list_box.isHidden()
     provider._state = model.STATE_DISCONNECTED
     host._refresh_chat_agenda()
     assert 'Settings → Calendar' in host.chat_agenda.status_label.text()

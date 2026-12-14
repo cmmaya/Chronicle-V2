@@ -104,6 +104,7 @@ class AgendaItem:
     provider: str
     account: str
     state: str                    # PAST, NOW or UPCOMING
+    all_day: bool = False         # BU265: whole local days ("All day", never 00:00–00:00)
 
     @property
     def occurrence_id(self) -> str:
@@ -138,6 +139,22 @@ def day_label(day: date, today: date) -> str:
     return f"{day:%A} {day.day} {day:%b}"
 
 
+def is_all_day(event: CalendarEvent, zone) -> bool:
+    """Outlook→Google sync turns all-day events into midnight-to-midnight
+    timed events; treat whole local days as all-day."""
+    start, end = event.start.astimezone(zone), event.end.astimezone(zone)
+    return (start.time() == time() and end.time() == time()
+            and end - start >= timedelta(hours=23))
+
+
+def next_items(agenda: Agenda, count: int = 4) -> List[AgendaItem]:
+    """BU265 cards: the running (timed) event first, then what comes next
+    in time order. Past items are left out; all-day events keep their day."""
+    items = [i for d in agenda.days for i in d.items if i.state != PAST]
+    items.sort(key=lambda i: (not (i.state == NOW and not i.all_day), i.event.start))
+    return items[:count]
+
+
 def item_state(event: CalendarEvent, now: datetime) -> str:
     if event.end <= now:
         return PAST
@@ -169,7 +186,8 @@ def build_days(tagged: List[Tuple[CalendarEvent, str, str]], now: datetime,
             local_day = today  # started yesterday, still running today
         target = by_day.get(local_day)
         if target is not None:
-            target.items.append(AgendaItem(event, provider, account, item_state(event, now)))
+            target.items.append(AgendaItem(event, provider, account, item_state(event, now),
+                                           is_all_day(event, zone)))
     return result
 
 

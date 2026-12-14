@@ -1,13 +1,17 @@
-"""Chat home agenda and the five-minute reminder banner (BU247).
+"""Chat home agenda cards (BU265) and the five-minute reminder banner (BU247).
 
 Widgets only read the calendar cache and SQLite; fetching happens in the
 calendar cache's background thread, so nothing here blocks the UI.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
+                               QToolButton, QVBoxLayout, QWidget)
+
+from .. import theme
 
 from ...calendar_sync import agenda as model
 from ..session import Session
@@ -29,114 +33,365 @@ def _clock(moment: datetime, zone) -> str:
     return moment.astimezone(zone).strftime('%H:%M')
 
 
-class AgendaRow(CalendarSessionActions):
-    """One event: time, title and the action that fits it.
+def _when(item: model.AgendaItem, zone, today) -> str:
+    """Card line: "Today 14:00", "Wed 08:00", "All day · Wed 16"."""
+    start = item.event.start.astimezone(zone)
+    day = start.date()
+    if item.all_day:
+        if day <= today:
+            return 'All day · Today'
+        return f"All day · {start:%a} {day.day}"
+    if day <= today:
+        label = 'Today'
+    elif day == today + timedelta(days=1):
+        label = 'Tomorrow'
+    else:
+        label = f"{start:%a}"
+    return f"{label} {_clock(item.event.start, zone)}"
 
-    Recorded → Open overview. Running → Start (or "Already recording" while
-    another capture runs). Otherwise → Prepare."""
 
-    def __init__(self, host, item: model.AgendaItem, zone, parent=None):
+def _span(item: model.AgendaItem, zone) -> str:
+    """List line: "14:00–15:00" or "All day"."""
+    if item.all_day:
+        return 'All day'
+    return f"{_clock(item.event.start, zone)}–{_clock(item.event.end, zone)}"
+
+
+class ElidedLabel(QLabel):
+    """One line cut with "…"; the full text lives in the tooltip."""
+
+    def __init__(self, text='', parent=None):
+        super().__init__(parent)
+        self._full = text
+        self.setTextFormat(Qt.PlainText)
+        self.setMinimumWidth(10)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setToolTip(text)
+        self._elide()
+
+    def full_text(self) -> str:
+        return self._full
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt signature
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self):
+        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(10, self.width())))
+
+
+class AgendaEvent(QFrame):
+    """One clickable event (card or list row). Clicking anywhere, Enter or
+    Space prepares a new event, or opens a prepared or recorded one. A
+    running event that isn't recorded shows a small Start control, or
+    "Already recording" while another capture runs."""
+
+    activated = Signal()
+
+    # Session logic shared with BU246's calendar rows.
+    _linked_session = CalendarSessionActions._linked_session
+    _prepare = CalendarSessionActions._prepare
+    _open_or_prepare = CalendarSessionActions._open_or_prepare
+    _start = CalendarSessionActions._start
+
+    def __init__(self, host, item: model.AgendaItem, zone, today, *, card: bool, parent=None):
+        super().__init__(parent)
+        self.host = host
         self.item = item
+        self.card = card
+        self.occurrence = occurrence_for(item)
+        self.db = host.session_manager.db
+        self.setObjectName('AgendaCard' if card else 'AgendaRow')
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setCursor(Qt.PointingHandCursor)
+        title_text = item.event.title.strip() or 'Calendar event'
+        self.setToolTip(title_text)
+        self.when_label = QLabel(_when(item, zone, today) if card else _span(item, zone))
+        self.title_label = ElidedLabel(title_text)
+        self.mark_label = QLabel()
+        self.start_button = QPushButton('Start')
+        self.start_button.setObjectName('AgendaStart')
+        self.start_button.setCursor(Qt.PointingHandCursor)
+        self.start_button.setToolTip(f'Start recording “{title_text}”')
+        self.start_button.clicked.connect(self._start)
         self.recording_label = QLabel('Already recording')
-        super().__init__(host, occurrence_for(item), can_start=item.state == model.NOW, parent=parent)
-        layout = self.layout()
-        when = QLabel(f"{_clock(item.event.start, zone)}–{_clock(item.event.end, zone)}")
-        when.setMinimumWidth(92)
-        layout.insertWidget(0, when)
-        self.recording_label.setStyleSheet('color: gray;')
-        layout.addWidget(self.recording_label)
-        self.start_button.setText('Start')
-        self.start_button.setToolTip(f'Start recording “{item.event.title}”')
-        if item.state == model.PAST:
-            for label in (when, layout.itemAt(1).widget()):
-                label.setStyleSheet('color: gray;')
+        for label in (self.when_label, self.title_label, self.mark_label, self.recording_label):
+            label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        if card:
+            self._card_layout()
+        else:
+            self._row_layout()
+        self._style()
         self.refresh()
 
+    def _card_layout(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 9, 10, 9)
+        layout.setSpacing(3)
+        top = QHBoxLayout()
+        top.setSpacing(6)
+        top.addWidget(self.when_label)
+        top.addStretch()
+        top.addWidget(self.mark_label)
+        layout.addLayout(top)
+        layout.addWidget(self.title_label)
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(0, 2, 0, 0)
+        bottom.addWidget(self.start_button)
+        bottom.addWidget(self.recording_label)
+        bottom.addStretch()
+        layout.addLayout(bottom)
+        layout.addStretch()
+        self.setMinimumHeight(78)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def _row_layout(self):
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 5, 8, 5)
+        layout.setSpacing(10)
+        self.when_label.setFixedWidth(96)
+        layout.addWidget(self.when_label)
+        layout.addWidget(self.title_label, 1)
+        layout.addWidget(self.recording_label)
+        layout.addWidget(self.start_button)
+        layout.addWidget(self.mark_label)
+
+    def _style(self):
+        tok = theme.semantic
+        name = self.objectName()
+        radius = 12 if self.card else 8
+        border = tok('border') if self.card else 'transparent'
+        muted = tok('secondary')
+        self.setStyleSheet(theme.NATIVE_QSS + f"""
+            QFrame#{name} {{ background: {tok('surface') if self.card else 'transparent'};
+                border: 1px solid {border}; border-radius: {radius}px; }}
+            QFrame#{name}:hover {{ background: {tok('hover')}; }}
+            QFrame#{name}:focus {{ border: 1px solid {tok('focus')}; }}
+            QLabel {{ background: transparent; border: none; color: {tok('text')}; }}
+            QLabel#AgendaWhen {{ color: {muted}; font-size: 11px; }}
+            QLabel#AgendaMark {{ color: {muted}; font-size: 11px; }}
+            QLabel#AgendaMarkNow {{ color: {tok('success')}; font-size: 11px; font-weight: 600; }}
+            QLabel#AgendaMuted {{ color: {muted}; font-size: 11px; }}
+            QPushButton#AgendaStart {{ background: {tok('action')}; color: {tok('on_action')};
+                border: none; border-radius: 10px; padding: 2px 10px; font-size: 11px; }}
+        """)
+        self.when_label.setObjectName('AgendaWhen')
+        self.recording_label.setObjectName('AgendaMuted')
+        if self.card:
+            font = self.title_label.font()
+            font.setWeight(QFont.DemiBold)
+            self.title_label.setFont(font)
+        elif self.item.state == model.PAST:
+            self.title_label.setStyleSheet(f'color: {muted};')
+
+    def state_mark(self) -> str:
+        return self.mark_label.text()
+
     def refresh(self):
-        if not hasattr(self, 'item'):
-            return super().refresh()
         linked = self._linked_session()
         recorded = linked is not None and linked['status'] != Session.STATUS_PREPARED
+        running = self.item.state == model.NOW and not self.item.all_day and not recorded
         live = self.host._live_session_state()
-        running = self.item.state == model.NOW and not recorded
         if recorded:
-            self.prepare_button.setText('Open overview')
+            mark = 'Recorded'
+        elif running:
+            mark = 'Now'
+        elif linked is not None:
+            mark = 'Prepared'
         else:
-            self.prepare_button.setText('Open' if linked else 'Prepare')
+            mark = ''
+        self.mark_label.setText(mark)
+        self.mark_label.setObjectName('AgendaMarkNow' if mark == 'Now' else 'AgendaMark')
+        self.mark_label.style().unpolish(self.mark_label)
+        self.mark_label.style().polish(self.mark_label)
         self.start_button.setVisible(running and live is None)
         self.recording_label.setVisible(running and live is not None)
 
+    def activate(self):
+        """Prepare (no duplicates, BU246) or open the event's session."""
+        self._open_or_prepare()
+        self.activated.emit()
+
+    def mouseReleaseEvent(self, event):  # noqa: N802 - Qt signature
+        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.activate()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):  # noqa: N802 - Qt signature
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.activate()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
+class AgendaCard(AgendaEvent):
+    def __init__(self, host, item, zone, today, parent=None):
+        super().__init__(host, item, zone, today, card=True, parent=parent)
+
+
+class AgendaRow(AgendaEvent):
+    def __init__(self, host, item, zone, today, parent=None):
+        super().__init__(host, item, zone, today, card=False, parent=parent)
+
+
+def visible_card_count(width: int) -> int:
+    """Responsive 4/3/2: drop cards instead of shrinking text."""
+    if width >= 740:
+        return 4
+    if width >= 560:
+        return 3
+    return 2
+
 
 class AgendaPanel(QWidget):
-    """Compact today agenda with one "+ Next 7 days" toggle."""
+    """BU265: "UP NEXT" cards under the composer; a round arrow opens the
+    full list of the next seven days. Uses the composer's width."""
+
+    MAX_CARDS = 4
 
     def __init__(self, host, parent=None):
         super().__init__(parent)
         self.host = host
         self.expanded = False
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 4, 12, 4)
-        layout.setSpacing(2)
+        self.agenda: Optional[model.Agenda] = None
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(12, 6, 12, 4)
+        outer.addStretch()
+        self.body = QWidget()
+        self.body.setMaximumWidth(getattr(host, '_center_control_max_width', 760))
+        outer.addWidget(self.body, 100)
+        outer.addStretch()
+        layout = QVBoxLayout(self.body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        self.caption = QLabel('UP NEXT')
+        layout.addWidget(self.caption)
+        cards_row = QHBoxLayout()
+        cards_row.setSpacing(10)
+        self.cards = QHBoxLayout()
+        self.cards.setSpacing(10)
+        cards_row.addLayout(self.cards, 1)
+        self.toggle_button = QToolButton()
+        self.toggle_button.setObjectName('AgendaArrow')
+        self.toggle_button.setFixedSize(32, 32)
+        self.toggle_button.setCursor(Qt.PointingHandCursor)
+        self.toggle_button.setToolTip('Show all upcoming events')
+        self.toggle_button.clicked.connect(self._toggle)
+        cards_row.addWidget(self.toggle_button, 0, Qt.AlignVCenter)
+        layout.addLayout(cards_row)
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
-        self.status_label.setStyleSheet('color: gray;')
         layout.addWidget(self.status_label)
-        self.rows = QVBoxLayout()
-        self.rows.setSpacing(2)
-        layout.addLayout(self.rows)
-        self.toggle_button = QPushButton('+ Next 7 days')
-        self.toggle_button.setFlat(True)
-        self.toggle_button.clicked.connect(self._toggle)
-        layout.addWidget(self.toggle_button, 0, Qt.AlignLeft)
-        self.agenda: Optional[model.Agenda] = None
+        self.list_box = QWidget()
+        self.rows = QVBoxLayout(self.list_box)
+        self.rows.setContentsMargins(0, 4, 0, 0)
+        self.rows.setSpacing(1)
+        layout.addWidget(self.list_box)
+        self.list_box.hide()
+        self._restyle()
+
+    def _restyle(self):
+        tok = theme.semantic
+        self.caption.setStyleSheet(theme.NATIVE_QSS +
+                                   f'color: {tok("secondary")}; font-size: 11px; font-weight: 600;'
+                                   ' letter-spacing: 1px; background: transparent;')
+        self.status_label.setStyleSheet(theme.NATIVE_QSS + f'color: {tok("secondary")}; background: transparent;')
+        self.toggle_button.setStyleSheet(theme.NATIVE_QSS + f"""
+            QToolButton#AgendaArrow {{ background: {tok('surface')}; color: {tok('text')};
+                border: 1px solid {tok('border')}; border-radius: 16px; font-size: 14px; }}
+            QToolButton#AgendaArrow:hover {{ background: {tok('hover')}; }}
+            QToolButton#AgendaArrow:focus {{ border: 1px solid {tok('focus')}; }}
+        """)
+        self.toggle_button.setText('▴' if self.expanded else '▾')
 
     def _toggle(self):
         self.expanded = not self.expanded
         self.host._refresh_chat_agenda(fetch=False)
 
     def days(self) -> int:
-        return model.WEEK_DAYS if self.expanded else 1
+        return model.WEEK_DAYS
+
+    def card_widgets(self) -> List[AgendaCard]:
+        return [self.cards.itemAt(i).widget() for i in range(self.cards.count())
+                if isinstance(self.cards.itemAt(i).widget(), AgendaCard)]
+
+    def visible_cards(self) -> List[AgendaCard]:
+        return [c for c in self.card_widgets() if not c.isHidden()]
 
     def row_widgets(self) -> List[AgendaRow]:
-        found = []
-        for i in range(self.rows.count()):
-            widget = self.rows.itemAt(i).widget()
-            if isinstance(widget, AgendaRow):
-                found.append(widget)
-        return found
+        return [self.rows.itemAt(i).widget() for i in range(self.rows.count())
+                if isinstance(self.rows.itemAt(i).widget(), AgendaRow)]
 
-    def set_agenda(self, agenda: model.Agenda, now: datetime):
-        self.agenda = agenda
-        while self.rows.count():
-            widget = self.rows.takeAt(0).widget()
+    def day_headers(self) -> List[str]:
+        return [self.rows.itemAt(i).widget().text() for i in range(self.rows.count())
+                if type(self.rows.itemAt(i).widget()) is QLabel]
+
+    @staticmethod
+    def _clear(layout):
+        while layout.count():
+            widget = layout.takeAt(0).widget()
             if widget is not None:
                 widget.hide()
                 widget.deleteLater()
-        self.toggle_button.setText('Show today only' if self.expanded else '+ Next 7 days')
+
+    def set_agenda(self, agenda: model.Agenda, now: datetime):
+        self.agenda = agenda
+        self._clear(self.cards)
+        self._clear(self.rows)
+        self._restyle()
+        connected = agenda.state == model.STATE_CONNECTED
+        self.caption.setVisible(connected)
+        self.toggle_button.setVisible(connected and not agenda.empty)
+        self.list_box.setVisible(connected and self.expanded and not agenda.empty)
         if agenda.state == model.STATE_OFF:
             self.status_label.setText('')
-            self.toggle_button.hide()
             return
         if agenda.state == model.STATE_DISCONNECTED:
             self.status_label.setText(
                 'Connect Google Calendar in Settings → Calendar to see your agenda here.')
-            self.toggle_button.hide()
             return
-        self.toggle_button.show()
+        zone, today = now.tzinfo, now.date()
         messages = []
         if agenda.error:
             messages.append('Showing saved events: ' + agenda.error)
+        upcoming = model.next_items(agenda, self.MAX_CARDS)
+        for item in upcoming:
+            card = AgendaCard(self.host, item, zone, today)
+            card.activated.connect(self._refresh_marks)
+            self.cards.addWidget(card, 1)
+        if not upcoming:
+            messages.append('Nothing on your calendar this week.')
         for day in agenda.days:
-            if self.expanded or day.items:
-                header = QLabel(day.label)
-                header.setStyleSheet('font-weight: 600;')
-                self.rows.addWidget(header)
+            if not day.items:
+                continue  # no empty day headers
+            header = QLabel(day.label)
+            header.setStyleSheet(theme.NATIVE_QSS + f'color: {theme.semantic("text")}; font-weight: 600;'
+                                 ' background: transparent; padding-top: 6px;')
+            self.rows.addWidget(header)
             for item in day.items:
-                self.rows.addWidget(AgendaRow(self.host, item, now.tzinfo))
-        if agenda.empty:
-            messages.append('No events in the next 7 days.' if self.expanded
-                            else 'Nothing on your calendar today.')
+                row = AgendaRow(self.host, item, zone, today)
+                row.activated.connect(self._refresh_marks)
+                self.rows.addWidget(row)
         self.status_label.setText(' '.join(messages))
+        self.status_label.setVisible(bool(messages))
+        self._fit_cards()
+
+    def _refresh_marks(self):
+        for widget in self.card_widgets() + self.row_widgets():
+            widget.refresh()
+
+    def _fit_cards(self):
+        shown = visible_card_count(min(self.width() - 24, self.body.maximumWidth()))
+        for index, card in enumerate(self.card_widgets()):
+            card.setVisible(index < shown)
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt signature
+        super().resizeEvent(event)
+        self._fit_cards()
 
 
 class ReminderBanner(QFrame):
