@@ -2,6 +2,19 @@
 
 ## Execution Status
 
+- **BU202 — Detect meetings automatically: Done (owner check pending)
+  (2026-12-14).** `src/app/meeting_detector.py`: Windows backend reads the mic
+  CapabilityAccessManager store (`LastUsedTimeStop == 0`), skips Chronicle's own
+  process, maps Zoom/Teams/Webex/Discord/Slack/Skype/browsers. Pure state machine
+  (idle → prompted → started/ignored → ended, 3 missed polls = ended), polls every
+  3 s. `MeetingPrompt` banner above the workspace: Start recording / Not now /
+  Never for this app; "Stop recording?" when the call ends. Recording uses the
+  running calendar event when there is one, else "Zoom call". Settings →
+  Calendar → Meeting detection: on (default), auto-start (off), auto-stop (off),
+  reset ignored apps. macOS/Linux report nothing until BU203. Owner check:
+  Windows with Zoom, Teams and Meet. BU266 spec added (auto-folder + last
+  meetings summary).
+
 - **BU265 — Agenda event cards under the Chat composer: Done (owner check
   pending) (2026-12-14).** `workspace/agenda.py`: "UP NEXT" caption and up to 4
   click-to-prepare `AgendaCard`s (running event first, responsive 4/3/2 at

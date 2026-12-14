@@ -2992,6 +2992,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._sidebar_divider.hide()
         workspace_layout.addWidget(self.workspace_header)
         self._init_chat_agenda(self._chat_agenda_layout, workspace_layout)
+        self._init_meeting_detector(workspace_layout)
         workspace_layout.addWidget(self.dock_workspace, 1)
         self.workspace_stack.addWidget(workspace_page)
         self.workspace_stack.addWidget(self._build_sessions_workspace())
@@ -5622,6 +5623,57 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._on_status_update(f'Failed to start session: {str(e)}', is_error=True)
             QMessageBox.critical(self, 'Error', f'Failed to start session: {str(e)}')
     
+    # ------------------------------------------------ meeting detection (BU202)
+
+    def _init_meeting_detector(self, banner_layout):
+        """Offer to record when a call app starts using the microphone."""
+        from .meeting_detector import MeetingPrompt, MeetingWatcher
+        self.meeting_prompt = MeetingPrompt(self)
+        banner_layout.insertWidget(0, self.meeting_prompt)
+        self.meeting_watcher = MeetingWatcher(self, self.meeting_prompt, parent=self)
+
+    def _meeting_is_recording(self):
+        return self._live_session_state() is not None
+
+    def _running_calendar_item(self):
+        """The calendar event happening now, if the agenda cache has one."""
+        try:
+            from ..calendar_sync.agenda import NOW, build_agenda
+            agenda = build_agenda(self._agenda_providers(), self._agenda_now(), 1, refresh=False)
+        except Exception:  # noqa: BLE001 - naming falls back to the app name
+            return None
+        return next((item for day in agenda.days for item in day.items
+                     if item.state == NOW and not item.all_day), None)
+
+    def _meeting_event_title(self):
+        item = self._running_calendar_item()
+        return item.event.title if item else ''
+
+    def _meeting_start(self, app):
+        """Start recording a detected call, named after the running calendar event."""
+        from .meeting_detector import APP_NAMES
+        if self._meeting_is_recording():
+            return False
+        item = self._running_calendar_item()
+        if item is not None:
+            from .workspace.agenda import occurrence_for
+            occurrence = occurrence_for(item)
+            try:
+                session_id = self.session_manager.db.prepare_calendar_session(
+                    *occurrence.identity, occurrence.name, occurrence.description)
+                return bool(self._start_calendar_recording(session_id))
+            except Exception as error:  # noqa: BLE001
+                self._on_status_update(f'Could not start the calendar session: {error}', is_error=True)
+        name = APP_NAMES.get(app, app)
+        name = 'Browser call' if app == 'browser' else f'{name} call'
+        return self._on_start_session(
+            name, mode=default_processing_mode(self._read_preferences()),
+            transcription_language=self._get_preference('transcription_language')) is not None
+
+    def _meeting_stop(self):
+        if self._meeting_is_recording():
+            self._on_stop_session()
+
     def _start_calendar_recording(self, session_id):
         """Start the linked session with the same preferences as quick record."""
         active = self.session_manager.get_active_session()

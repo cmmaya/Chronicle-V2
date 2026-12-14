@@ -2686,6 +2686,7 @@ class SettingsDialog(WorkspaceModal):
         layout.addWidget(card)
         self._build_calendar_reading(layout)
         self._build_calendar_brief(layout)
+        self._build_meeting_detection(layout)
 
         self.google_source_combo = QComboBox()
         self.google_source_combo.setMinimumWidth(280)
@@ -2827,6 +2828,52 @@ class SettingsDialog(WorkspaceModal):
         self.brief_sessions_spin.valueChanged.connect(
             lambda v: self.draft._set_preference(brief.PREF_SESSIONS, int(v)))
         card.body.addWidget(self.brief_sessions_spin)
+        layout.addWidget(card)
+
+    def _build_meeting_detection(self, layout):
+        """BU202: offer to record when a call app starts using the microphone."""
+        from . import meeting_detector as md
+
+        card = _SettingCard(
+            "Meeting detection",
+            "When Zoom, Teams, a browser call (Meet) or a similar app starts using the "
+            "microphone, Chronicle offers to record. Checked on this computer only.")
+        rows = (
+            (md.PREF_ENABLED, True, "Offer to record when a call starts",
+             "Shows “Meeting detected — Start recording?”. Windows for now."),
+            (md.PREF_AUTO_START, False, "Start recording without asking",
+             "Records as soon as a call starts. Off by default."),
+            (md.PREF_AUTO_STOP, False, "Stop recording when the call ends",
+             "Otherwise Chronicle asks before stopping."),
+        )
+        self.meeting_checks = {}
+        for key, default, text, tip in rows:
+            check = QCheckBox(text)
+            check.setToolTip(tip)
+            check.setChecked(bool(self.draft._get_preference(key, default)))
+            check.toggled.connect(lambda on, key=key: self.draft._set_preference(key, bool(on)))
+            card.body.addWidget(check)
+            card.body.addWidget(_label(tip, CREAM, 10, wrap=True))
+            self.meeting_checks[key] = check
+        ignored = list(self.draft._get_preference(md.PREF_IGNORED, []) or [])
+        self.meeting_ignored_label = _label("", CREAM, 10, wrap=True)
+        self.meeting_reset_button = QPushButton("Ask for every app again")
+        self.meeting_reset_button.setToolTip("Clears the apps you chose “Never for this app” for.")
+
+        def show_ignored(apps):
+            names = ", ".join(md.APP_NAMES.get(a, a) for a in apps)
+            self.meeting_ignored_label.setText(
+                f"Never asked for: {names}." if names else "Chronicle asks for every call app.")
+            self.meeting_reset_button.setVisible(bool(apps))
+
+        def reset():
+            self.draft._set_preference(md.PREF_IGNORED, [])
+            show_ignored([])
+
+        self.meeting_reset_button.clicked.connect(reset)
+        show_ignored(ignored)
+        card.body.addWidget(self.meeting_ignored_label)
+        card.body.addWidget(self.meeting_reset_button)
         layout.addWidget(card)
 
     def _refresh_calendar_reading(self, connected: bool):

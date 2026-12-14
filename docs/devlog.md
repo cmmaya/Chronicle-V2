@@ -3055,3 +3055,17 @@ Preserved unrelated dirty checkout edits; no commit or push.
 - Checked renders offscreen in light and dark at 900/640/520/400 px.
 - Tests: `tests/test_bu265.py` 5 passed; `test_bu247.py` updated; BU201/BU246 still pass. Full suite
   (offscreen, `test_summary.py` ignored): 1834 passed, 76 failed, 12 skipped, which matches the baseline.
+
+
+BU202 — Detect meetings automatically (2026-12-14, Lane B): new
+`src/app/meeting_detector.py` (Windows mic-in-use backend, app matching,
+`MeetingDetector` state machine, `MeetingPrompt`, `MeetingWatcher` polling every
+3 s). `window.py`: `_init_meeting_detector` and `_meeting_*` callbacks (name from
+the running calendar event, else "<App> call"; stop only while recording).
+`settings_dialog.py`: Calendar → Meeting detection card. `tests/test_bu202.py`:
+16 tests pass (matching, fake registry, state machine, watcher never records
+without a click, auto start/stop, never-for-this-app, window and settings).
+Full suite (excluding the script-style `tests/test_summary.py`, which exits on
+import): 76 failed / 1855 passed; the same 76 fail with BU202 wiring disabled,
+so none are new. Owner check pending on Windows (Zoom, Teams, Meet in a browser).
+Also added the BU266 spec (auto-folder meetings and the "Last meetings" summary).
