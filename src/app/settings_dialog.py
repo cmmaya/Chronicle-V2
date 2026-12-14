@@ -2685,6 +2685,7 @@ class SettingsDialog(WorkspaceModal):
         card.body.addWidget(self.google_calendar_label)
         layout.addWidget(card)
         self._build_calendar_reading(layout)
+        self._build_calendar_brief(layout)
 
         self.google_source_combo = QComboBox()
         self.google_source_combo.setMinimumWidth(280)
@@ -2784,6 +2785,48 @@ class SettingsDialog(WorkspaceModal):
                 calendar_events.PREF_RULES,
                 calendar_events.parse_rules(self.calendar_rules_input.toPlainText())))
         card.body.addWidget(self.calendar_rules_input)
+        layout.addWidget(card)
+
+    def _build_calendar_brief(self, layout):
+        """BU201: pre-meeting briefs from past related sessions."""
+        from ..assistant import brief
+
+        settings = brief.read_settings({
+            key: self.draft._get_preference(key)
+            for key in (brief.PREF_ENABLED, brief.PREF_LEAD, brief.PREF_SESSIONS)
+            if self.draft._get_preference(key) is not None})
+        card = _SettingCard(
+            "Pre-meeting briefs",
+            "Before an event, shows what happened last time with the same people, "
+            "in the same folder or with a similar title: open action items and "
+            "unanswered questions. Read from this computer only.")
+        self.brief_enabled_check = QCheckBox("Show a brief before meetings and classes")
+        self.brief_enabled_check.setToolTip(
+            "Shown in the New Session pop-up and in the reminder before the event.")
+        self.brief_enabled_check.setChecked(settings["enabled"])
+        self.brief_enabled_check.toggled.connect(
+            lambda on: self.draft._set_preference(brief.PREF_ENABLED, bool(on)))
+        card.body.addWidget(self.brief_enabled_check)
+        card.body.addWidget(_label(
+            "Remind me this many minutes before an event, with its brief.", CREAM, 10, wrap=True))
+        self.brief_lead_spin = QSpinBox()
+        self.brief_lead_spin.setAccessibleName("Brief reminder minutes")
+        self.brief_lead_spin.setRange(*brief.LEAD_RANGE)
+        self.brief_lead_spin.setSuffix(" min before")
+        self.brief_lead_spin.setValue(settings["lead_minutes"])
+        self.brief_lead_spin.valueChanged.connect(
+            lambda v: self.draft._set_preference(brief.PREF_LEAD, int(v)))
+        card.body.addWidget(self.brief_lead_spin)
+        card.body.addWidget(_label(
+            "How many past sessions the brief looks at.", CREAM, 10, wrap=True))
+        self.brief_sessions_spin = QSpinBox()
+        self.brief_sessions_spin.setAccessibleName("Past sessions in a brief")
+        self.brief_sessions_spin.setRange(*brief.SESSIONS_RANGE)
+        self.brief_sessions_spin.setSuffix(" sessions")
+        self.brief_sessions_spin.setValue(settings["sessions"])
+        self.brief_sessions_spin.valueChanged.connect(
+            lambda v: self.draft._set_preference(brief.PREF_SESSIONS, int(v)))
+        card.body.addWidget(self.brief_sessions_spin)
         layout.addWidget(card)
 
     def _refresh_calendar_reading(self, connected: bool):

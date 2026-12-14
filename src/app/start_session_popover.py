@@ -422,6 +422,31 @@ class StartSessionPopover(QWidget):
         row.addWidget(self.up_next_button)
         self.up_next_row.hide()
         root.addWidget(self.up_next_row)
+        self._build_brief(root)
+
+    def _build_brief(self, root: QVBoxLayout):
+        """BU201: what happened last time with these people or in this folder."""
+        self.brief_box = QWidget()
+        self.brief_box.setObjectName("StartSessionBrief")
+        box = QVBoxLayout(self.brief_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(4)
+        self.brief_title = pixel_caption(interface_text("Last time"), theme.role("section_title"), 8.5, True)
+        box.addWidget(self.brief_title)
+        self.brief_label = pixel_caption("", MUTED, 8.5)
+        self.brief_label.setTextFormat(Qt.PlainText)
+        self.brief_label.setWordWrap(True)
+        box.addWidget(self.brief_label)
+        self.brief_open_button = QPushButton(interface_text("Open last session"))
+        self.brief_open_button.setObjectName("StartSessionBriefOpen")
+        self.brief_open_button.setCursor(Qt.PointingHandCursor)
+        self.brief_open_button.setToolTip(interface_text(
+            "Open the most recent related session. Turn briefs off in Settings → Calendar."))
+        self.brief_open_button.clicked.connect(self._open_brief_session)
+        box.addWidget(self.brief_open_button, 0, Qt.AlignLeft)
+        self.brief_box.hide()
+        root.addWidget(self.brief_box)
+        self.brief = None
 
     def _apply_calendar(self):
         """Pre-fill name and folder from the event happening now."""
@@ -442,6 +467,40 @@ class StartSessionPopover(QWidget):
             self.up_next_button.setToolTip(interface_text(
                 "Start a session named after this event"))
             self.up_next_row.show()
+        self._apply_brief(current or upcoming)
+
+    def _apply_brief(self, event):
+        """Show the brief for the current (or next) event; nothing when no
+        past session is related."""
+        if "brief" in self._calendar:
+            brief = self._calendar["brief"]
+        else:
+            brief = None
+            try:
+                from ..assistant import brief as briefs
+                from ..calendar_sync.google_auth import _read_prefs
+                db = getattr(getattr(self.parent(), "session_manager", None), "db", None)
+                brief = briefs.brief_for(db, event, _read_prefs())
+            except Exception:  # noqa: BLE001 - a brief must never block starting
+                logger.warning("Pre-meeting brief unavailable", exc_info=True)
+        self.brief = brief
+        if brief is None:
+            self.brief_box.hide()
+            return
+        self.brief_title.setText(interface_text("Last time") + f" — {brief.event.title}")
+        self.brief_label.setText("\n".join(brief.lines()))
+        self.brief_box.show()
+
+    def _open_brief_session(self):
+        if self.brief is None:
+            return
+        window = self.parent()
+        session_id = self.brief.last_session_id
+        self.dismiss()
+        try:
+            window._open_session_overview(session_id)
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not open the last session", exc_info=True)
 
     def _use_event(self, event, folder_name: Optional[str]):
         self._default_name = event.title

@@ -159,21 +159,32 @@ class ReminderBanner(QFrame):
         self.open_button = QPushButton('Prepare')
         self.open_button.clicked.connect(self._open)
         row.addWidget(self.open_button)
+        # BU201: jump to the most recent related session from the brief.
+        self.last_button = QPushButton('Open last session')
+        self.last_button.setToolTip('Open what happened last time with these people or in this folder.')
+        self.last_button.clicked.connect(self._open_last)
+        self.last_button.hide()
+        row.addWidget(self.last_button)
+        self.brief = None
         self.dismiss_button = QPushButton('Dismiss')
         self.dismiss_button.clicked.connect(self.dismiss)
         row.addWidget(self.dismiss_button)
         self.hide()
 
-    def show_items(self, items: List[model.AgendaItem], now: datetime):
+    def show_items(self, items: List[model.AgendaItem], now: datetime, brief=None):
         if not items:
             return
         self.item = items[0]
+        self.brief = brief
         minutes = max(1, round((self.item.event.start - now).total_seconds() / 60))
         text = (f"“{self.item.event.title}” starts in {minutes} min "
                 f"({_clock(self.item.event.start, now.tzinfo)}).")
         if len(items) > 1:
             text += f" {len(items) - 1} more event(s) start soon."
+        if brief is not None:
+            text += '\nLast time:\n' + '\n'.join(brief.lines())
         self.message.setText(text)
+        self.last_button.setVisible(brief is not None)
         self.show()
 
     def _open(self):
@@ -188,7 +199,13 @@ class ReminderBanner(QFrame):
             self.host._on_status_update(f'Could not open the calendar session: {error}', is_error=True)
         self.dismiss()
 
+    def _open_last(self):
+        if self.brief is not None:
+            self.host._open_session_overview(self.brief.last_session_id)
+        self.dismiss()
+
     def dismiss(self):
         self.item = None
+        self.brief = None
         self.hide()
         self.dismissed.emit()

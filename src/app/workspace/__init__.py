@@ -103,9 +103,27 @@ class WorkspaceNavigation:
             return
         self.chat_agenda.set_agenda(agenda, now)
         self.chat_agenda.setVisible(self._chat_is_empty() and agenda.state != 'off')
+        self._reminders.lead = self._brief_lead()
         due = self._reminders.due(week, now)
         if due:
-            self.calendar_banner.show_items(due, now)
+            self.calendar_banner.show_items(due, now, self._brief_for(due[0].event))
+
+    def _brief_lead(self):
+        """BU201: the reminder comes "lead time" minutes early while briefs are on."""
+        from datetime import timedelta
+        from ...assistant import brief
+        from ...calendar_sync.agenda import REMINDER_LEAD
+        settings = brief.read_settings(self._read_preferences())
+        return timedelta(minutes=settings['lead_minutes']) if settings['enabled'] else REMINDER_LEAD
+
+    def _brief_for(self, event):
+        try:
+            from ...assistant import brief
+            return brief.brief_for(self.session_manager.db, event, self._read_preferences())
+        except Exception as error:  # noqa: BLE001 - a brief never breaks the reminder
+            import logging
+            logging.getLogger(__name__).warning('Brief failed: %s', type(error).__name__)
+            return None
 
     def _build_sessions_workspace(self):
         from .sessions import SessionsExplorer
