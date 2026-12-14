@@ -66,7 +66,13 @@ class WorkspaceNavigation:
         from ...calendar_sync.agenda import ReminderTracker
 
         self.chat_agenda = AgendaPanel(self)
-        layout.addWidget(self.chat_agenda)
+        # Right under Record / Import / Search sessions when the home row exists.
+        actions = getattr(self, 'home_actions', None)
+        at = layout.indexOf(actions) if actions is not None else -1
+        if at >= 0:
+            layout.insertWidget(at + 1, self.chat_agenda)
+        else:
+            layout.addWidget(self.chat_agenda)
         self.calendar_banner = ReminderBanner(self)
         banner_layout.addWidget(self.calendar_banner)
         self._reminders = ReminderTracker()
@@ -164,7 +170,13 @@ class WorkspaceNavigation:
 
     def _open_session_overview(self, sid):
         from .overview import SessionOverview
+        # Scoping to the session would auto-split Chat; keep the layout the
+        # user had so coming back to Chat shows the same view.
+        dock = getattr(self, 'dock_workspace', None)
+        layout = dock.state() if dock is not None else None
         self._select_session_by_id(sid)
+        if dock is not None and dock.state()[0] != layout[0]:
+            dock.restore(layout)
         old = getattr(self, 'session_overview', None)
         if old is not None and old.sid == sid:
             old.refresh()

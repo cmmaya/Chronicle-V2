@@ -6,8 +6,9 @@ calendar cache's background thread, so nothing here blocks the UI.
 from datetime import datetime, timedelta
 from typing import List, Optional
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QTransform
+from PySide6.QtWidgets import QGraphicsDropShadowEffect
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -31,6 +32,22 @@ def _description(item: model.AgendaItem) -> str:
 
 def _clock(moment: datetime, zone) -> str:
     return moment.astimezone(zone).strftime('%H:%M')
+
+
+# Up next cards take these colours in display order: blue, green, magenta, red.
+# (light fill, dark-theme fill, accent used for the shadow)
+CARD_COLORS = (
+    ('#C9E3FF', '#1F3B5E', '#2F6FC0'),
+    ('#CDEFD3', '#1F4A2D', '#2F8A4A'),
+    ('#F4CDEB', '#4B2446', '#B03C9A'),
+    ('#FFCFCA', '#5A2724', '#C8463C'),
+)
+
+
+def card_color(index: int):
+    light, dark, accent = CARD_COLORS[index % len(CARD_COLORS)]
+    is_dark = QColor(theme.semantic('canvas')).lightness() < 128
+    return (dark if is_dark else light), accent
 
 
 def _when(item: model.AgendaItem, zone, today) -> str:
@@ -60,9 +77,10 @@ def _span(item: model.AgendaItem, zone) -> str:
 class ElidedLabel(QLabel):
     """One line cut with "…"; the full text lives in the tooltip."""
 
-    def __init__(self, text='', parent=None):
+    def __init__(self, text='', parent=None, lines: int = 1):
         super().__init__(parent)
         self._full = text
+        self._lines = lines
         self.setTextFormat(Qt.PlainText)
         self.setMinimumWidth(10)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -76,8 +94,33 @@ class ElidedLabel(QLabel):
         super().resizeEvent(event)
         self._elide()
 
+    def sizeHint(self):  # noqa: N802 - Qt signature
+        metrics = self.fontMetrics()
+        return QSize(metrics.horizontalAdvance(' '.join(self._full.split())) + 4,
+                     metrics.lineSpacing() * self._lines + 2)
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt signature
+        return QSize(10, self.sizeHint().height())
+
+    def changeEvent(self, event):  # noqa: N802 - Qt signature
+        super().changeEvent(event)
+        if event.type() == event.Type.FontChange:
+            self.updateGeometry()
+            self._elide()
+
     def _elide(self):
-        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(10, self.width())))
+        metrics, width = self.fontMetrics(), max(10, self.width())
+        text = ' '.join(self._full.split())
+        if self._lines > 1 and metrics.horizontalAdvance(text) > width:
+            # Fill the first line word by word; the rest is cut on the second.
+            words, first = text.split(' '), ''
+            while words and metrics.horizontalAdvance((first + ' ' + words[0]).strip()) <= width:
+                first = (first + ' ' + words.pop(0)).strip()
+            if first and words:
+                rest = metrics.elidedText(' '.join(words), Qt.ElideRight, width)
+                super().setText(first + '\n' + rest)
+                return
+        super().setText(metrics.elidedText(text, Qt.ElideRight, width))
 
 
 class AgendaEvent(QFrame):
@@ -94,21 +137,27 @@ class AgendaEvent(QFrame):
     _open_or_prepare = CalendarSessionActions._open_or_prepare
     _start = CalendarSessionActions._start
 
-    def __init__(self, host, item: model.AgendaItem, zone, today, *, card: bool, parent=None):
+    @property
+    def db(self):
+        # Looked up on use: cards are built before the session manager exists at startup.
+        return self.host.session_manager.db
+
+    def __init__(self, host, item: model.AgendaItem, zone, today, *, card: bool, parent=None,
+                 index: int = 0):
         super().__init__(parent)
+        self.index = index
         self.host = host
         self.item = item
         self.card = card
         self.occurrence = occurrence_for(item)
-        self.db = host.session_manager.db
         self.setObjectName('AgendaCard' if card else 'AgendaRow')
         self.setAttribute(Qt.WA_Hover, True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setCursor(Qt.PointingHandCursor)
         title_text = item.event.title.strip() or 'Calendar event'
         self.setToolTip(title_text)
-        self.when_label = QLabel(_when(item, zone, today) if card else _span(item, zone))
-        self.title_label = ElidedLabel(title_text)
+        self.when_label = ElidedLabel(_when(item, zone, today)) if card else QLabel(_span(item, zone))
+        self.title_label = ElidedLabel(title_text, lines=2 if card else 1)
         self.mark_label = QLabel()
         self.start_button = QPushButton('Start')
         self.start_button.setObjectName('AgendaStart')
@@ -127,49 +176,64 @@ class AgendaEvent(QFrame):
 
     def _card_layout(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 9, 10, 9)
-        layout.setSpacing(3)
-        top = QHBoxLayout()
-        top.setSpacing(6)
-        top.addWidget(self.when_label)
-        top.addStretch()
-        top.addWidget(self.mark_label)
-        layout.addLayout(top)
+        layout.setContentsMargins(18, 14, 16, 14)
+        layout.setSpacing(6)
+        # Time on its own line, title on up to two, state and Start at the bottom.
+        layout.addWidget(self.when_label)
         layout.addWidget(self.title_label)
+        layout.addStretch()
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 2, 0, 0)
+        bottom.setSpacing(8)
+        bottom.addWidget(self.mark_label)
         bottom.addWidget(self.start_button)
         bottom.addWidget(self.recording_label)
         bottom.addStretch()
         layout.addLayout(bottom)
-        layout.addStretch()
-        self.setMinimumHeight(78)
+        self.setMinimumHeight(118)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
 
     def _row_layout(self):
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 5, 8, 5)
+        layout.setContentsMargins(10, 6, 8, 6)
         layout.setSpacing(10)
+        self.setMinimumHeight(max(34, self.title_label.fontMetrics().lineSpacing() + 14))
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.when_label.setFixedWidth(96)
+        # The title takes only its own width, so "Prepared" sits right after it.
+        self.title_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         layout.addWidget(self.when_label)
-        layout.addWidget(self.title_label, 1)
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.mark_label)
         layout.addWidget(self.recording_label)
         layout.addWidget(self.start_button)
-        layout.addWidget(self.mark_label)
+        layout.addStretch(1)
 
     def _style(self):
         tok = theme.semantic
         name = self.objectName()
-        radius = 12 if self.card else 8
-        border = tok('border') if self.card else 'transparent'
+        radius = 16 if self.card else 8
         muted = tok('secondary')
+        if self.card:
+            fill, accent = card_color(self.index)
+            shade = QColor(fill)
+            shadow = QGraphicsDropShadowEffect(self)
+            shadow.setBlurRadius(28)
+            shadow.setOffset(0, 8)
+            glow = QColor(accent)
+            glow.setAlpha(70)
+            shadow.setColor(glow)
+            self.setGraphicsEffect(shadow)
+            hover = (shade.lighter(118) if shade.lightness() < 128 else shade.darker(106)).name()
+        else:
+            fill, hover = 'transparent', tok('hover')
         self.setStyleSheet(theme.NATIVE_QSS + f"""
-            QFrame#{name} {{ background: {tok('surface') if self.card else 'transparent'};
-                border: 1px solid {border}; border-radius: {radius}px; }}
-            QFrame#{name}:hover {{ background: {tok('hover')}; }}
+            QFrame#{name} {{ background: {fill};
+                border: 1px solid transparent; border-radius: {radius}px; }}
+            QFrame#{name}:hover {{ background: {hover}; }}
             QFrame#{name}:focus {{ border: 1px solid {tok('focus')}; }}
             QLabel {{ background: transparent; border: none; color: {tok('text')}; }}
-            QLabel#AgendaWhen {{ color: {muted}; font-size: 11px; }}
+            QLabel#AgendaWhen {{ color: {muted}; font-size: {12 if self.card else 11}px; }}
             QLabel#AgendaMark {{ color: {muted}; font-size: 11px; }}
             QLabel#AgendaMarkNow {{ color: {tok('success')}; font-size: 11px; font-weight: 600; }}
             QLabel#AgendaMuted {{ color: {muted}; font-size: 11px; }}
@@ -181,7 +245,11 @@ class AgendaEvent(QFrame):
         if self.card:
             font = self.title_label.font()
             font.setWeight(QFont.DemiBold)
+            font.setPointSizeF(font.pointSizeF() * 1.2)
             self.title_label.setFont(font)
+            when = self.when_label.font()
+            when.setPointSizeF(when.pointSizeF() * 1.1)
+            self.when_label.setFont(when)
         elif self.item.state == model.PAST:
             self.title_label.setStyleSheet(f'color: {muted};')
 
@@ -229,8 +297,8 @@ class AgendaEvent(QFrame):
 
 
 class AgendaCard(AgendaEvent):
-    def __init__(self, host, item, zone, today, parent=None):
-        super().__init__(host, item, zone, today, card=True, parent=parent)
+    def __init__(self, host, item, zone, today, parent=None, index: int = 0):
+        super().__init__(host, item, zone, today, card=True, parent=parent, index=index)
 
 
 class AgendaRow(AgendaEvent):
@@ -258,11 +326,14 @@ class AgendaPanel(QWidget):
         self.host = host
         self.expanded = False
         self.agenda: Optional[model.Agenda] = None
+        # Always as tall as its content: the open list must never be squeezed.
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         outer = QHBoxLayout(self)
         outer.setContentsMargins(12, 6, 12, 4)
         outer.addStretch()
         self.body = QWidget()
-        self.body.setMaximumWidth(getattr(host, '_center_control_max_width', 760))
+        # Wider than the composer so the cards have room to breathe.
+        self.body.setMaximumWidth(max(1040, getattr(host, '_center_control_max_width', 760)))
         outer.addWidget(self.body, 100)
         outer.addStretch()
         layout = QVBoxLayout(self.body)
@@ -271,13 +342,15 @@ class AgendaPanel(QWidget):
         self.caption = QLabel('UP NEXT')
         layout.addWidget(self.caption)
         cards_row = QHBoxLayout()
-        cards_row.setSpacing(10)
+        cards_row.setSpacing(16)
         self.cards = QHBoxLayout()
-        self.cards.setSpacing(10)
+        self.cards.setContentsMargins(4, 6, 4, 18)  # room for the shadows
+        self.cards.setSpacing(16)
         cards_row.addLayout(self.cards, 1)
         self.toggle_button = QToolButton()
         self.toggle_button.setObjectName('AgendaArrow')
-        self.toggle_button.setFixedSize(32, 32)
+        self.toggle_button.setFixedSize(40, 40)
+        self.toggle_button.setAccessibleName('Show all upcoming events')
         self.toggle_button.setCursor(Qt.PointingHandCursor)
         self.toggle_button.setToolTip('Show all upcoming events')
         self.toggle_button.clicked.connect(self._toggle)
@@ -287,6 +360,7 @@ class AgendaPanel(QWidget):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
         self.list_box = QWidget()
+        self.list_box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.rows = QVBoxLayout(self.list_box)
         self.rows.setContentsMargins(0, 4, 0, 0)
         self.rows.setSpacing(1)
@@ -302,11 +376,30 @@ class AgendaPanel(QWidget):
         self.status_label.setStyleSheet(theme.NATIVE_QSS + f'color: {tok("secondary")}; background: transparent;')
         self.toggle_button.setStyleSheet(theme.NATIVE_QSS + f"""
             QToolButton#AgendaArrow {{ background: {tok('surface')}; color: {tok('text')};
-                border: 1px solid {tok('border')}; border-radius: 16px; font-size: 14px; }}
+                border: none; border-radius: 20px; padding: 0px; }}
             QToolButton#AgendaArrow:hover {{ background: {tok('hover')}; }}
-            QToolButton#AgendaArrow:focus {{ border: 1px solid {tok('focus')}; }}
+            QToolButton#AgendaArrow:pressed {{ background: {tok('border')}; }}
+            QToolButton#AgendaArrow:focus {{ border: 2px solid {tok('focus')}; }}
         """)
-        self.toggle_button.setText('▴' if self.expanded else '▾')
+        # A soft round button with a thin chevron, like the cards' shadow.
+        if self.toggle_button.graphicsEffect() is None:
+            shadow = QGraphicsDropShadowEffect(self.toggle_button)
+            shadow.setBlurRadius(18)
+            shadow.setOffset(0, 4)
+            shadow.setColor(QColor(0, 0, 0, 40))
+            self.toggle_button.setGraphicsEffect(shadow)
+        from . import semantic_icon
+        icon = semantic_icon('icon_chevron_down_light.svg', 'text')
+        if icon is None:
+            self.toggle_button.setText('▴' if self.expanded else '▾')
+        else:
+            if self.expanded:
+                icon = QIcon(icon.pixmap(48, 48).transformed(QTransform().rotate(180)))
+            self.toggle_button.setIcon(icon)
+            self.toggle_button.setIconSize(QSize(18, 18))
+        tip = 'Hide the upcoming events list' if self.expanded else 'Show all upcoming events'
+        self.toggle_button.setToolTip(tip)
+        self.toggle_button.setAccessibleName(tip)
 
     def _toggle(self):
         self.expanded = not self.expanded
@@ -359,8 +452,8 @@ class AgendaPanel(QWidget):
         if agenda.error:
             messages.append('Showing saved events: ' + agenda.error)
         upcoming = model.next_items(agenda, self.MAX_CARDS)
-        for item in upcoming:
-            card = AgendaCard(self.host, item, zone, today)
+        for index, item in enumerate(upcoming):
+            card = AgendaCard(self.host, item, zone, today, index=index)
             card.activated.connect(self._refresh_marks)
             self.cards.addWidget(card, 1)
         if not upcoming:
@@ -370,7 +463,11 @@ class AgendaPanel(QWidget):
                 continue  # no empty day headers
             header = QLabel(day.label)
             header.setStyleSheet(theme.NATIVE_QSS + f'color: {theme.semantic("text")}; font-weight: 600;'
-                                 ' background: transparent; padding-top: 6px;')
+                                 ' background: transparent;')
+            header.setContentsMargins(0, 12, 0, 2)
+            header.ensurePolished()  # measure with the styled font
+            # A firm height: without it a tight parent squeezes the headers into the rows.
+            header.setFixedHeight(header.fontMetrics().lineSpacing() + 18)
             self.rows.addWidget(header)
             for item in day.items:
                 row = AgendaRow(self.host, item, zone, today)
@@ -378,6 +475,8 @@ class AgendaPanel(QWidget):
                 self.rows.addWidget(row)
         self.status_label.setText(' '.join(messages))
         self.status_label.setVisible(bool(messages))
+        self.list_box.adjustSize()
+        self.updateGeometry()
         self._fit_cards()
 
     def _refresh_marks(self):

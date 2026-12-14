@@ -4028,7 +4028,7 @@ class PixelWindowButton(QToolButton):
 
     # The hit area fills the title bar's height and is wider than the glyph,
     # so the button is easy to hit without a box drawn around it.
-    WIDTH = 40
+    WIDTH = 36
     PX = 2  # one "pixel" of the glyph, in screen pixels
 
     def __init__(self, kind: str, parent=None):
@@ -4069,21 +4069,21 @@ class PixelWindowButton(QToolButton):
         from PySide6.QtCore import QPointF, QRectF
 
         p.setRenderHint(QPainter.Antialiasing, True)
-        p.setPen(QPen(fg, 1.1))
+        p.setPen(QPen(fg, 1.0))
         p.setBrush(Qt.NoBrush)
         cx, cy = self.width() / 2, self.height() / 2
-        h = 5
+        h = 3.5
         if self.kind == "min":
             p.drawLine(QPointF(cx - h, cy + 0.5), QPointF(cx + h, cy + 0.5))
         elif self.kind == "close":
             p.drawLine(QPointF(cx - h, cy - h), QPointF(cx + h, cy + h))
             p.drawLine(QPointF(cx - h, cy + h), QPointF(cx + h, cy - h))
         elif self.maximized:
-            p.drawRoundedRect(QRectF(cx - h, cy - h + 2, 2 * h - 2, 2 * h - 2), 1.5, 1.5)
-            p.drawPolyline([QPointF(cx - h + 2, cy - h), QPointF(cx + h, cy - h),
-                            QPointF(cx + h, cy + h - 2)])
+            p.drawRoundedRect(QRectF(cx - h, cy - h + 1.5, 2 * h - 1.5, 2 * h - 1.5), 1, 1)
+            p.drawPolyline([QPointF(cx - h + 1.5, cy - h), QPointF(cx + h, cy - h),
+                            QPointF(cx + h, cy + h - 1.5)])
         else:
-            p.drawRoundedRect(QRectF(cx - h, cy - h, 2 * h, 2 * h), 1.5, 1.5)
+            p.drawRoundedRect(QRectF(cx - h, cy - h, 2 * h, 2 * h), 1, 1)
 
     def paintEvent(self, event):
         p = QPainter(self)

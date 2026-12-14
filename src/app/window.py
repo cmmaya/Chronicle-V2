@@ -1319,8 +1319,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             if getattr(self, "_find_bar", None) and self._find_bar.isVisible():
                 self._close_find_bar()
                 return
-            # Clear scope when ESC is pressed
+            # Esc returns to a clean Chat home, as on launch: no scope, no chat.
             self._clear_scope()
+            self._on_new_chat_clicked()
         else:
             super().keyPressEvent(event)
 
@@ -5893,7 +5894,11 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             folders=[(f["id"], folder_label(f)) for f in self._list_folders()],
             folder_id=self._new_session_folder_id(),
             mode=default_processing_mode(self._read_preferences()),
-            language=self._get_preference("transcription_language"))
+            language=self._get_preference("transcription_language", "en"))
+        # Remember the language picked here for the next session.
+        popover.start_requested.connect(
+            lambda *_args, p=popover: self._set_preference(
+                "transcription_language", p.selected_language()))
         popover.start_requested.connect(
             lambda name, documents, mode: self._on_start_session(
                 name, documents, mode, popover.selected_language()))
@@ -6457,11 +6462,12 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # Get selected session ID from the sessions table (if any session is selected)
         # Falls back to getting session from conversation if conversation is selected
         selected_session_id = self._get_selected_session_id()
-        
-        # If no session selected but we have a conversation, get session from conversation
-        if selected_session_id is None and self._current_conversation_id is not None:
+
+        # A chat created from a session keeps that session's focus, even after
+        # another session is started or selected.
+        if self._current_conversation_id is not None:
             conv = self.session_manager.db.get_conversation(self._current_conversation_id)
-            if conv:
+            if conv and conv.get('session_id') is not None:
                 selected_session_id = conv.get('session_id')
         
         # Determine explicit_scope based on scope combo
@@ -6971,6 +6977,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         return (stamp if isinstance(stamp, (int, float)) else float("-inf"), session["id"])
 
     def _show_session_suggestions(self, text):
+        active = self.session_manager.get_active_session() if self.session_manager else None
+        if active is not None and active.id not in self._session_completer_map:
+            self._refresh_session_completer()
         query = text.strip().casefold()
         matches = (
             (session_id, name, date)
@@ -9927,11 +9936,12 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         # Get selected session ID from the sessions table (if any session is selected)
         # Falls back to getting session from conversation if conversation is selected
         selected_session_id = self._get_selected_session_id()
-        
-        # If no session selected but we have a conversation, get session from conversation
-        if selected_session_id is None and self._current_conversation_id is not None:
+
+        # A chat created from a session keeps that session's focus, even after
+        # another session is started or selected.
+        if self._current_conversation_id is not None:
             conv = self.session_manager.db.get_conversation(self._current_conversation_id)
-            if conv:
+            if conv and conv.get('session_id') is not None:
                 selected_session_id = conv.get('session_id')
         
         # Determine explicit_scope based on scope combo
