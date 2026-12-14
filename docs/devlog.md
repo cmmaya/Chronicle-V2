@@ -2996,3 +2996,6 @@ Tests exercise real service saving, repeated UI reload, v18 migration and databa
 reopen without paid calls or opening the user's database. Full collection exits
 in tests/test_summary.py:33 (no transcripts). Owner restart/revisit check pending.
 Preserved unrelated dirty checkout edits; no commit or push.
+
+## 2026-12-13 — BU255 closed
+- Owner marked BU255 (teal main workspace and shared-control refinement) Done.

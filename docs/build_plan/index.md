@@ -287,7 +287,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | [BU254](BU254.md) | Reference-matched desktop UI refinement | Done (owner check pending) | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
 
-| [BU255](BU255.md) | Teal main workspace and shared-control refinement | In Progress (Lane Solo) | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
+| [BU255](BU255.md) | Teal main workspace and shared-control refinement | Done | BU241, BU242, BU243, BU244, BU245, BU248, BU252 | None |
 
 | [BU256](BU256.md) | Bound OpenRouter request credit reservations | Done (owner check pending) | BU185 | None |
 
