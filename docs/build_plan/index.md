@@ -215,7 +215,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU198 | Action Items | Done (owner check pending) | BU185 | BU199 |
 | BU199 | Study Mode | Done (owner check pending) | BU190, BU193 | BU200 |
 | BU200 | Read The Calendar To Prepare Sessions | Done (owner check pending) | BU189 | BU201 |
-| BU201 | Pre-Meeting Briefs | Pending | BU198, BU200 | BU202 |
+| BU201 | Pre-Meeting Briefs | In Progress (Lane B) | BU198, BU200 | BU202 |
 | BU202 | Detect Meetings Automatically | Pending | BU200 | BU203 |
 | BU203 | macOS And Linux Audio Capture | Pending | BU095 | BU204 |
 | BU204 | macOS And Linux Hotkeys, Keychain And Installers | Pending | BU203 | BU205 |
