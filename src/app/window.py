@@ -2990,6 +2990,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             workspace_layout.setSpacing(8)
             self._sidebar_divider.hide()
         workspace_layout.addWidget(self.workspace_header)
+        self._init_chat_agenda(self._chat_agenda_layout, workspace_layout)
         workspace_layout.addWidget(self.dock_workspace, 1)
         self.workspace_stack.addWidget(workspace_page)
         self.workspace_stack.addWidget(self._build_sessions_workspace())
@@ -3887,6 +3888,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         self.chat_calendar.layout().setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.chat_calendar)
         self.chat_calendar.hide()
+        self._chat_agenda_layout = layout
         self.home_actions = QWidget()
         actions = QHBoxLayout(self.home_actions)
         actions.addStretch()
@@ -4009,6 +4011,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self.home_actions.setVisible(empty)
         if hasattr(self, "chat_calendar"):
             self.chat_calendar.setVisible(empty and self.chat_calendar.layout().count() > 0)
+        if hasattr(self, "chat_agenda"):
+            self._refresh_chat_agenda(fetch=False)
         if hasattr(self, "chat_input_bar"):
             self.chat_input_bar.setFixedHeight(88 if empty else 68)
         self._answer_scroll_area.setVisible(not empty)

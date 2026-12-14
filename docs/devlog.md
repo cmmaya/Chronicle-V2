@@ -3015,3 +3015,17 @@ Preserved unrelated dirty checkout edits; no commit or push.
   stored on sessions yet.
 - BU200 fix: `google_auth.load_client` now loads the project `.env` itself; the app only read it during the OpenRouter key lookup, so "Load my calendars" failed with "client no longer available" when that key came from the keyring.
 - BU200 polish: calendar choices are outlined, tickable rows below "Load my calendars" (accent box when chosen); the Settings page grows to fit them.
+
+## 2026-12-13 — BU247 Connected agenda and five-minute reminder (Done, owner check pending; Outlook not done)
+- `calendar_sync/agenda.py`: provider interface (`GoogleAgendaProvider` over BU200's shared cache), local-day
+  grouping (earlier events, overnight events, time zones), "Canceled:" filtering, `ReminderTracker`
+  (once per occurrence; a moved event reminds again).
+- `events.py`: shared cache now fetches local midnight → +8 days (`list_agenda_events`, up to 250/calendar);
+  `parse_event` drops "Canceled:"/"Cancelled:" titles.
+- `workspace/agenda.py`: agenda under the Chat composer with "+ Next 7 days", rows reuse BU246's actions
+  (Open overview / Prepare / Start / "Already recording"); dismissible reminder banner above the workspace.
+  Refresh every 30 s from cache only; network fetch stays in the cache's background thread.
+- Outlook left out: no Microsoft desktop OAuth registration (owner confirmed). Recorded as remaining in BU247.md.
+- Tests: `tests/test_bu247.py` 10 passed; BU246/BU200 still pass. Full suite vs. baseline: no new failures
+  from BU247; 17 `test_bu145`/`test_bu149` prompt-golden failures come from the uncommitted local
+  `preferences.json` (they fail on the baseline too with that file).

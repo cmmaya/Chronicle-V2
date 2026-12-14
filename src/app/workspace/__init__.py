@@ -57,6 +57,56 @@ class WorkspaceNavigation:
             layout.addWidget(CalendarSessionActions(self, event, can_start=can_start))
         self.chat_calendar.setVisible(layout.count() > 0 and self._chat_is_empty())
 
+    # ------------------------------------------------------------ agenda (BU247)
+
+    def _init_chat_agenda(self, layout, banner_layout):
+        """Add the agenda under the composer and the reminder banner above the
+        workspace; refresh both every 30 seconds from the calendar cache."""
+        from .agenda import AgendaPanel, ReminderBanner
+        from ...calendar_sync.agenda import ReminderTracker
+
+        self.chat_agenda = AgendaPanel(self)
+        layout.addWidget(self.chat_agenda)
+        self.calendar_banner = ReminderBanner(self)
+        banner_layout.addWidget(self.calendar_banner)
+        self._reminders = ReminderTracker()
+        self._agenda_timer = QTimer(self)
+        self._agenda_timer.setInterval(30_000)
+        self._agenda_timer.timeout.connect(self._refresh_chat_agenda)
+        self._agenda_timer.start()
+        # One early pass picks up the first background fetch.
+        QTimer.singleShot(3_000, self._refresh_chat_agenda)
+        self._refresh_chat_agenda()
+
+    def _agenda_now(self):
+        return datetime.now().astimezone()
+
+    def _agenda_providers(self):
+        from ...calendar_sync.agenda import providers_for
+        return providers_for(self._read_preferences())
+
+    def _refresh_chat_agenda(self, fetch=True):
+        """Rebuild the agenda from cached events; ``fetch`` starts a
+        background refresh (at most every few minutes). Never blocks."""
+        if not hasattr(self, 'chat_agenda'):
+            return
+        from ...calendar_sync.agenda import build_agenda
+        now = self._agenda_now()
+        try:
+            providers = self._agenda_providers()
+            agenda = build_agenda(providers, now, self.chat_agenda.days(), refresh=fetch)
+            week = agenda if self.chat_agenda.expanded else \
+                build_agenda(providers, now, 1, refresh=False)
+        except Exception as error:  # noqa: BLE001 - the agenda never breaks Chat
+            import logging
+            logging.getLogger(__name__).warning('Agenda refresh failed: %s', type(error).__name__)
+            return
+        self.chat_agenda.set_agenda(agenda, now)
+        self.chat_agenda.setVisible(self._chat_is_empty() and agenda.state != 'off')
+        due = self._reminders.due(week, now)
+        if due:
+            self.calendar_banner.show_items(due, now)
+
     def _build_sessions_workspace(self):
         from .sessions import SessionsExplorer
         self.sessions_explorer = SessionsExplorer(self)

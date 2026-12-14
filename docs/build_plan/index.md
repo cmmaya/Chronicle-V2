@@ -266,7 +266,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU244](BU244.md) | Sessions explorer and search | Done (owner check pending) | BU242 | BU245 |
 | [BU245](BU245.md) | Session overview and focused views | Done (owner check pending) | BU243, BU244 | BU246, BU249 |
 | [BU246](BU246.md) | Prepare calendar sessions and reuse on record | Done (owner check pending) | BU245 | BU247 |
-| [BU247](BU247.md) | Connected agenda and five-minute reminder | In Progress (Lane B) | BU246, BU200 | None |
+| [BU247](BU247.md) | Connected agenda and five-minute reminder | Done (owner check pending, Outlook not done) | BU246, BU200 | None |
 | [BU248](BU248.md) | Simplify Settings and modal editing | Done (owner check pending) | BU241 | BU249 |
 | [BU249](BU249.md) | Recording responsiveness and motion audit | Pending | BU243, BU245, BU248 | None |
 

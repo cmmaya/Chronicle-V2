@@ -2,6 +2,16 @@
 
 ## Execution Status
 
+- **BU247 — Connected agenda and five-minute reminder: Done (owner check
+  pending, Outlook not done) (2026-12-13).** Chat home shows today's Google
+  events (earlier ones included) with one "+ Next 7 days" toggle; rows offer
+  Open overview / Prepare / named Start, or "Already recording". A dismissible
+  banner appears once, five minutes before each event. The shared calendar
+  cache now reads from local midnight through 8 days ahead and drops
+  "Canceled:" titles. Provider interface (`calendar_sync/agenda.py`) is ready
+  for Outlook, which still needs a Microsoft desktop OAuth registration.
+  Next in this line: BU201 (pre-meeting briefs, reuse `agenda.py`).
+
 - **BU200 — Read the calendar to prepare sessions: Done (owner check pending)
   (2026-12-13).** Google sign-in now also asks to read the calendar (older
   sign-ins must reconnect once). Upcoming events are cached in the background

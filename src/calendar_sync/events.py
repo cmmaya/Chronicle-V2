@@ -331,6 +331,9 @@ def parse_event(item: dict, calendar_id: str) -> Optional[CalendarEvent]:
         if name:
             attendees.append(name)
     title = str(item.get("summary") or "").strip() or "Untitled event"
+    lowered = title.casefold()
+    if lowered.startswith("canceled:") or lowered.startswith("cancelled:"):
+        return None  # Outlook sync keeps cancelled meetings with this prefix
     return CalendarEvent(str(item["id"]), calendar_id, title, start, end, tuple(attendees))
 
 
@@ -364,14 +367,14 @@ def list_calendars() -> List[CalendarInfo]:
 
 
 def list_events(calendar_ids: List[str], now: Optional[datetime] = None,
-                lookahead: timedelta = LOOKAHEAD) -> List[CalendarEvent]:
+                lookahead: timedelta = LOOKAHEAD, max_results: int = 50) -> List[CalendarEvent]:
     """Timed events from now (including ones already running) up to ``lookahead``."""
     now = now or datetime.now(timezone.utc)
     events: List[CalendarEvent] = []
     for calendar_id in calendar_ids:
         url = CALENDAR_EVENTS_URL.format(requests.utils.quote(calendar_id, safe=""))
         params = {"timeMin": now.isoformat(), "timeMax": (now + lookahead).isoformat(),
-                  "singleEvents": "true", "orderBy": "startTime", "maxResults": 50}
+                  "singleEvents": "true", "orderBy": "startTime", "maxResults": max_results}
         try:
             data = _read_json(_send("GET", url, params=params), "read your events")
         except GoogleAuthExpired as exc:
@@ -383,6 +386,19 @@ def list_events(calendar_ids: List[str], now: Optional[datetime] = None,
     return sorted(events, key=lambda e: e.start)
 
 
+# The agenda (BU247) shows today from midnight plus the next seven days.
+AGENDA_DAYS = 8
+
+
+def list_agenda_events(calendar_ids: List[str], now: Optional[datetime] = None) -> List[CalendarEvent]:
+    """Events from local midnight today through the next week, including
+    ones that already ended today. Used by the shared cache."""
+    now = now or datetime.now().astimezone()
+    midnight = datetime.combine(now.date(), time(), now.tzinfo)
+    return list_events(calendar_ids, now=midnight, lookahead=timedelta(days=AGENDA_DAYS),
+                       max_results=250)
+
+
 def cache_path() -> Path:
     return paths.data_dir() / "calendar_cache.json"
 
@@ -391,7 +407,7 @@ class EventCache:
     """Upcoming events for the start pop-up: read instantly, refreshed in the
     background at most every ``REFRESH_SECONDS``, kept on disk for offline use."""
 
-    def __init__(self, fetch: Callable = list_events, path: Optional[Path] = None):
+    def __init__(self, fetch: Callable = list_agenda_events, path: Optional[Path] = None):
         self._fetch = fetch
         self._path = path
         self._lock = threading.Lock()

@@ -59,6 +59,18 @@ All saved conversations remain in the sidebar, with the selected session's first
 The sidebar shows recording state, session name and elapsed time in both workspaces;
 browsing older sessions does not redirect the companion or interrupt capture.
 
+**Today agenda and five-minute reminder (BU247, owner check pending).** Under
+the Chat home composer, today's Google Calendar events are listed with their
+times, earlier ones included (greyed). **+ Next 7 days** expands the list in
+place; **Show today only** folds it. Recorded events show **Open overview**;
+others show **Prepare**; an event running now also shows **Start**, which records
+a session named after it (while something is recording it says **Already
+recording** instead). Five minutes before each event a banner at the top of the
+window says "“Title” starts in 5 min" with **Prepare** and **Dismiss**; it
+appears once per event. Works offline from the saved calendar cache; cancelled
+copies ("Canceled: …") are hidden. Uses the calendars chosen in Settings →
+Calendar; turning off "Read my calendar" hides it. Outlook is not available yet.
+
 **Calendar session preparation (BU246, owner check pending).** On a Chat agenda
 event, **Prepare session** opens a local session with the event name and
 description. Add meeting files in the overview's **Documents** view. **Start
