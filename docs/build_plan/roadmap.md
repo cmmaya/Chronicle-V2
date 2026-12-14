@@ -24,7 +24,7 @@ Use this order for redesign work. BU239 and BU240 produce previews only. An owne
 - [BU245](BU245.md) — Session overview and focused views
 - [BU246](BU246.md) — Prepare calendar sessions and reuse on record
 - [BU247](BU247.md) — Connected agenda and five-minute reminder
-- [BU265](BU265.md) — Agenda event cards under the Chat composer (Lane B, 🟡): up to 4 click-to-prepare cards, arrow opens the fixed full list
+- [BU265](BU265.md) — Agenda event cards under the Chat composer (Lane B, 🟡): up to 4 click-to-prepare cards, arrow opens the fixed full list — Done (owner check pending)
 - [BU248](BU248.md) — Simplify Settings and modal editing
 - [BU249](BU249.md) — Recording responsiveness and motion audit
 

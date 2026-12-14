@@ -3043,3 +3043,15 @@ Preserved unrelated dirty checkout edits; no commit or push.
 - No schema change. Outside Allowed Files: `settings_dialog.py`, `workspace/agenda.py`, `workspace/__init__.py`.
 - Tests: `tests/test_bu201.py` 13 passed; BU200/BU247 still pass. Full suite (offscreen, `test_summary.py`
   ignored): 1829 passed, 76 failed, 12 skipped, which matches the baseline; e.g. `test_bu224` fails 8/12 with and without BU201.
+
+## 2026-12-14 — BU265 Agenda event cards under the Chat composer (Done, owner check pending)
+- `calendar_sync/agenda.py`: `AgendaItem.all_day` (whole local days, as the Outlook→Google sync writes all-day
+  events as 00:00–00:00) and `next_items(agenda, n)` (running timed event first, past items left out).
+- `workspace/agenda.py`: `AgendaEvent` frame (card or row) borrowing BU246's prepare/open/start logic; click,
+  Enter or Space prepares or opens; hover, focus ring and pointer cursor from theme tokens. `AgendaPanel` now has
+  the "UP NEXT" caption, up to 4 equal cards (4/3/2 by width), a round ▾/▴ arrow ("Show all upcoming events")
+  and the 7-day list without empty days, centred at the composer's max width. Removed the Prepare/Open buttons
+  and the "+ Next 7 days" toggle. Wiring in `workspace/__init__.py` unchanged (`days()` now always 7).
+- Checked renders offscreen in light and dark at 900/640/520/400 px.
+- Tests: `tests/test_bu265.py` 5 passed; `test_bu247.py` updated; BU201/BU246 still pass. Full suite
+  (offscreen, `test_summary.py` ignored): 1834 passed, 76 failed, 12 skipped, which matches the baseline.

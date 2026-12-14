@@ -70,17 +70,22 @@ session nothing is shown. Settings → Calendar → **Pre-meeting briefs**: on/o
 how many minutes before the event to remind you (default 5), how many past
 sessions to include (default 3). Works offline.
 
-**Today agenda and five-minute reminder (BU247, owner check pending).** Under
-the Chat home composer, today's Google Calendar events are listed with their
-times, earlier ones included (greyed). **+ Next 7 days** expands the list in
-place; **Show today only** folds it. Recorded events show **Open overview**;
-others show **Prepare**; an event running now also shows **Start**, which records
-a session named after it (while something is recording it says **Already
-recording** instead). Five minutes before each event a banner at the top of the
-window says "“Title” starts in 5 min" with **Prepare** and **Dismiss**; it
-appears once per event. Works offline from the saved calendar cache; cancelled
-copies ("Canceled: …") are hidden. Uses the calendars chosen in Settings →
-Calendar; turning off "Read my calendar" hides it. Outlook is not available yet.
+**Up next cards and five-minute reminder (BU247, BU265, owner check pending).**
+Under the Chat home composer, an **UP NEXT** row shows up to 4 cards for your
+next Google Calendar events: the one happening now first, then the next ones in
+time order. Each card shows the day and time ("Today 14:00", "All day · Wed 16")
+and the title, plus **Now**, **Prepared** or **Recorded**. Click a card (or press
+Enter/Space on it) to prepare the event, or to open it once prepared or
+recorded. An event running now also shows **Start**, which records a session
+named after it (while something is recording it says **Already recording**).
+On a narrow window the row shows 3, then 2 cards. The round arrow at the end of
+the row opens the full list of the next 7 days, grouped by day with only days
+that have events; all-day events say "All day"; click a row to prepare or open
+it. Five minutes before each event a banner at the top of the window says
+"“Title” starts in 5 min" with **Prepare** and **Dismiss**; it appears once per
+event. Works offline from the saved calendar cache; cancelled copies
+("Canceled: …") are hidden. Uses the calendars chosen in Settings → Calendar;
+turning off "Read my calendar" hides it. Outlook is not available yet.
 
 **Calendar session preparation (BU246, owner check pending).** On a Chat agenda
 event, **Prepare session** opens a local session with the event name and

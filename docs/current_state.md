@@ -2,6 +2,14 @@
 
 ## Execution Status
 
+- **BU265 — Agenda event cards under the Chat composer: Done (owner check
+  pending) (2026-12-14).** `workspace/agenda.py`: "UP NEXT" caption and up to 4
+  click-to-prepare `AgendaCard`s (running event first, responsive 4/3/2 at
+  740/560 px), round arrow toggles the full 7-day list (`AgendaRow`, no empty
+  day headers, "All day"), composer width. No Prepare/Open buttons left; Start /
+  "Already recording" kept on running events. `calendar_sync/agenda.py`:
+  `AgendaItem.all_day` (midnight-to-midnight events from the Outlook sync) and
+  `next_items()`. The panel always builds 7 days; banner and briefs unchanged.
 - **BU201 — Pre-meeting briefs: Done (owner check pending) (2026-12-14).**
   `src/assistant/brief.py` finds past sessions related to an event (attendees
   in the session description, the event's folder rule, similar title), adds
