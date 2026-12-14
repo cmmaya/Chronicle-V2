@@ -306,3 +306,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU262](BU262.md) | Session selector navigation and polished recent sessions | Done (owner check pending) | BU255 (local), BU261 when available | None |
 
 | [BU264](BU264.md) | Preserve answer presentation on chat reload | Done (owner check pending) | BU260 | None |
+| [BU265](BU265.md) | Agenda event cards under the Chat composer | Pending | BU247, BU201 | None |
