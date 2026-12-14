@@ -2991,8 +2991,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         ]
 
     def _find_right_texts(self):
-        if getattr(self, '_transcript_page_indices', None) is not None:
-            return [self._transcript_records[i].display_text for i in self._transcript_page_indices]
+        if getattr(self, '_saved_transcript_indices', None) is not None:
+            return [self._transcript_records[i].display_text for i in self._saved_transcript_indices]
         texts = []
         for r in self._layout_rows(self._transcription_layout):
             t = r.property("find_text")
@@ -3054,6 +3054,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     # --- match application ------------------------------------------
 
     def _clear_find_highlight(self):
+        if getattr(self, '_find_bar_pane', None) == "right" and hasattr(self, '_saved_transcript'):
+            self._saved_transcript.show_find(None)
         row = getattr(self, "_find_highlighted_row", None)
         if row is not None:
             bubble = bubble_of_row(row)
@@ -3095,14 +3097,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             layout, scroll = self._answer_layout, self._answer_scroll_area
         else:
             layout, scroll = self._transcription_layout, self._transcription_scroll_area
-            if getattr(self, '_transcript_page_indices', None) is not None:
-                page = match // self._TRANSCRIPT_PAGE_SIZE
-                if page != self._transcript_page:
-                    self._show_transcript_page(page)
-                row = self._transcript_page_rows.get(match)
-                if row is None:
-                    return
-                match = self._layout_rows(layout).index(row)
+            if getattr(self, '_saved_transcript_indices', None) is not None:
+                self._saved_transcript.show_find(
+                    match, FindController.parse_terms(self._find.query))
+                return
         rows = self._layout_rows(layout)
         if not (0 <= match < len(rows)):
             return
@@ -4179,26 +4177,16 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._transcription_scroll_area.setStyleSheet(f"QScrollArea {{ background: {canvas}; border: none; }}")
             self._transcription_scroll_area.viewport().setStyleSheet(f"background: {canvas};")
             self._transcription_container.setStyleSheet(f"background: {canvas};")
-        self._transcript_pager = QWidget()
-        pager = QHBoxLayout(self._transcript_pager)
-        pager.setContentsMargins(0, 0, 0, 0)
-        self._transcript_previous = QPushButton("Earlier")
-        self._transcript_next = QPushButton("Later")
-        self._transcript_page_label = QLabel()
-        self._transcript_previous.clicked.connect(
-            lambda: self._show_transcript_page(self._transcript_page - 1))
-        self._transcript_next.clicked.connect(
-            lambda: self._show_transcript_page(self._transcript_page + 1))
-        pager.addWidget(self._transcript_previous)
-        pager.addWidget(self._transcript_page_label, 1, Qt.AlignCenter)
-        pager.addWidget(self._transcript_next)
-        self._transcript_pager.hide()
+        from .workspace.transcript import SavedTranscript
+
+        self._saved_transcript = SavedTranscript(self._dock_playback, wrapper)
+        self._saved_transcript.hide()
         self._transcript_message = QLabel()
         self._transcript_message.setWordWrap(True)
         self._transcript_message.hide()
         wrapper_layout.addWidget(self._transcript_message)
         wrapper_layout.addWidget(self._transcription_filter_combo)
-        wrapper_layout.addWidget(self._transcript_pager)
+        wrapper_layout.addWidget(self._saved_transcript, 1)
         wrapper_layout.addWidget(self._transcription_scroll_area, 1)
         return wrapper
 
@@ -4424,14 +4412,16 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             request.set()
             self._transcript_request = None
         self._transcript_records = []
-        self._transcript_page_indices = None
-        self._transcript_page_rows = {}
+        self._saved_transcript_indices = None
         self._viewing_historical_transcripts = False
         self._displaying_inserted_transcript = False
         self._sync_inserted_transcript_chrome()
         self._transcription_autoscroll = True
-        if hasattr(self, '_transcript_pager'):
-            self._transcript_pager.hide()
+        if hasattr(self, '_saved_transcript'):
+            self._saved_transcript.hide()
+            self._saved_transcript.set_lines(None, ())
+            self._transcription_scroll_area.show()
+        if hasattr(self, '_transcript_message'):
             self._transcript_message.hide()
         if getattr(self, '_speaker_layout', None) is not None:
             self._speaker_layout = None
@@ -4634,8 +4624,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         if not hasattr(self, '_transcription_layout') or not self._transcription_layout:
             return
         
-        if getattr(self, '_transcript_page_indices', None) is not None:
-            self._reset_transcript_pages()
+        if getattr(self, '_saved_transcript_indices', None) is not None:
+            self._show_saved_transcript()
             if getattr(self, '_find_bar_pane', None) == 'right':
                 self._on_find_query_changed(self._find_bar.query_text())
             return
@@ -4731,10 +4721,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
         except Exception as e:
             logger.error(f"Failed to load transcripts for current session: {e}")
     
-    _TRANSCRIPT_PAGE_SIZE = 12
-
     def _load_transcripts_for_session(self, session_id: int, allow_live: bool = False):
-        """Prepare saved transcript data on the job thread and render one page."""
+        """Prepare saved transcript data on the job thread."""
         self._clear_transcription_view()
         active = self.session_manager.get_active_session()
         live = allow_live and active is not None and active.id == session_id
@@ -4776,8 +4764,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                         time_text = str(timestamp)
                 speaker = transcript.get('speaker')
                 if start:
-                    end = start + timedelta(seconds=ChunkedAudioRecorder.CHUNK_DURATION)
-                    if speaker and transcript.get('end_timestamp'):
+                    if live:
+                        end = start + timedelta(seconds=ChunkedAudioRecorder.CHUNK_DURATION)
+                    if transcript.get('end_timestamp'):
                         end = datetime.fromtimestamp(transcript['end_timestamp'])
                 label = bubble_look(source, speaker, speakers)[0]
                 display = f"[{time_text}] {label}: {text}" if time_text else f"{label}: {text}"
@@ -4804,8 +4793,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             self._transcript_records = records
             self._transcription_autoscroll = live
             self._transcript_render_session = session_id
-            if not live and len(records) > self._TRANSCRIPT_PAGE_SIZE:
-                self._reset_transcript_pages()
+            if not live and records and hasattr(self, '_saved_transcript'):
+                self._show_saved_transcript()
             else:
                 for record in records:
                     self._render_transcript_record(record, session_id)
@@ -4835,32 +4824,33 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             speaker_session_id=record.speaker_session_id, playback_session_id=session_id,
             audio_file=record.audio_file)
 
-    def _reset_transcript_pages(self):
-        self._transcript_page_indices = [
+    def _show_saved_transcript(self):
+        self._saved_transcript_indices = [
             i for i, record in enumerate(self._transcript_records)
             if self._displaying_inserted_transcript or self._transcription_filter in (
                 'all', f'speaker:{record.speaker}' if record.speaker else record.source)
         ]
-        self._show_transcript_page(0)
+        from .workspace.transcript import TranscriptLine
 
-    def _show_transcript_page(self, page):
-        indices = self._transcript_page_indices
-        size = self._TRANSCRIPT_PAGE_SIZE
-        count = max(1, (len(indices) + size - 1) // size)
-        self._transcript_page = max(0, min(page, count - 1))
-        start = self._transcript_page * size
-        self._transcription_autoscroll = False
-        self._clear_transcript_rows()
-        self._transcript_page_rows = {}
-        for match, index in enumerate(indices[start:start + size], start):
-            self._transcript_page_rows[match] = self._render_transcript_record(
-                self._transcript_records[index], self._transcript_render_session)
-        self._transcription_scroll_area.verticalScrollBar().setValue(0)
-        self._transcript_page_label.setText(
-            f"{self._transcript_page + 1} / {count}" if indices else "No matching entries")
-        self._transcript_previous.setEnabled(self._transcript_page > 0)
-        self._transcript_next.setEnabled(self._transcript_page + 1 < count)
-        self._transcript_pager.show()
+        sid = self._transcript_render_session
+        row = self.session_manager.db.get_session(sid) or {}
+        lines = []
+        for index in self._saved_transcript_indices:
+            record = self._transcript_records[index]
+            speaker = "" if record.source == 'inserted' else bubble_look(
+                record.source, record.speaker, self._speaker_layout)[0]
+            lines.append(TranscriptLine(
+                record.text, record.timestamp_text,
+                record.start_dt.timestamp() if record.start_dt else None,
+                record.end_dt.timestamp() if record.end_dt else None,
+                record.audio_file, speaker, record.speaker))
+        self._saved_transcript.set_lines(
+            sid, lines, playback_links=row.get('origin') != 'text' and not row.get('audio_removed_at'),
+            rename=self._rename_speaker)
+        self._transcription_scroll_area.hide()
+        self._saved_transcript.show()
+        self._transcript_message.setText("No matching entries")
+        self._transcript_message.setVisible(not lines)
 
     def _add_speaker_label(self, row, session_id, speaker, name, align):
         label = QPushButton(name.replace("&", "&&"))

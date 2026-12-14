@@ -1,9 +1,6 @@
 """Shared playback controls for the docked and focused Transcript views."""
 
-from datetime import datetime
 from functools import partial
-from html import escape
-from urllib.parse import quote
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSignalBlocker, Signal, Qt, QTimer, QUrl, QUrlQuery
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -25,21 +22,6 @@ def fill_speeds(combo, selected):
     combo.setCurrentIndex(combo.findData(playback_speed(selected)))
     combo.setAccessibleName("Playback speed")
     combo.setToolTip(SPEED_HELP)
-
-
-def transcript_html(rows, *, has_recording):
-    """Render explicit playback links. External links and text citations are separate."""
-    paragraphs = []
-    for row in rows:
-        timestamp = row.get("timestamp")
-        time = datetime.fromtimestamp(timestamp).strftime("%H:%M:%S") if timestamp else ""
-        if time and has_recording:
-            chunk = quote(row.get("audio_file") or "", safe="")
-            time = f'<a href="playback:{float(timestamp)}?chunk={chunk}" title="Play from {time}">▶ {time}</a>'
-        speaker = escape(str(row.get("speaker_name") or row.get("speaker") or ""))
-        text = escape(row.get("text") or "").replace("\n", "<br>")
-        paragraphs.append(f"<p>{time} {speaker} {text}</p>")
-    return "".join(paragraphs)
 
 
 def _time(seconds):
@@ -64,6 +46,7 @@ def _color(role):
 class WaveformSlider(QSlider):
     """An accessible slider with real waveform peaks as its track."""
 
+    seekUnchanged = Signal(int)
     SIDE = 9
 
     def __init__(self):
@@ -153,7 +136,10 @@ class WaveformSlider(QSlider):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton and self.isSliderDown():
             self._seek_at(event)
+            unchanged = self.sliderPosition() == self.value()
             self.setSliderDown(False)
+            if unchanged:
+                self.seekUnchanged.emit(self.value())
         else:
             super().mouseReleaseEvent(event)
 
@@ -185,6 +171,8 @@ class SessionName(QLabel):
 
 class SessionPlayback(QWidget):
     availableChanged = Signal(bool)
+    sessionChanged = Signal()
+    positionSeeked = Signal(object, object, float)
     POLL_MS = 45
 
     def __init__(self, worker, speed, capture_has_priority, parent=None):
@@ -200,6 +188,7 @@ class SessionPlayback(QWidget):
         self._failure = ""
         self._blocked = None
         self._position = 0.0
+        self.last_seek = None
         self._available = False
         self.capture_active = False
         self._poll = QTimer(self, interval=self.POLL_MS)
@@ -220,6 +209,7 @@ class SessionPlayback(QWidget):
         self.seek.setSingleStep(5000)
         self.seek.setPageStep(15000)
         self.seek.valueChanged.connect(self._slider_seek)
+        self.seek.seekUnchanged.connect(self._slider_seek)
         self.seek.sliderMoved.connect(self._show_position)
         self.time = QLabel()
         self.time.setObjectName("PlaybackTiming")
@@ -319,6 +309,8 @@ class SessionPlayback(QWidget):
         if session_id != self.session_id:
             self.cancel()
             self.session_id = session_id
+            self.last_seek = None
+            self.sessionChanged.emit()
             self._session_path = session_path
             self._timeline = None
             self._position = 0.0
@@ -351,6 +343,7 @@ class SessionPlayback(QWidget):
             return
         self.cancel()
         self._blocked = blocked
+        self.last_seek = None
         self._timeline = None
         self._failure = ""
         if blocked is None and self.isVisible():
@@ -392,7 +385,11 @@ class SessionPlayback(QWidget):
             self._start(self._timeline.seek_timestamp(timestamp, key))
 
     def _slider_seek(self, milliseconds):
+        if self._timeline is None:
+            return
         self._position = milliseconds / 1000
+        self.last_seek = (self.session_id, self._timeline, self._position)
+        self.positionSeeked.emit(*self.last_seek)
         if self._job is not None and not self._loading:
             self._start(self._position)
         else:
