@@ -2875,3 +2875,20 @@ repair, down from 9.1 seconds on the BU250 baseline. Actual Qt captures from
 the launcher checkout show the player and transcript in Light and Dark.
 Full and targeted results, reproducible timings and native owner checks are
 in [validation](design/validation/BU257/README.md).
+
+## 2026-12-13 — BU258 waveform navigation and continuous transcripts
+
+The docked and expanded saved Transcript views use a shared continuous
+reader. It lays out rich text near the viewport, while unloaded sections
+keep their place in the scroll range. Explicit waveform and keyboard seeks
+use the saved audio timeline to highlight the matching transcript chunk.
+Paused seeking stays paused, and playback progress leaves the reading
+position alone. Timestamp links, Find, speaker renaming and text copying
+remain available.
+
+All five BU258 tests passed with offscreen Qt and mocked sounddevice.
+The combined BU258/257/250 run had 23 passes and three assertions tied
+to the former pagination or timestamp widgets. Native full pytest timed
+out. Mocked full pytest stopped at the existing local database and
+PulseAudio collection errors. See the [Qt renders, benchmark and owner
+checks](design/validation/BU258/README.md).

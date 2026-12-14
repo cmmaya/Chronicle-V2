@@ -245,4 +245,4 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
 
 - **[BU257](BU257.md) — Transcript playback visibility and responsiveness repair (Lane A, Done, owner check pending):** shared player in both Transcript views, bounded saved-session rendering and drag/seek cleanup. Native listening, recording and cursor check pending.
 
-- **[BU258](BU258.md) — Seek from audio to transcript (Lane A, Pending):** waveform seeking highlights the timestamped chunk, with continuous transcript scrolling and larger typography.
+- **[BU258](BU258.md) — Seek from audio to transcript (Lane A, Done, owner check pending):** waveform seeking highlights the timestamped chunk, with continuous transcript scrolling and larger typography.

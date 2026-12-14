@@ -111,15 +111,19 @@ and open **Transcript** in the main workspace, or expand **Transcript** from the
 session overview. Both views have **Play**, **Pause**, elapsed and total time,
 a waveform showing played audio, and a **▶** next to transcript timestamps.
 Click or drag on the waveform to seek, or focus it and use the arrow keys.
+Each seek scrolls to and highlights the matching timestamped chunk. If you
+seek in a gap, the closest chunk is highlighted and playback stays at the
+chosen position. You can seek while paused.
 Playback runs offline through the system default speakers or headset, keeps the
 microphone and computer audio aligned through gaps, and stops when you leave
 the view. Playback is available after an active or paused recording ends.
 Settings → Recording → **Playback speed** sets the default (1×). The player can
 change speed for the current view.
 
-**Long saved transcripts (BU257).** Use **Earlier** and **Later** to move through
-the session while the waveform remains available. In the main Transcript pane,
-Find can jump across pages and Download includes the full transcript.
+**Long saved transcripts (BU258, owner check pending).** Scroll through the
+session in either Transcript view. Ordinary playback leaves your reading
+position in place. In the main Transcript pane, Find jumps to matches across
+the session and Download includes the full transcript.
 
 ## 1. Recording sessions
 

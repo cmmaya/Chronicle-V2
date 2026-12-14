@@ -2,6 +2,11 @@
 
 ## Execution Status
 
+- **BU258 — Seek from audio to transcript: Done (owner check pending) (2026-12-13).**
+  Both saved Transcript views scroll continuously. Waveform and keyboard seeks
+  scroll to and highlight a timestamped chunk, including directly within long
+  sessions. [Qt renders, test results and owner checks](design/validation/BU258/README.md).
+
 - **BU257 — Transcript playback visibility and responsiveness repair: Done (owner check pending) (2026-12-13).**
   The desktop launcher checkout now includes BU250’s shared waveform player and
   BU257’s saved-session paging, background preparation and gesture cleanup.
