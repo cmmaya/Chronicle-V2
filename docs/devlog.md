@@ -3029,3 +3029,17 @@ Preserved unrelated dirty checkout edits; no commit or push.
 - Tests: `tests/test_bu247.py` 10 passed; BU246/BU200 still pass. Full suite vs. baseline: no new failures
   from BU247; 17 `test_bu145`/`test_bu149` prompt-golden failures come from the uncommitted local
   `preferences.json` (they fail on the baseline too with that file).
+
+## 2026-12-14 — BU201 Pre-meeting briefs (Done, owner check pending)
+- `src/assistant/brief.py` (Qt-free, offline): related past sessions by attendees (in the "Attendees: …"
+  description of calendar-prepared sessions; emails also match "ana.lopez" → "Ana Lopez"), the event's folder
+  rule and title similarity (numbers and words like "meeting"/"class" ignored). Skips prepared-only sessions and
+  sessions at/after the event. Adds open action items and "Open Questions"/"unclear points" bullets from
+  summaries. No related session → no brief. Cached 5 min per event occurrence.
+- New Session pop-up: "Last time — <event>" block with "Open last session" (current event, else up next).
+- BU247 reminder banner shows the brief and "Open last session"; while briefs are on, its lead time is the
+  brief setting (default 5 min), so there is still one reminder system.
+- Settings → Calendar → "Pre-meeting briefs": on/off, minutes before (1–60), past sessions (1–10).
+- No schema change. Outside Allowed Files: `settings_dialog.py`, `workspace/agenda.py`, `workspace/__init__.py`.
+- Tests: `tests/test_bu201.py` 13 passed; BU200/BU247 still pass. Full suite (offscreen, `test_summary.py`
+  ignored): 1829 passed, 76 failed, 12 skipped, which matches the baseline; e.g. `test_bu224` fails 8/12 with and without BU201.

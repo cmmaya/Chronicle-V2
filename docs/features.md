@@ -59,6 +59,17 @@ All saved conversations remain in the sidebar, with the selected session's first
 The sidebar shows recording state, session name and elapsed time in both workspaces;
 browsing older sessions does not redirect the companion or interrupt capture.
 
+**Pre-meeting briefs (BU201, owner check pending).** Before a meeting or
+class, Chronicle looks for what happened last time: past sessions with the
+same people (attendees saved on a session prepared from the calendar), in the
+folder the event goes to, or with a similar title ("Calculus II – Week 4"
+matches "Calculus II week 3"). The New Session pop-up and the calendar
+reminder show those sessions, their open action items and the unanswered
+questions from their summaries, with **Open last session**. With no related
+session nothing is shown. Settings → Calendar → **Pre-meeting briefs**: on/off,
+how many minutes before the event to remind you (default 5), how many past
+sessions to include (default 3). Works offline.
+
 **Today agenda and five-minute reminder (BU247, owner check pending).** Under
 the Chat home composer, today's Google Calendar events are listed with their
 times, earlier ones included (greyed). **+ Next 7 days** expands the list in
@@ -210,6 +221,7 @@ the previous version, reading controls, export and action items.
 | Folders (projects, clients, courses), tags, folder-wide questions | Available (BU190, owner check pending) | Sessions has the same folder sidebar in List and Cards (All sessions and named folders with colour swatches; All sessions also includes unfiled sessions). Click **+ New folder**, drag a session card onto a folder, or use the session menu → **Move to folder** / **Tags…**. Click a **#tag** chip (or **Tags** for several tags) to filter; **Clear tag** removes the filter. Right-click a folder to edit or delete it; deleting asks first and moves its sessions to Unfiled. The Start Session pop-up has a **Folder** picker that remembers the last folder. In the assistant, choose **Folder: …** in the scope list to ask about every session in that folder; answers never cite sessions outside it. Settings → Library: default folder for new sessions, show tags on cards, and **Manage folders…** (name, colour, icon, kind: project, course or other). |
 | Live notepad with timestamped notes | Available (BU191) | Select a session and click **Notes** to write or edit Markdown. Notes save locally as you type. Hover over a paragraph for its time and nearby transcript. Settings → Library controls workspace layout, font size, timestamps, and the focus shortcut. |
 | Notes render Markdown as you type; screenshots in notes | Available (owner check pending) | Typing `## ` makes a heading and the marks disappear; `- ` / `1. ` / `- [ ] ` make bullets, numbered items and checkboxes (click to tick), `> ` a quote, `---` then Enter a divider. `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` and `[text](url)` (Ctrl+click opens) apply when you close them. Backspace at the start of a line makes it a plain paragraph again; Tab / Shift+Tab nest list items. Notes are still saved as Markdown. **Snap** (companion) / **Screenshot** (main notepad) lets you select part of the screen; the picture is centred in your notes and also saved with the session's screenshots. Pasting an image does the same. Double-click a picture to open it. On Linux Wayland (Hyprland, Sway, GNOME, KDE) screenshots use `grim` and `slurp`, which must be installed: the screen dims with an orange frame, drag to pick an area (Esc or the button, now reading **Cancel**, stops). **Ctrl +** / **Ctrl −** (or Ctrl =) make the notes text bigger or smaller, from 8 to 32 pt; the size is saved as Settings → Library → notes font size. |
+| Pre-meeting briefs: last related sessions (same people, folder or similar title), open action items, unanswered questions and **Open last session**, in the New Session pop-up and the calendar reminder (owner check pending) | Available (BU201) | Settings → Calendar → **Pre-meeting briefs**: show briefs, minutes before the event, past sessions to include |
 | Read the calendar to name and file sessions: during an event the New Session pop-up fills in its name and folder and shows who is invited; "Up next: … at 15:00" with **Start** names a session after the next event. Works offline from a local cache (owner check pending) | Available (BU200) | Settings → Calendar → **Prepare sessions from your calendar**: Read my calendar, auto-fill name and folder, Load my calendars (pick which to read), folder rules (`Calculus -> Calculus II`) |
 | Pre-meeting brief from related past sessions | Planned (BU201) | On/off, lead time |
 
@@ -323,7 +335,7 @@ cloud transcription) · **Pro** (Plus + sync, storage, sharing, mobile app).
 | Storage & Performance | Disk usage, audio compression and retention, screenshots format, transcription engine, processing mode, background work, GPU (BU171–BU183) |
 | AI | Service, keys/URL, model per feature, advanced instructions (BU186; replaces Model + API Key) |
 | Summary | Default template, folder defaults, the template list (create, edit, duplicate, delete, JSON import and export), the auto-summary switch and Describe screenshots before the summary (BU193, BU233, BU235). Folder defaults take priority. |
-| Calendar | Google account, target calendar, reading and folder rules (BU200) |
+| Calendar | Google account, target calendar, reading and folder rules (BU200), pre-meeting briefs (BU201) |
 | Integrations | AI coding tools (MCP), Notion (BU188, BU195) |
 | Account | Sign-in, plan, usage, sync, data controls (BU207–BU215) |
 | Privacy | Remember voices (BU197) |

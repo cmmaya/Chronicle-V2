@@ -2,6 +2,16 @@
 
 ## Execution Status
 
+- **BU201 — Pre-meeting briefs: Done (owner check pending) (2026-12-14).**
+  `src/assistant/brief.py` finds past sessions related to an event (attendees
+  in the session description, the event's folder rule, similar title), adds
+  their open action items and "Open Questions" bullets from summaries, and
+  shows them in the New Session pop-up and BU247's reminder banner with
+  "Open last session". No related session → no brief. Settings → Calendar →
+  Pre-meeting briefs (on/off, lead time 1–60 min, 1–10 sessions); while on, the
+  BU247 reminder uses that lead time. No schema change: attendees are matched
+  from the "Attendees: …" description of calendar-prepared sessions only.
+
 - **BU247 — Connected agenda and five-minute reminder: Done (owner check
   pending, Outlook not done) (2026-12-13).** Chat home shows today's Google
   events (earlier ones included) with one "+ Next 7 days" toggle; rows offer
