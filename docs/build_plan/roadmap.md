@@ -34,6 +34,10 @@ Use this order for redesign work. BU239 and BU240 produce previews only. An owne
   BU173, BU245 and BU249. Explicitly deferred: current UI/UX work must not include
   playback controls. Transcript timestamps can still navigate transcript text.
 
+- [BU266](BU266.md) — Auto-folder meetings and the "Last meetings" summary (Lane B, 🟡).
+  Pending. Folder suggestion by name/time/source, reminder with "See last meetings summary",
+  2–3 latest folder meetings with links, several templates per session.
+
 - [BU251](BU251.md) — Add documents to the companion's session (Lane B, 🟡).
   Pending; requires BU148, BU241 and BU248. Future attachments through the existing companion +;
   static mockups do not implement upload/attachment behaviour.

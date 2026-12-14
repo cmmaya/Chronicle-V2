@@ -216,7 +216,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | BU199 | Study Mode | Done (owner check pending) | BU190, BU193 | BU200 |
 | BU200 | Read The Calendar To Prepare Sessions | Done (owner check pending) | BU189 | BU201 |
 | BU201 | Pre-Meeting Briefs | Done (owner check pending) | BU198, BU200 | BU202 |
-| BU202 | Detect Meetings Automatically | Pending | BU200 | BU203 |
+| BU202 | Detect Meetings Automatically | In Progress (Lane B) | BU200 | BU203 |
 | BU203 | macOS And Linux Audio Capture | Pending | BU095 | BU204 |
 | BU204 | macOS And Linux Hotkeys, Keychain And Installers | Pending | BU203 | BU205 |
 | BU205 | Languages And Mixed-Language Sessions | Done (owner check pending) | BU177, BU185 | BU206 |
@@ -307,3 +307,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | [BU264](BU264.md) | Preserve answer presentation on chat reload | Done (owner check pending) | BU260 | None |
 | [BU265](BU265.md) | Agenda event cards under the Chat composer | Done (owner check pending) | BU247, BU201 | None |
+| [BU266](BU266.md) | Auto-folder meetings and the "Last meetings" summary | Pending | BU247, BU246, BU231, BU234, BU190 | None |
