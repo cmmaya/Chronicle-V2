@@ -10195,5 +10195,9 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 pass
         
         event.accept()
-        if quitting:
-            QApplication.quit()
+        # The database is closed now: always exit, or a windowless copy stays
+        # running, keeps its timers, and every later launch just raises it.
+        agenda_timer = getattr(self, '_agenda_timer', None)
+        if agenda_timer is not None:
+            agenda_timer.stop()
+        QApplication.quit()
