@@ -291,4 +291,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | [BU257](BU257.md) | Transcript playback visibility and responsiveness repair | Done (owner check pending) | BU250, BU243, BU245 | None |
 
-| [BU258](BU258.md) | Seek from audio to transcript | Pending | BU257, BU250 | None |
+| [BU258](BU258.md) | Seek from audio to transcript | In Progress (Lane A) | BU257, BU250 | None |
