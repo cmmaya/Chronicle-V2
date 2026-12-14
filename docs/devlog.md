@@ -2999,3 +2999,17 @@ Preserved unrelated dirty checkout edits; no commit or push.
 
 ## 2026-12-13 — BU255 closed
 - Owner marked BU255 (teal main workspace and shared-control refinement) Done.
+
+## 2026-12-13 — BU200 Read the calendar to prepare sessions (Done, owner check pending)
+- `events.py`: calendar list, timed-event reading with attendees, background `EventCache`
+  (5-minute refresh, offline JSON cache, cleared on disconnect), current/next matching, folder rules,
+  `session_suggestion`. `google_auth.py`: `calendar.readonly` scope, granted scopes recorded,
+  `can_read_events()` (older sign-ins reconnect once).
+- New Session pop-up pre-fills name/folder from the current event, shows attendees and an
+  "Up next … Start" row; it reads only the cache. Settings → Calendar gains "Prepare sessions from
+  your calendar" (read, auto-fill, calendar choice, folder rules, reconnect hint).
+- Tests: `tests/test_bu200.py` 18 passed; `tests/test_bu130.py` scope list updated. Full suite
+  (offscreen, `tests/test_summary.py` ignored because it calls `exit(1)`): 1806 passed, 76 failed,
+  12 skipped. The same 75 fail without BU200; `test_bu128` only fails in the full-run order.
+- Outside Allowed Files: `google_auth.py`, `tests/test_bu130.py` (re-consent task). Attendees are not
+  stored on sessions yet.

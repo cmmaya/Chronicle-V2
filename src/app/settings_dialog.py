@@ -2654,8 +2654,8 @@ class SettingsDialog(WorkspaceModal):
         row.addWidget(self.google_connect_button)
         card = _SettingCard(
             "Google account",
-            "Lets Chronicle add due dates to your Google Calendar. The sign-in "
-            "is kept in the Windows Credential Manager.",
+            "Lets Chronicle add due dates to your Google Calendar and read "
+            "upcoming events. The sign-in is kept in your system's credential store.",
             buttons)
         self.google_status_label = _label("", GOLD, 10, bold=True, wrap=True)
         self.google_error_label = _label("", MUTED, 9.5, wrap=True)
@@ -2667,6 +2667,7 @@ class SettingsDialog(WorkspaceModal):
         self.google_calendar_label = _label("", CREAM, 10, wrap=True)
         card.body.addWidget(self.google_calendar_label)
         layout.addWidget(card)
+        self._build_calendar_reading(layout)
 
         self.google_source_combo = QComboBox()
         self.google_source_combo.setMinimumWidth(280)
@@ -2705,7 +2706,126 @@ class SettingsDialog(WorkspaceModal):
         self.google_source_combo.currentIndexChanged.connect(self._on_google_source_changed)
         self.google_import_button.clicked.connect(self._on_google_import)
         self._refresh_calendar()
-        return "Send due dates to your Google Calendar."
+        return "Send due dates to your Google Calendar and name sessions from it."
+
+    def _build_calendar_reading(self, layout):
+        """BU200: read upcoming events to name and file new sessions."""
+        from ..calendar_sync import events as calendar_events
+
+        self._calendar_events = calendar_events
+        settings = calendar_events.read_settings({
+            key: self.draft._get_preference(key) for key in (
+                calendar_events.PREF_READ, calendar_events.PREF_CALENDARS,
+                calendar_events.PREF_AUTOFILL, calendar_events.PREF_RULES)
+            if self.draft._get_preference(key) is not None})
+        self._calendar_ids = list(settings["calendars"])
+        self._calendar_checks = {}
+
+        card = _SettingCard(
+            "Prepare sessions from your calendar",
+            "When you start a session during an event, Chronicle can name it and "
+            "file it from that event. Events are read in the background and kept "
+            "on this computer, so this also works offline.")
+        self.calendar_read_check = QCheckBox("Read my calendar")
+        self.calendar_read_check.setToolTip(
+            "Shows the current and next event when you start a session.")
+        self.calendar_read_check.setChecked(settings["read"])
+        self.calendar_read_check.toggled.connect(
+            lambda on: self.draft._set_preference(calendar_events.PREF_READ, bool(on)))
+        card.body.addWidget(self.calendar_read_check)
+        self.calendar_autofill_check = QCheckBox(
+            "Fill in the session name and folder from the current event")
+        self.calendar_autofill_check.setChecked(settings["autofill"])
+        self.calendar_autofill_check.toggled.connect(
+            lambda on: self.draft._set_preference(calendar_events.PREF_AUTOFILL, bool(on)))
+        card.body.addWidget(self.calendar_autofill_check)
+        self.calendar_access_label = _label("", GOLD, 9.5, wrap=True)
+        card.body.addWidget(self.calendar_access_label)
+
+        card.body.addWidget(_label("Calendars to read", CREAM, 10))
+        self.calendar_list_box = QVBoxLayout()
+        self.calendar_list_box.setSpacing(4)
+        card.body.addLayout(self.calendar_list_box)
+        self.calendar_list_button = _centered_button("Load my calendars", 200)
+        self.calendar_list_button.setToolTip("Lists your Google calendars so you can pick which to read.")
+        self.calendar_list_button.clicked.connect(self._on_load_calendars)
+        card.body.addWidget(self.calendar_list_button)
+        self.calendar_list_label = _label(
+            "Reading: " + ", ".join("Primary calendar" if c == "primary" else c
+                                    for c in self._calendar_ids), MUTED, 9.5, wrap=True)
+        card.body.addWidget(self.calendar_list_label)
+
+        card.body.addWidget(_label(
+            "Folder rules: one per line, like  Calculus -> Calculus II. An event "
+            "whose title contains the text goes to that folder.", CREAM, 10, wrap=True))
+        self.calendar_rules_input = QPlainTextEdit(calendar_events.format_rules(settings["rules"]))
+        self.calendar_rules_input.setAccessibleName("Folder rules")
+        self.calendar_rules_input.setPlaceholderText("Calculus -> Calculus II\nDesign review -> Work")
+        self.calendar_rules_input.setFixedHeight(84)
+        self.calendar_rules_input.textChanged.connect(
+            lambda: self.draft._set_preference(
+                calendar_events.PREF_RULES,
+                calendar_events.parse_rules(self.calendar_rules_input.toPlainText())))
+        card.body.addWidget(self.calendar_rules_input)
+        layout.addWidget(card)
+
+    def _refresh_calendar_reading(self, connected: bool):
+        if not hasattr(self, "calendar_access_label"):
+            return
+        try:
+            can_read = connected and self._google.can_read_events()
+        except Exception:  # noqa: BLE001
+            can_read = False
+        if not connected:
+            text = "Connect a Google account above to read your events."
+        elif not can_read:
+            text = ("Chronicle needs permission to read your calendar. Disconnect, "
+                    "then Connect again and allow calendar access.")
+        else:
+            text = ""
+        self.calendar_access_label.setText(text)
+        self.calendar_access_label.setVisible(bool(text))
+        self.calendar_list_button.setEnabled(can_read and self._google_thread is None)
+
+    def _on_load_calendars(self):
+        if self._google_thread is not None:
+            return
+        import json as _json
+
+        def call():
+            return _json.dumps([[c.id, c.name, c.primary]
+                                for c in self._calendar_events.list_calendars()])
+        self.calendar_list_label.setText("Loading your calendars...")
+        self._start_google_call(call, self._on_calendars_loaded)
+
+    def _on_calendars_loaded(self, ok: bool, text: str):
+        import json as _json
+
+        self._google_thread = None
+        if not ok:
+            self.calendar_list_label.setText(text)
+            self._refresh_calendar()
+            return
+        while self.calendar_list_box.count():
+            widget = self.calendar_list_box.takeAt(0).widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._calendar_checks = {}
+        for cal_id, name, primary in _json.loads(text or "[]"):
+            check = QCheckBox(name + (" (primary)" if primary else ""))
+            key = "primary" if primary else cal_id
+            check.setChecked(key in self._calendar_ids or cal_id in self._calendar_ids)
+            check.toggled.connect(self._save_calendar_ids)
+            self._calendar_checks[key] = check
+            self.calendar_list_box.addWidget(check)
+        self.calendar_list_label.setText(
+            "Tick the calendars Chronicle reads. Changes apply within a few minutes.")
+        self._refresh_calendar()
+
+    def _save_calendar_ids(self, *_args):
+        chosen = [key for key, check in self._calendar_checks.items() if check.isChecked()]
+        self._calendar_ids = chosen or ["primary"]
+        self.draft._set_preference(self._calendar_events.PREF_CALENDARS, self._calendar_ids)
 
     def _google_state(self):
         try:
@@ -2772,6 +2892,7 @@ class SettingsDialog(WorkspaceModal):
             selected = custom_client if custom else chronicle_client
             self.google_connect_button.setEnabled(connected or selected is not None)
         self.google_cancel_button.setVisible(waiting)
+        self._refresh_calendar_reading(connected)
 
     def _on_google_source_changed(self, _index):
         source = self.google_source_combo.currentData()
@@ -2817,7 +2938,7 @@ class SettingsDialog(WorkspaceModal):
     def _confirm_google_disconnect(self):
         reply = QMessageBox.question(
             self, "Disconnect Google account",
-            "Chronicle will no longer be able to add events. Events already "
+            "Chronicle will no longer be able to add or read events. Events already "
             "created stay in your calendar.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if reply != QMessageBox.Yes:
@@ -2851,6 +2972,7 @@ class SettingsDialog(WorkspaceModal):
         self._google_thread = None
         self.google_error_label.setText("" if ok else text)
         if ok:
+            self._calendar_events.shared_cache().clear()  # BU200: forget read events
             self._window._on_status_update("Google account disconnected")
         self._refresh_calendar()
 

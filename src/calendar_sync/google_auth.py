@@ -45,7 +45,9 @@ SOURCE_CHRONICLE = "chronicle"
 SOURCE_CUSTOM = "custom"
 
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
-SCOPES = ("openid", "email", CALENDAR_SCOPE)
+# BU200: read events and the calendar list to prepare sessions.
+READ_SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
+SCOPES = ("openid", "email", CALENDAR_SCOPE, READ_SCOPE)
 
 CLIENT_ID_ENV = "CHRONICLE_GOOGLE_CLIENT_ID"
 CLIENT_SECRET_ENV = "CHRONICLE_GOOGLE_CLIENT_SECRET"
@@ -57,6 +59,7 @@ USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 PREF_EMAIL = "google_account_email"
 PREF_SOURCE = "google_client_source"
+PREF_SCOPES = "google_granted_scopes"
 
 SIGN_IN_TIMEOUT_SECONDS = 180
 HTTP_TIMEOUT_SECONDS = 15
@@ -438,7 +441,8 @@ class SignInFlow:
         with _token_lock:
             app_secrets.set_google_refresh_token(tokens["refresh_token"])
             _remember_access_token(tokens)
-        _update_prefs(**{PREF_EMAIL: email, PREF_SOURCE: self.client.source})
+        _update_prefs(**{PREF_EMAIL: email, PREF_SOURCE: self.client.source,
+                         PREF_SCOPES: sorted(granted)})
         logger.info("Google account connected (%s client)", self.client.source)
         return email
 
@@ -450,6 +454,13 @@ def connection_state() -> Tuple[bool, Optional[str], Optional[str]]:
     prefs = _read_prefs()
     connected = app_secrets.get_google_refresh_token() is not None
     return connected, prefs.get(PREF_EMAIL), prefs.get(PREF_SOURCE)
+
+
+def can_read_events() -> bool:
+    """Whether the stored sign-in allows reading the calendar (BU200).
+
+    Sign-ins from before BU200 recorded no scopes: they must reconnect."""
+    return READ_SCOPE in (_read_prefs().get(PREF_SCOPES) or [])
 
 
 def disconnect() -> None:
@@ -466,5 +477,5 @@ def disconnect() -> None:
         with _token_lock:
             _forget_access_token()
             app_secrets.clear_google_refresh_token()
-        _update_prefs(**{PREF_EMAIL: None, PREF_SOURCE: None})
+        _update_prefs(**{PREF_EMAIL: None, PREF_SOURCE: None, PREF_SCOPES: None})
         logger.info("Google account disconnected")

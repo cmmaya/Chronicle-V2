@@ -33,6 +33,7 @@ from ..assistant.session_documents import (
     DocumentError, ExtractedDocument, attachment_extensions, extract_attachment,
     is_allowed_attachment, is_allowed_image,
 )
+from ..calendar_sync import events as calendar_events
 from ..config import SESSION_DOCUMENTS
 from . import theme
 from .settings_dialog import fill_language_combo, interface_text
@@ -215,6 +216,27 @@ class _Card(QWidget):
         p.drawPath(path)
 
 
+_AUTO = object()
+
+
+def _calendar_suggestion() -> dict:
+    """BU200: the current/next calendar event, read from the cache only."""
+    try:
+        from ..calendar_sync.google_auth import _read_prefs
+        return calendar_events.session_suggestion(_read_prefs())
+    except Exception:  # noqa: BLE001 - the calendar must never block starting
+        logger.warning("Calendar suggestion unavailable", exc_info=True)
+        return {"current": None, "next": None, "folder": None, "autofill": False}
+
+
+def _attendee_text(attendees) -> str:
+    names = list(attendees)
+    if not names:
+        return ""
+    shown = ", ".join(names[:3])
+    return f" · with {shown}" + (f" +{len(names) - 3}" if len(names) > 3 else "")
+
+
 class StartSessionPopover(QWidget):
     """Name a session and attach its context, then start it."""
 
@@ -228,8 +250,11 @@ class StartSessionPopover(QWidget):
                  default_name: Optional[str] = None,
                  folders: Optional[List[tuple]] = None,
                  folder_id: Optional[int] = None, mode: Optional[str] = None,
-                 language: Optional[str] = None):
+                 language: Optional[str] = None, calendar=_AUTO):
         super().__init__(window)
+        # BU200: {"current", "next", "folder", "autofill"} from the calendar.
+        self._calendar = _calendar_suggestion() if calendar is _AUTO else (calendar or {})
+        self._explicit_name = default_name is not None
         self._anchor = anchor
         # BU190: [(folder_id, label)] for the Folder picker; empty hides it.
         self._folders = list(folders or [])
@@ -285,6 +310,7 @@ class StartSessionPopover(QWidget):
         header.addWidget(close)
         root.addLayout(header)
 
+        self._build_calendar_rows(root)
         self.name_input = QLineEdit(self._default_name)
         self.name_input.setObjectName("StartSessionName")
         self.name_input.setPlaceholderText(self._default_name)
@@ -293,6 +319,7 @@ class StartSessionPopover(QWidget):
         self.name_input.returnPressed.connect(self._request_start)
         root.addWidget(self.name_input)
         self._build_folder_picker(root)
+        self._apply_calendar()
         language_row = QHBoxLayout()
         label = QLabel(interface_text("Transcription language"))
         self.language_combo = QComboBox()
@@ -372,6 +399,75 @@ class StartSessionPopover(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         self._folder_row.setVisible(bool(self._folders))
         root.addWidget(self._folder_row)
+
+    def _build_calendar_rows(self, root: QVBoxLayout):
+        """BU200: "From your calendar" note and an "Up next" row with Start."""
+        self.calendar_label = pixel_caption("", MUTED, 8.5)
+        self.calendar_label.setObjectName("StartSessionCalendar")
+        self.calendar_label.setWordWrap(True)
+        self.calendar_label.hide()
+        root.addWidget(self.calendar_label)
+
+        self.up_next_row = QWidget()
+        row = QHBoxLayout(self.up_next_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        self.up_next_label = pixel_caption("", MUTED, 8.5)
+        self.up_next_label.setWordWrap(True)
+        row.addWidget(self.up_next_label, 1)
+        self.up_next_button = QPushButton(interface_text("Start"))
+        self.up_next_button.setObjectName("StartSessionUpNext")
+        self.up_next_button.setCursor(Qt.PointingHandCursor)
+        self.up_next_button.clicked.connect(self._start_up_next)
+        row.addWidget(self.up_next_button)
+        self.up_next_row.hide()
+        root.addWidget(self.up_next_row)
+
+    def _apply_calendar(self):
+        """Pre-fill name and folder from the event happening now."""
+        current = self._calendar.get("current")
+        if current is not None and self._calendar.get("autofill") and not self._explicit_name:
+            self._use_event(current, self._calendar.get("folder"))
+            self.calendar_label.setText(
+                interface_text("From your calendar") + f": {current.title}"
+                + _attendee_text(current.attendees))
+            self.calendar_label.setToolTip(interface_text(
+                "Name and folder come from this event. Turn this off in Settings → Calendar."))
+            self.calendar_label.show()
+        upcoming = self._calendar.get("next")
+        if upcoming is not None:
+            at = upcoming.start.astimezone().strftime("%H:%M")
+            self.up_next_label.setText(
+                interface_text("Up next") + f": {upcoming.title} at {at}")
+            self.up_next_button.setToolTip(interface_text(
+                "Start a session named after this event"))
+            self.up_next_row.show()
+
+    def _use_event(self, event, folder_name: Optional[str]):
+        self._default_name = event.title
+        self.name_input.setText(event.title)
+        self.name_input.setPlaceholderText(event.title)
+        if folder_name:
+            wanted = folder_name.casefold()
+            for i in range(self.folder_combo.count()):
+                label = self.folder_combo.itemText(i)
+                if self.folder_combo.itemData(i) is not None and (
+                        label.casefold() == wanted
+                        or label.split(" ", 1)[-1].casefold() == wanted):
+                    self.folder_combo.setCurrentIndex(i)
+                    break
+
+    def _start_up_next(self):
+        event = self._calendar.get("next")
+        if event is None:
+            return
+        try:
+            from ..calendar_sync.google_auth import _read_prefs
+            rules = calendar_events.read_settings(_read_prefs())["rules"]
+        except Exception:  # noqa: BLE001
+            rules = []
+        self._use_event(event, calendar_events.folder_for(event.title, rules))
+        self._request_start()
 
     def selected_language(self) -> str:
         return self.language_combo.currentData()

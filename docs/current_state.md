@@ -2,6 +2,15 @@
 
 ## Execution Status
 
+- **BU200 — Read the calendar to prepare sessions: Done (owner check pending)
+  (2026-12-13).** Google sign-in now also asks to read the calendar (older
+  sign-ins must reconnect once). Upcoming events are cached in the background
+  (`calendar_cache.json`, every 5 min, offline-safe). The New Session pop-up
+  pre-fills name and folder from the current event, lists attendees, and offers
+  "Up next … Start". Settings → Calendar has read/auto-fill toggles, calendar
+  choice and folder rules. Attendees are shown, not yet stored on the session.
+  Next in this line: BU201 (pre-meeting briefs), BU247 (agenda).
+
 - **BU264 — Preserve answer presentation on chat reload: Done (owner check
   pending) (2026-12-13).** Schema 19 stores versioned presentation on assistant
   messages. New built-in answers keep their rounded citation pills and italic

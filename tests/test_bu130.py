@@ -135,7 +135,8 @@ class ConsentUrlTests(_Base):
         self.assertEqual(query["prompt"], "consent")
         self.assertEqual(
             query["scope"].split(),
-            ["openid", "email", "https://www.googleapis.com/auth/calendar.events"],
+            ["openid", "email", "https://www.googleapis.com/auth/calendar.events",
+             "https://www.googleapis.com/auth/calendar.readonly"],  # BU200 reads events
         )
 
 
