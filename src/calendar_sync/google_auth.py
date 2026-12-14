@@ -137,6 +137,20 @@ def _read_client_file(path: Path, source: str) -> OAuthClient:
     return parse_client(data, source)
 
 
+def _load_dotenv() -> None:
+    """Read the project's ``.env`` (development client ID/secret) if present.
+
+    Elsewhere ``.env`` is only loaded while looking up the OpenRouter key, so
+    the Google client could go missing when that key comes from the keyring."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    env_file = Path(__file__).resolve().parents[2] / ".env"
+    if env_file.is_file():
+        load_dotenv(env_file)
+
+
 def load_client(source: str) -> Optional[OAuthClient]:
     """The OAuth client for ``source``, or None when it is not available.
 
@@ -146,6 +160,7 @@ def load_client(source: str) -> Optional[OAuthClient]:
         path = paths.bundled_google_client_path()
         if path.is_file():
             return _read_client_file(path, source)
+        _load_dotenv()
         client_id = os.environ.get(CLIENT_ID_ENV, "").strip()
         client_secret = os.environ.get(CLIENT_SECRET_ENV, "").strip()
         if client_id and client_secret:

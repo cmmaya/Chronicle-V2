@@ -101,6 +101,7 @@ class ClientTests(_Base):
         with self.assertRaisesRegex(ga.GoogleAuthError, "token_uri"):
             ga.parse_client(data, ga.SOURCE_CUSTOM)
 
+    @mock.patch.object(ga, "_load_dotenv", lambda: None)  # ignore the developer's .env
     def test_chronicle_client_unavailable_then_from_env(self):
         self.assertIsNone(ga.load_client(ga.SOURCE_CHRONICLE))
         os.environ[ga.CLIENT_ID_ENV] = "id"

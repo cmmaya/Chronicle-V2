@@ -3013,3 +3013,4 @@ Preserved unrelated dirty checkout edits; no commit or push.
   12 skipped. The same 75 fail without BU200; `test_bu128` only fails in the full-run order.
 - Outside Allowed Files: `google_auth.py`, `tests/test_bu130.py` (re-consent task). Attendees are not
   stored on sessions yet.
+- BU200 fix: `google_auth.load_client` now loads the project `.env` itself; the app only read it during the OpenRouter key lookup, so "Load my calendars" failed with "client no longer available" when that key came from the keyring.
