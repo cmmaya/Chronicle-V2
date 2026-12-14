@@ -221,6 +221,23 @@ class AiConnectionThread(QThread):
         self.result_signal.emit(self._args[0], ok, message, models)
 
 
+def _calendar_choice_qss() -> str:
+    """BU200: calendar choices look like rows you can tick: an outlined row
+    with a visible box, filled with the accent colour when chosen."""
+    from . import theme
+    c = theme.semantic
+    return (
+        f"QCheckBox#CalendarChoice {{ padding: 8px 10px; border: 1px solid {c('control_border')};"
+        f" border-radius: 8px; background: {c('surface')}; color: {c('text')}; spacing: 10px; }}"
+        f"QCheckBox#CalendarChoice:hover {{ background: {c('hover')}; border-color: {c('focus')}; }}"
+        f"QCheckBox#CalendarChoice:checked {{ border: 2px solid {c('action')}; }}"
+        f"QCheckBox#CalendarChoice::indicator {{ width: 16px; height: 16px; border-radius: 4px;"
+        f" border: 2px solid {c('control_border')}; background: {c('canvas')}; }}"
+        f"QCheckBox#CalendarChoice::indicator:checked {{ background: {c('action')};"
+        f" border-color: {c('action')}; }}"
+    )
+
+
 class GoogleCallThread(QThread):
     """Runs a Google auth call (sign-in, disconnect) off the UI thread (BU131)."""
 
@@ -2743,13 +2760,13 @@ class SettingsDialog(WorkspaceModal):
         card.body.addWidget(self.calendar_access_label)
 
         card.body.addWidget(_label("Calendars to read", CREAM, 10))
-        self.calendar_list_box = QVBoxLayout()
-        self.calendar_list_box.setSpacing(4)
-        card.body.addLayout(self.calendar_list_box)
         self.calendar_list_button = _centered_button("Load my calendars", 200)
         self.calendar_list_button.setToolTip("Lists your Google calendars so you can pick which to read.")
         self.calendar_list_button.clicked.connect(self._on_load_calendars)
         card.body.addWidget(self.calendar_list_button)
+        self.calendar_list_box = QVBoxLayout()
+        self.calendar_list_box.setSpacing(6)
+        card.body.addLayout(self.calendar_list_box)
         self.calendar_list_label = _label(
             "Reading: " + ", ".join("Primary calendar" if c == "primary" else c
                                     for c in self._calendar_ids), MUTED, 9.5, wrap=True)
@@ -2813,6 +2830,10 @@ class SettingsDialog(WorkspaceModal):
         self._calendar_checks = {}
         for cal_id, name, primary in _json.loads(text or "[]"):
             check = QCheckBox(name + (" (primary)" if primary else ""))
+            check.setObjectName("CalendarChoice")
+            check.setCursor(Qt.PointingHandCursor)
+            check.setStyleSheet(_calendar_choice_qss())
+            check.setMinimumHeight(40)
             key = "primary" if primary else cal_id
             check.setChecked(key in self._calendar_ids or cal_id in self._calendar_ids)
             check.toggled.connect(self._save_calendar_ids)
@@ -2820,6 +2841,13 @@ class SettingsDialog(WorkspaceModal):
             self.calendar_list_box.addWidget(check)
         self.calendar_list_label.setText(
             "Tick the calendars Chronicle reads. Changes apply within a few minutes.")
+        # The page was laid out before these rows existed: grow it up to its scroll area.
+        widget = self.calendar_list_button.parentWidget()
+        while widget is not None and not isinstance(widget, QScrollArea):
+            if widget.layout() is not None:
+                widget.layout().activate()
+            widget.adjustSize()
+            widget = widget.parentWidget()
         self._refresh_calendar()
 
     def _save_calendar_ids(self, *_args):
