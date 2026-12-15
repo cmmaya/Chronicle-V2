@@ -2,8 +2,9 @@
 
 The detector polls which apps are using the microphone right now. On Windows
 that is the CapabilityAccessManager consent store: an app whose
-``LastUsedTimeStop`` is 0 holds the mic. macOS and Linux backends come in
-BU203; there the backend reports nothing and detection stays quiet.
+``LastUsedTimeStop`` is 0 holds the mic. On Linux it is ``pactl list
+source-outputs`` (PulseAudio or PipeWire). macOS comes in BU203; there the
+backend reports nothing and detection stays quiet.
 
 ``MeetingDetector`` is a pure state machine (no Qt, easy to test):
 idle -> prompted -> started / ignored -> ended. ``MeetingPrompt`` is the
@@ -110,10 +111,41 @@ def windows_mic_users(winreg=None) -> Set[str]:
     return users
 
 
+def parse_pactl_source_outputs(text: str) -> Set[str]:
+    """Process binaries of uncorked recording streams in ``pactl list source-outputs``."""
+    users: Set[str] = set()
+    for block in text.split('Source Output #')[1:]:
+        props = {}
+        for line in block.splitlines():
+            key, sep, value = line.strip().partition(' = ')
+            if sep:
+                props[key] = value.strip().strip('"')
+        if props.get('pulse.corked') == 'true':
+            continue
+        binary = props.get('application.process.binary') or props.get('application.name')
+        if binary:
+            users.add(binary)
+    return users
+
+
+def linux_mic_users(run=None) -> Set[str]:
+    """Apps recording from a microphone now (PulseAudio or PipeWire's pulse layer)."""
+    import subprocess
+    run = run or subprocess.run
+    try:
+        result = run(['pactl', 'list', 'source-outputs'], capture_output=True,
+                     text=True, timeout=1, env={**os.environ, 'LC_ALL': 'C'})
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return parse_pactl_source_outputs(result.stdout or '')
+
+
 def default_backend() -> Callable[[], Set[str]]:
     if sys.platform == 'win32':
         return windows_mic_users
-    return lambda: set()  # BU203: macOS and Linux signals
+    if sys.platform.startswith('linux'):
+        return linux_mic_users
+    return lambda: set()  # BU203: macOS
 
 
 def active_apps(entries: Iterable[str], ignored: Iterable[str] = ()) -> Set[str]:

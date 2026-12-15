@@ -98,6 +98,30 @@ def test_windows_backend_reads_running_apps():
     assert md.windows_mic_users(FakeReg()) == {'MSTeams_8wekyb3d8bbwe', 'C:#x#chrome.exe'}
 
 
+PACTL = """Source Output #7301
+	Driver: protocol-native.c
+	Properties:
+		application.name = "Microsoft Edge input"
+		application.process.binary = "msedge"
+		pulse.corked = "false"
+Source Output #7302
+	Properties:
+		application.process.binary = "zoom"
+		pulse.corked = "true"
+"""
+
+
+def test_linux_backend_parses_pactl():
+    assert md.parse_pactl_source_outputs(PACTL) == {'msedge'}
+    assert active_apps(md.parse_pactl_source_outputs(PACTL)) == {'browser'}
+
+
+def test_linux_backend_survives_missing_pactl():
+    def boom(*_a, **_k):
+        raise FileNotFoundError
+    assert md.linux_mic_users(boom) == set()
+
+
 # ------------------------------------------------------------------ watcher
 
 class FakeHost:

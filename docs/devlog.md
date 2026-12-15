@@ -3069,3 +3069,8 @@ Full suite (excluding the script-style `tests/test_summary.py`, which exits on
 import): 76 failed / 1855 passed; the same 76 fail with BU202 wiring disabled,
 so none are new. Owner check pending on Windows (Zoom, Teams, Meet in a browser).
 Also added the BU266 spec (auto-folder meetings and the "Last meetings" summary).
+
+BU202 Linux backend (2026-12-14, owner request): `linux_mic_users` reads `pactl list
+source-outputs` (PulseAudio/PipeWire), skips corked streams, 1 s timeout, empty set when
+pactl is missing. Verified live: a Zoom call in Microsoft Edge shows as `msedge` → browser
+call. 18 BU202 tests pass. macOS stays in BU203.
