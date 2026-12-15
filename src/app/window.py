@@ -5628,8 +5628,8 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
     def _init_meeting_detector(self, banner_layout):
         """Offer to record when a call app starts using the microphone."""
         from .meeting_detector import MeetingPrompt, MeetingWatcher
+        # Floats in the window's bottom-right corner, outside any layout.
         self.meeting_prompt = MeetingPrompt(self)
-        banner_layout.insertWidget(0, self.meeting_prompt)
         self.meeting_watcher = MeetingWatcher(self, self.meeting_prompt, parent=self)
 
     def _meeting_is_recording(self):

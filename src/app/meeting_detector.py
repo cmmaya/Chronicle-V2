@@ -17,8 +17,10 @@ import sys
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Set
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+                               QPushButton, QVBoxLayout)
 
 PREF_ENABLED = 'meeting_detection_enabled'
 PREF_IGNORED = 'meeting_detection_ignored'
@@ -40,11 +42,11 @@ KNOWN_APPS = (
     ('discord', 'discord', 'Discord'),
     ('slack', 'slack', 'Slack'),
     ('skype', 'skype', 'Skype'),
-    ('chrome', 'browser', 'a browser call (Meet or similar)'),
-    ('msedge', 'browser', 'a browser call (Meet or similar)'),
-    ('firefox', 'browser', 'a browser call (Meet or similar)'),
-    ('brave', 'browser', 'a browser call (Meet or similar)'),
-    ('opera', 'browser', 'a browser call (Meet or similar)'),
+    ('chrome', 'browser', 'your browser'),
+    ('msedge', 'browser', 'your browser'),
+    ('firefox', 'browser', 'your browser'),
+    ('brave', 'browser', 'your browser'),
+    ('opera', 'browser', 'your browser'),
 )
 APP_NAMES = {key: name for _fragment, key, name in KNOWN_APPS}
 
@@ -220,38 +222,86 @@ class MeetingDetector:
 # ----------------------------------------------------------------- the UI
 
 class MeetingPrompt(QFrame):
-    """Nonblocking strip: "Meeting detected — Start recording?" and, when the
-    call ends, "Stop recording?"."""
+    """Small floating card in the window's bottom-right corner:
+    "Meeting detected — Start recording?" and, when the call ends,
+    "Stop recording?". It never blocks the window."""
 
     start_clicked = Signal()
     not_now_clicked = Signal()
     never_clicked = Signal()
     stop_clicked = Signal()
 
+    WIDTH = 340
+    MARGIN = 20
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        from . import theme
         self.setObjectName('MeetingPrompt')
         self.setAccessibleName('Meeting detected')
-        self.setStyleSheet('QFrame#MeetingPrompt { border: 1px solid #c9a227; border-radius: 8px; }')
-        row = QHBoxLayout(self)
-        row.setContentsMargins(10, 4, 6, 4)
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setFixedWidth(self.WIDTH)
+        self.setStyleSheet(
+            f"QFrame#MeetingPrompt {{ background: {theme.semantic('surface')};"
+            f" border: 1px solid {theme.semantic('workspace_edge')}; border-radius: 12px; }}"
+            f" QLabel {{ background: transparent; border: none; color: {theme.semantic('text')}; }}")
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 4)
+        shadow.setColor(QColor(0, 0, 0, 60))
+        self.setGraphicsEffect(shadow)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(10)
+        self.title = QLabel()
+        self.title.setTextFormat(Qt.PlainText)
+        title_font = self.title.font()
+        title_font.setBold(True)
+        self.title.setFont(title_font)
+        box.addWidget(self.title)
         self.message = QLabel()
         self.message.setTextFormat(Qt.PlainText)
         self.message.setWordWrap(True)
-        row.addWidget(self.message, 1)
+        box.addWidget(self.message)
+        row = QHBoxLayout()
+        row.setSpacing(8)
         self.start_button = QPushButton('Start recording')
+        self.start_button.setDefault(True)
         self.start_button.clicked.connect(self._emit(self.start_clicked))
         self.stop_button = QPushButton('Stop recording')
         self.stop_button.clicked.connect(self._emit(self.stop_clicked))
         self.not_now_button = QPushButton('Not now')
         self.not_now_button.clicked.connect(self._emit(self.not_now_clicked))
         self.never_button = QPushButton('Never for this app')
+        self.never_button.setFlat(True)
+        self.never_button.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: none; padding: 2px 0;"
+            f" color: {theme.semantic('secondary')}; text-decoration: underline; }}")
         self.never_button.setToolTip('Stop offering to record calls from this app. '
                                      'Undo in Settings → Calendar → Meeting detection.')
         self.never_button.clicked.connect(self._emit(self.never_clicked))
-        for button in (self.start_button, self.stop_button, self.not_now_button, self.never_button):
+        for button in (self.start_button, self.stop_button, self.not_now_button):
             row.addWidget(button)
+        row.addStretch(1)
+        box.addLayout(row)
+        box.addWidget(self.never_button, 0, Qt.AlignLeft)
+        if parent is not None:
+            parent.installEventFilter(self)
         self.hide()
+
+    def eventFilter(self, watched, event):
+        if watched is self.parent() and event.type() == QEvent.Resize and self.isVisible():
+            self._place()
+        return False
+
+    def _place(self):
+        parent = self.parentWidget()
+        if parent is None:
+            return
+        self.adjustSize()
+        self.move(parent.width() - self.width() - self.MARGIN,
+                  parent.height() - self.height() - self.MARGIN)
+        self.raise_()
 
     def _emit(self, signal):
         def handler():
@@ -261,13 +311,13 @@ class MeetingPrompt(QFrame):
 
     def ask_start(self, app: str, event_title: str = ''):
         name = APP_NAMES.get(app, app)
-        text = f'Meeting detected in {name}'
-        if event_title:
-            text += f' (“{event_title}”)'
-        self.message.setText(text + '. Start recording?')
+        self.title.setText('Meeting detected')
+        text = f'“{event_title}” in {name}.' if event_title else f'A call started in {name}.'
+        self.message.setText(text + ' Start recording?')
         self._show_buttons(start=True)
 
     def ask_stop(self, app: str):
+        self.title.setText('Call ended')
         self.message.setText(f'The call in {APP_NAMES.get(app, app)} ended. Stop recording?')
         self.not_now_button.setText('Keep recording')
         self._show_buttons(start=False)
@@ -279,6 +329,7 @@ class MeetingPrompt(QFrame):
         self.never_button.setVisible(start)
         self.stop_button.setVisible(not start)
         self.show()
+        self._place()
 
 
 class MeetingWatcher(QObject):
