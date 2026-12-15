@@ -1,9 +1,12 @@
-"""Summary generation using OpenRouter API."""
+"""Summary generation through the configured AI service (OpenRouter by default)."""
 import logging
-import json
-import os
 from typing import Optional, Dict, Any, List
 from enum import Enum
+
+from .. import config
+from ..ai.providers import provider_api_key
+from ..secrets import redact
+from ..transcription.engines import LANGUAGES, language_preference
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +23,8 @@ class ModelType(Enum):
     DEEPSEEK_Coder = "deepseek/deepseek-coder"
     GEMINI_FLASH = "google/gemini-2.0-flash-001"
     GEMINI_2_5_FLASH = "google/gemini-2.5-flash"
-    
+    GEMINI_3_8_FLASH = "google/gemini-3.8-flash"
+
     @property
     def display_name(self) -> str:
         """Human-readable model name."""
@@ -30,8 +34,24 @@ class ModelType(Enum):
             ModelType.DEEPSEEK_Coder: "DeepSeek Coder",
             ModelType.GEMINI_FLASH: "Gemini Flash 2.0",
             ModelType.GEMINI_2_5_FLASH: "Gemini 2.5 Flash",
+            ModelType.GEMINI_3_8_FLASH: "Gemini 3.8 Flash",
         }
         return names.get(self, self.value)
+
+
+def output_language_instruction(kind: str, *, follow_session: bool = True) -> str:
+    language = LANGUAGES.get(language_preference("output_language") or "")
+    if language:
+        return f"Write {kind} in {language}. Preserve original-language direct quotes."
+    if not follow_session:
+        return ""
+    if kind == "the answer":
+        return ("Write the answer in the predominant language of the session transcript. "
+                "If several languages are equally represented or there is no transcript, "
+                "use the language of the user's question. Preserve original-language direct quotes.")
+    return ("Write the summary in the predominant language of the session transcript. "
+            "If no language predominates, use the language of the opening substantive discussion. "
+            "Preserve original-language direct quotes.")
 
 
 class SummaryGenerator:
@@ -41,9 +61,15 @@ class SummaryGenerator:
     summary generation from meeting transcripts.
     """
     
-    DEFAULT_MODEL = ModelType.GEMINI_2_5_FLASH
+    DEFAULT_MODEL = ModelType.GEMINI_3_8_FLASH
     FALLBACK_MODEL = ModelType.DEEPSEEK_V3
-    DEFAULT_MAX_TOKENS = 2500
+    # Reasoning tokens count against max_tokens on OpenRouter, so this leaves
+    # room for the model to think and still finish a long-transcript summary.
+    DEFAULT_MAX_TOKENS = 8000
+    # Low effort is enough to resolve relative dates ("next Friday") without
+    # letting reasoning eat the output budget.
+    REASONING_EFFORT = "low"
+    REQUEST_TIMEOUT = 120
     DEFAULT_TEMPERATURE = 0.0
     DEFAULT_TOP_P = 0.2
     
@@ -59,27 +85,23 @@ class SummaryGenerator:
         """Initialize summary generator.
         
         Args:
-            api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
+            api_key: API key (defaults to the configured AI service's key)
             db: Database instance for storing summaries (optional)
-            model: AI model to use (defaults to Gemini 2.5 Flash)
+            model: AI model to use (defaults to Gemini 3.8 Flash)
             max_tokens: Maximum tokens in response
             temperature: Sampling temperature (0.0-1.0)
             top_p: Nucleus sampling parameter (0.0-1.0)
-            api_url: OpenRouter API URL (defaults to env var or standard URL)
+            api_url: Chat endpoint override (defaults to the AI service's own)
             custom_instructions: Custom instructions to prepend to prompts
         """
-        # Load API key from .env if not provided
         if api_key is None:
-            from dotenv import load_dotenv
-            load_dotenv()
-            api_key = os.getenv("OPENROUTER_API_KEY")
-        
+            api_key = provider_api_key()
+
         self.api_key = api_key
-        
-        # Load API URL from .env or use default
-        if api_url is None:
-            api_url = os.getenv("OPENROUTER_API_URL", "https://openrouter.ai/api/v1/chat/completions")
-        self.api_url = api_url
+
+        # Requests go through the configured AI service (BU186); api_url only
+        # overrides its chat endpoint.
+        self._api_url_override = api_url
         
         self.db = db
         self.model = model or self.DEFAULT_MODEL
@@ -91,24 +113,7 @@ class SummaryGenerator:
         if custom_instructions is None:
             custom_instructions = self._load_custom_instructions()
         self.custom_instructions = custom_instructions
-        
-        # Lazy import to handle missing requests library gracefully
-        self._requests = None
-    
-    @property
-    def requests(self):
-        """Lazy-load requests library."""
-        if self._requests is None:
-            try:
-                import requests as req
-                self._requests = req
-            except ImportError:
-                raise SummaryError(
-                    "requests library required for API calls. "
-                    "Install with: pip install requests"
-                )
-        return self._requests
-    
+
     def _load_custom_instructions(self) -> str:
         """Load custom instructions from config file.
         
@@ -122,81 +127,57 @@ class SummaryGenerator:
         except ImportError:
             return ''
     
+    def _client(self):
+        """The AI client for summaries (BU186): the configured service, with
+        the per-feature "summary" model from Settings > AI when one is set."""
+        from ..assistant.openrouter_client import OpenRouterClient
+        return OpenRouterClient(api_key=self.api_key, model=self.model.value,
+                                temperature=self.temperature, api_url=self._api_url_override,
+                                task="summary")
+
     def _call_api(self, messages: List[Dict[str, str]], use_fallback: bool = False) -> tuple:
-        """Call OpenRouter API with messages.
-        
+        """Send ``messages`` to the configured AI service.
+
         Args:
             messages: List of message dictionaries with 'role' and 'content'
             use_fallback: If True, use fallback model (DeepSeek) on failure
-            
+
         Returns:
-            Tuple of (API response text, model value used)
-            
+            Tuple of (API response text, model id used)
+
         Raises:
             SummaryError: If API call fails
         """
-        # Determine which model to use
-        model = self.FALLBACK_MODEL if use_fallback else self.model
-        
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/chronicle",
-            "X-Title": "Chronicle Meeting Summarizer"
-        }
-        
-        payload = {
-            "model": model.value,
-            "messages": messages,
-            "max_tokens": self.max_tokens,
-            "temperature": self.temperature
-        }
-        
+        from ..ai.providers import APIRequestError, MissingAPIKeyError, ProviderError
         try:
-            response = self.requests.post(
-                self.api_url,
-                headers=headers,
-                json=payload,
-                timeout=60
-            )
-            response.raise_for_status()
-            
-            data = response.json()
-            
-            if "choices" not in data or not data["choices"]:
-                raise SummaryError("Invalid API response: no choices returned")
-            
-            # Log which model was used
-            logger.info(f"API call successful using {model.display_name}")
-            return data["choices"][0]["message"]["content"], model.value
-            
-        except self.requests.exceptions.Timeout:
-            if not use_fallback:
-                logger.warning("Primary model timed out, trying fallback...")
-                return self._call_api(messages, use_fallback=True)
-            raise SummaryError("API request timed out")
-        except self.requests.exceptions.HTTPError as e:
-            error_msg = f"API HTTP error: {e.response.status_code}"
-            try:
-                error_data = e.response.json()
-                error_msg += f" - {error_data.get('error', {}).get('message', '')}"
-            except Exception:
-                pass
-            
-            # Try fallback on error (except for auth errors)
-            if not use_fallback and e.response.status_code not in (401, 403):
+            client = self._client()
+        except MissingAPIKeyError as e:
+            raise SummaryError(str(e))
+        except ProviderError as e:
+            raise SummaryError(f"API request failed: {redact(e, self.api_key)}")
+        # The fallback only exists on OpenRouter's default model; a model the
+        # user picked in Settings > AI is retried as is.
+        task_model = config.TASK_MODELS.get("summary")
+        can_fall_back = task_model is None and client.provider.name == "openrouter"
+        model_id = self.FALLBACK_MODEL.value if use_fallback else client.model
+
+        try:
+            content = client.provider.chat(
+                messages, model_id, self.temperature, max_tokens=self.max_tokens,
+                reasoning_effort=self.REASONING_EFFORT)
+        except APIRequestError as e:
+            error_msg = redact(e, self.api_key)
+            auth_error = str(e).startswith(("HTTP 401", "HTTP 403"))
+            if not use_fallback and can_fall_back and not auth_error:
                 logger.warning(f"Primary model failed ({error_msg}), trying fallback...")
                 return self._call_api(messages, use_fallback=True)
-            
-            raise SummaryError(error_msg)
-        except self.requests.exceptions.RequestException as e:
-            if not use_fallback:
-                logger.warning(f"Primary model failed ({str(e)}), trying fallback...")
-                return self._call_api(messages, use_fallback=True)
-            raise SummaryError(f"API request failed: {str(e)}")
-        except json.JSONDecodeError:
-            raise SummaryError("Invalid JSON response from API")
-    
+            raise SummaryError(f"API request failed: {error_msg}")
+        except ProviderError as e:
+            raise SummaryError(f"Invalid API response: {redact(e, self.api_key)}")
+
+        logger.info(f"API call successful using {model_id}")
+        return content, model_id
+
     def generate(self, 
                  transcript: str,
                  template,
@@ -217,14 +198,13 @@ class SummaryGenerator:
         if not transcript or not transcript.strip():
             raise SummaryError("Transcript cannot be empty")
         
-        if not self.api_key:
-            raise SummaryError("API key required for summary generation")
-        
         # Combine custom instructions with template system prompt
         system_prompt = template.system_prompt
         if self.custom_instructions:
             system_prompt = f"{self.custom_instructions}\n\n{system_prompt}"
         
+        system_prompt += "\n\n" + output_language_instruction("the summary")
+
         # Format messages
         messages = [
             {"role": "system", "content": system_prompt},
@@ -410,7 +390,22 @@ class SummaryGenerator:
             logger.error(f"Failed to store summary: {e}")
             return None
     
-    def generate_and_store(self, 
+    def _recording_date(self, session_id: int) -> Optional[str]:
+        """Session start as 'YYYY-MM-DD (Weekday)', or None if unavailable."""
+        if not self.db:
+            return None
+        try:
+            from datetime import datetime
+            session = self.db.get_session(session_id) or {}
+            start_time = session.get("start_time")
+            if not start_time:
+                return None
+            return datetime.fromtimestamp(start_time).strftime("%Y-%m-%d (%A)")
+        except Exception as e:
+            logger.warning(f"Could not read recording date for session {session_id}: {e}")
+            return None
+
+    def generate_and_store(self,
                           transcript: str,
                           session_id: int,
                           summary_type: str = "full",
@@ -437,7 +432,13 @@ class SummaryGenerator:
         
         template_type = type_map.get(summary_type, TemplateType.FULL)
         template = TemplateRegistry.get_template(template_type)
-        
+
+        # The recording date lets the model resolve relative deadlines
+        # ("next Friday") into calendar dates in the Due Dates section.
+        recording_date = self._recording_date(session_id)
+        if recording_date:
+            context = {"Recording date": recording_date, **(context or {})}
+
         result = self.generate(transcript, template, context)
         
         # Store in database

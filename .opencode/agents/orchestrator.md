@@ -95,3 +95,6 @@ OUTPUT FORMAT
 ## Debug Cycles Used
 
 ## Final Outcome
+
+Before starting: follow AGENTS.md ("Starting a BU", "Working with two AIs"): git pull --rebase,
+pick and claim the BU from docs/build_plan/roadmap.md, commit and push small changes often.
