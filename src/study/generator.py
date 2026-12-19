@@ -24,6 +24,8 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
+from ..ai import llm
+
 OUTPUTS = (
     ("guide", "Study guide"),
     ("flashcards", "Flashcards"),
@@ -79,8 +81,7 @@ class StudyError(Exception):
     """A plain-language reason study material could not be made."""
 
 
-def _clock(timestamp):
-    return datetime.fromtimestamp(timestamp).strftime("%H:%M:%S")
+_clock = llm.clock
 
 
 def preferences(prefs):
@@ -186,15 +187,8 @@ def build_messages(kind, context, difficulty="medium", count=10, language=""):
 # -- Replies --------------------------------------------------------------------
 
 def _parse_json(reply):
-    text = (reply or "").strip()
-    start, end = text.find("["), text.rfind("]")
-    if start < 0 or end < start:
-        raise StudyError("The AI reply could not be read. Try Generate again.")
-    try:
-        items = json.loads(text[start:end + 1])
-    except ValueError:
-        raise StudyError("The AI reply could not be read. Try Generate again.")
-    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+    return llm.parse_json_list(reply, error_cls=StudyError,
+                               retry_hint="The AI reply could not be read. Try Generate again.")
 
 
 _SOURCE = re.compile(r"\[?\s*(L\d+)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?")
@@ -260,12 +254,7 @@ def parse_reply(kind, reply, sources):
 
 def default_call(messages):
     """Send ``messages`` through the configured AI service (BU185/186 routing)."""
-    from ..summarization.generator import SummaryError, SummaryGenerator
-
-    try:
-        return SummaryGenerator()._call_api(messages)[0]
-    except SummaryError as error:
-        raise StudyError(f"Could not reach the AI service. Check Settings → AI. ({error})")
+    return llm.complete(messages, error_cls=StudyError)
 
 
 def generate(db, session_ids, kinds, difficulty="medium", count=10, language="", call=None):

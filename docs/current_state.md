@@ -2,6 +2,12 @@
 
 ## Execution Status
 
+- **BU270 — Shared AI completion and JSON-reply parsing: Done (2026-12-19).**
+  `src/ai/llm.py` (`complete`, `parse_json_list`, `clock`) is the one place features
+  ask the configured AI for text; it calls the new public `SummaryGenerator.complete`
+  (`_call_api` stays private). Enhance, action items and study use it with their own
+  error classes and messages. No visible change.
+
 - **BU269 — One preferences module with safe, atomic writes: Done (2026-12-19).**
   `src/preferences.py` (`read`, `get`, `update`, `replace_all`, `path`) is the only
   code that opens `preferences.json`. Writes hold a process-wide RLock, re-read and

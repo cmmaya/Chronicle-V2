@@ -135,6 +135,14 @@ class SummaryGenerator:
                                 temperature=self.temperature, api_url=self._api_url_override,
                                 task="summary")
 
+    def complete(self, messages: List[Dict[str, str]]) -> str:
+        """The AI reply text for ``messages`` (public entry for ``src.ai.llm``).
+
+        Raises:
+            SummaryError: If the API call fails
+        """
+        return self._call_api(messages)[0]
+
     def _call_api(self, messages: List[Dict[str, str]], use_fallback: bool = False) -> tuple:
         """Send ``messages`` to the configured AI service.
 

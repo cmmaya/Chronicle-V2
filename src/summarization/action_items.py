@@ -1,7 +1,7 @@
 """Action items: who does what by when, linked to where it was said (BU198).
 
 ``extract_action_items`` asks the configured AI service (BU185/186 routing,
-through ``SummaryGenerator._call_api``) for JSON, resolves relative dates such
+through ``src.ai.llm.complete``) for JSON, resolves relative dates such
 as "next Friday" against the session date and stores the result. It blocks, so
 callers run it off the UI thread.
 """
@@ -11,6 +11,8 @@ import logging
 import re
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional
+
+from ..ai import llm
 
 logger = logging.getLogger(__name__)
 
@@ -189,12 +191,7 @@ def _chunks(lines: List[str]) -> List[str]:
 
 def default_call(messages):
     """Send ``messages`` through the configured AI service."""
-    from .generator import SummaryError, SummaryGenerator
-
-    try:
-        return SummaryGenerator()._call_api(messages)[0]
-    except SummaryError as error:
-        raise ActionItemError(f"Could not reach the AI service. Check Settings → AI. ({error})")
+    return llm.complete(messages, error_cls=ActionItemError)
 
 
 def extract_action_items(db, session_id: int, call: Optional[Callable] = None,

@@ -3085,3 +3085,18 @@ capture, MCP server and `main.py`. Note: `window._update_preferences` now treats
 `None` value as "remove the key". `tests/test_bu269.py`: 6 tests; BU119 tests pass
 unchanged. Full suite (offscreen, `test_summary.py` ignored): 77 failed, the same
 77 as the pre-change baseline, so none are new.
+
+BU270 — Shared AI completion and JSON-reply parsing (2026-12-19, Lane B): new
+`src/ai/llm.py` with `complete(messages, error_cls=)` (wraps `SummaryError` in the
+same "Could not reach the AI service. Check Settings → AI. (…)" message),
+`parse_json_list(reply, error_cls=, retry_hint=)` and `clock`. `SummaryGenerator`
+gained a public `complete`; `_call_api` is now only used inside
+`summarization/generator.py`. The three `default_call`s, two `_parse_json`s and the
+two `HH:MM:SS` `_clock`s now delegate (each module keeps its `call=` injection
+point and error class). Enhance's `_parse_json` now also returns [] for a non-list
+JSON value instead of iterating it. Not merged: `build_messages`/`parse_reply` in
+enhance vs study (different prompts, inputs and outputs — note blocks with image
+context vs. citation-linked study items), and `agenda._clock` (formats a datetime
+as `HH:MM` in a time zone, not a timestamp as `HH:MM:SS`). `tests/test_bu270.py`:
+11 tests. Full suite (offscreen, `test_summary.py` ignored): 77 failed, same set as
+the baseline except a one-off flaky `test_bu248` that passes on rerun.

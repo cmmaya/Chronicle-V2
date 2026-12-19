@@ -12,6 +12,8 @@ import json
 import re
 from uuid import uuid4
 
+from ..ai import llm
+
 MAX_TRANSCRIPT_CHARS = 200_000
 MAX_IMAGE_CONTEXT_CHARS = 300
 BACKUP_NAME = "notes_before_enhance.json"
@@ -53,8 +55,7 @@ class EnhanceError(Exception):
     """A plain-language reason the notes could not be enhanced."""
 
 
-def _clock(timestamp):
-    return datetime.fromtimestamp(timestamp).strftime("%H:%M:%S")
+_clock = llm.clock
 
 
 def transcript_lines(rows):
@@ -104,15 +105,8 @@ def build_messages(notes, transcript_rows, image_context=None):
 
 
 def _parse_json(reply):
-    text = (reply or "").strip()
-    start, end = text.find("["), text.rfind("]")
-    if start < 0 or end < start:
-        raise EnhanceError("The AI reply could not be read. Try Enhance again.")
-    try:
-        items = json.loads(text[start:end + 1])
-    except ValueError:
-        raise EnhanceError("The AI reply could not be read. Try Enhance again.")
-    return [item for item in items if isinstance(item, dict)]
+    return llm.parse_json_list(reply, error_cls=EnhanceError,
+                               retry_hint="The AI reply could not be read. Try Enhance again.")
 
 
 def _resolve_time(label, times):
@@ -204,12 +198,7 @@ def parse_reply(reply, notes, transcript_rows):
 
 def default_call(messages):
     """Send ``messages`` through the configured AI service (BU185/186 routing)."""
-    from .generator import SummaryError, SummaryGenerator
-
-    try:
-        return SummaryGenerator()._call_api(messages)[0]
-    except SummaryError as error:
-        raise EnhanceError(f"Could not reach the AI service. Check Settings → AI. ({error})")
+    return llm.complete(messages, error_cls=EnhanceError)
 
 
 def image_context(db, session_id, notes, transcript_rows):
