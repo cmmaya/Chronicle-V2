@@ -59,6 +59,7 @@ El módulo `app` contiene la lógica de la interfaz de usuario y la gestión del
 | Archivo | Descripción |
 |---------|-------------|
 | `window.py` | Ventana principal de la aplicación. Implementa toda la interfaz gráfica usando PySide6, incluyendo paneles de control de sesiones, transcripción en vivo, y el asistente de IA. |
+| `main_window/` | (BU272) Piezas movidas de `window.py`: hilos (`threads.py`), barra lateral de carpetas (`sidebar.py`), grabación (`recording.py`), `TranscriptRecord` (`records.py`), `SpeakerSettingsDialog`, y mixins de `MainWindow` (preferencias, transcripción, búsqueda, resúmenes, notas/capturas, carpetas, silenciar). `window.py` los reimporta. |
 | `session_manager.py` | Coordina el ciclo de vida completo de las sesiones. Gestiona la creación, inicio, parada de sesiones y la inicialización de componentes como grabadores de audio, capturas de pantalla y procesadores de transcripción. |
 | `session.py` | Modelo de datos que representa una sesión de reunión. Mantiene el estado de la sesión (activa, pausada, detenida), tiempos de inicio y fin, y referencias a los componentes de grabación y transcripción. |
 | `timeline.py` | Gestiona la línea de tiempo de una sesión, registrando eventos como inicio/fin de audio y capturas de pantalla con sus marcas de tiempo correspondientes. |

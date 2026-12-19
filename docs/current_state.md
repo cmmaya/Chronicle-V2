@@ -2,6 +2,7 @@
 
 ## Execution Status
 
+- **BU272 — Split window.py, part 1: Done (2026-12-19).** `window.py` 10,229 → ~5,970 lines. Helper classes moved to `src/app/main_window/` (`threads`, `records`, `speaker_settings`, `recording`, `sidebar`) and seven `MainWindow` mixins (`preferences`, `transcript`, `search`, `summary`, `notes`, `folders`, `mute`). `window.py` re-exports every moved name; the mixins import window helpers, so they load just before `class MainWindow`. `PaneFocusController`/`FindController` stay in `window.py` (tests BU098/BU099 parse its source). New feature code goes in the matching `main_window/` module.
 - **BU271 — Repo hygiene, dead code and silent errors: Done (2026-12-19).** `recreate_database` removed; bare/silent excepts now `except Exception` with `logger.debug(..., exc_info=True)`; `.venv/` untracked; validation renders moved to `docs/validation/` (tests BU243–245 write there).
 - **BU270 — Shared AI completion and JSON-reply parsing: Done (2026-12-19).**
   `src/ai/llm.py` (`complete`, `parse_json_list`, `clock`) is the one place features

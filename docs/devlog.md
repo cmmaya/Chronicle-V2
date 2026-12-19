@@ -3111,3 +3111,20 @@ Control flow unchanged. `.venv/` untracked (local folders untouched; `.venv/` an
 ignored). `src/app/workspace/validation/` moved to `docs/validation/`; tests BU243–245 now
 write renders there. No packaging spec lists `src/` data. `tests/test_bu271.py`: 3 tests.
 Full suite (offscreen, `test_summary.py` ignored): 59 failed vs the 77 baseline, none new.
+
+## 2026-12-19 — BU272: Split window.py, part 1
+Moved code verbatim from `src/app/window.py` (10,229 → ~5,970 lines) into the new
+`src/app/main_window/` package: `threads.py` (AssistantQueryThread, RagBackfillThread),
+`records.py` (TranscriptRecord), `speaker_settings.py`, `recording.py` (_CloudLiveEngine,
+_RecordingTranscriptionWorkers, _RecordingSessionManager), `sidebar.py` (folder helpers,
+SessionDragFilter, FolderSidebar, SessionSuggestionDelegate), and MainWindow mixins
+`preferences_mixin`, `transcript_mixin`, `search_mixin`, `summary_mixin`, `notes_mixin`,
+`folders_mixin`, `mute_mixin`. `window.py` re-imports every moved name. Mixins import helpers
+still defined in `window.py`, so their imports sit just before `class MainWindow`.
+Deviations: the pane/find controllers stay in `window.py` (BU098/BU099 parse its source);
+`_upload_transcript_from_all_sessions` stays (BU137 patches `window.QMessageBox`);
+names that tests patch on `src.app.window` (`QMessageBox`, `QMenu`, `QDialog`, `choose_folders`,
+`on_battery`, `set_selected_model`) are reached through `main_window.WindowName`, a proxy that
+looks them up on `window` at each use. Moved modules copy the
+window import block (unused imports to prune in BU273). `tests/test_bu272.py` added.
+

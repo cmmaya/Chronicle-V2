@@ -313,7 +313,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU269](BU269.md) | One preferences module with safe, atomic writes | Done | None | None |
 | [BU270](BU270.md) | Shared AI completion and JSON-reply parsing | Done | None | None |
 | [BU271](BU271.md) | Repo hygiene, dead code and silent errors | Done | None | None |
-| [BU272](BU272.md) | Split window.py, part 1: helper classes and mixins | In Progress | BU269 | None |
+| [BU272](BU272.md) | Split window.py, part 1: helper classes and mixins | Done | BU269 | None |
 | [BU273](BU273.md) | Split window.py, part 2, and settings_dialog.py into cards | Pending | BU272 | None |
 | [BU274](BU274.md) | One styling system | Pending | BU273 | None |
 | [BU275](BU275.md) | Docs diet and code map | Pending | None | None |

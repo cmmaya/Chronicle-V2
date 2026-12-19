@@ -57,7 +57,7 @@ None of these change behaviour. **BU269 fixes a rare risk of losing user setting
 
 - [BU269](BU269.md) — One preferences module with safe, atomic writes (Lane A, 🟢). Done.
 - [BU271](BU271.md) — Repo hygiene, dead code and silent errors (Lane A, 🟢). Done.
-- [BU272](BU272.md) — Split window.py, part 1 (Lane A, 🟢, **Solo on `window.py`**). Requires BU269. **In progress: `window.py` frozen.**
+- [BU272](BU272.md) — Split window.py, part 1 (Lane A, 🟢, **Solo on `window.py`**). Requires BU269. **Done.**
 - [BU270](BU270.md) — Shared AI completion and JSON-reply parsing (Lane B, 🟢). Done.
 - [BU273](BU273.md) — Split window.py part 2 + Settings cards (Lane B, 🟢, **Solo on both files**). Requires BU272.
 - [BU274](BU274.md) — One styling system (Lane B, 🟡). Requires BU273.
