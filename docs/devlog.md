@@ -3100,3 +3100,14 @@ context vs. citation-linked study items), and `agenda._clock` (formats a datetim
 as `HH:MM` in a time zone, not a timestamp as `HH:MM:SS`). `tests/test_bu270.py`:
 11 tests. Full suite (offscreen, `test_summary.py` ignored): 77 failed, same set as
 the baseline except a one-off flaky `test_bu248` that passes on rerun.
+
+## 2026-12-19 — BU271: Repo hygiene, dead code and silent errors
+Removed the uncalled `Database.recreate_database()`. Bare `except:` in
+`assistant/service.py` and `app/window.py` (the date-format fallback) became `except Exception:`.
+Silent `pass` blocks in `assistant/service.py` (6), `screenshot_viewer.py` (1) and `window.py`
+(RAG cache invalidation, session-manager close) now log at debug with `exc_info`; the ones in
+`session_resolver.py` and the window shutdown already carried a reason comment and were left.
+Control flow unchanged. `.venv/` untracked (local folders untouched; `.venv/` and `.venv*/`
+ignored). `src/app/workspace/validation/` moved to `docs/validation/`; tests BU243–245 now
+write renders there. No packaging spec lists `src/` data. `tests/test_bu271.py`: 3 tests.
+Full suite (offscreen, `test_summary.py` ignored): 59 failed vs the 77 baseline, none new.

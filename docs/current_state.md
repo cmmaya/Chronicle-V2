@@ -2,6 +2,7 @@
 
 ## Execution Status
 
+- **BU271 — Repo hygiene, dead code and silent errors: Done (2026-12-19).** `recreate_database` removed; bare/silent excepts now `except Exception` with `logger.debug(..., exc_info=True)`; `.venv/` untracked; validation renders moved to `docs/validation/` (tests BU243–245 write there).
 - **BU270 — Shared AI completion and JSON-reply parsing: Done (2026-12-19).**
   `src/ai/llm.py` (`complete`, `parse_json_list`, `clock`) is the one place features
   ask the configured AI for text; it calls the new public `SummaryGenerator.complete`
