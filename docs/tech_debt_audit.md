@@ -31,9 +31,9 @@ Checked and OK: all f-string SQL uses whitelisted columns/table names or `?` pla
 
 | File | Lines | Problem |
 |---|---|---|
-| `src/app/window.py` **Partly fixed (BU272: now ~5,970 lines; rest in BU273)** | 10,234 | 13 classes + `MainWindow` with ~490 methods: recording, sidebar, assistant threads, find, preferences, drag-drop all in one file. It is the main merge hotspot for both lanes. |
+| `src/app/window.py` **Fixed (BU272, BU273: now ~1,180 lines; MainWindow = mixins in `src/app/main_window/`)** | 10,234 | 13 classes + `MainWindow` with ~490 methods: recording, sidebar, assistant threads, find, preferences, drag-drop all in one file. It is the main merge hotspot for both lanes. |
 | `src/app/pixel_widgets.py` | 4,495 | Widget library + theme colours mixed. |
-| `src/app/settings_dialog.py` | 3,718 | Every settings card in one file (hotspot). |
+| `src/app/settings_dialog.py` **Fixed (BU273: ~330-line shell; cards in `src/app/settings/`)** | 3,718 | Every settings card in one file (hotspot). |
 | `src/storage/database.py` | 3,379 | Schema/migrations + every query (hotspot). |
 | `docs/current_state.md` | 158 KB | Meant as working memory; has become a second devlog. |
 | `docs/devlog.md` | 209 KB | Should rotate into `archive_devlog.md`. |

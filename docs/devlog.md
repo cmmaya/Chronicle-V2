@@ -3128,3 +3128,24 @@ names that tests patch on `src.app.window` (`QMessageBox`, `QMenu`, `QDialog`, `
 looks them up on `window` at each use. Moved modules copy the
 window import block (unused imports to prune in BU273). `tests/test_bu272.py` added.
 
+
+## 2026-12-19 — BU273: Split window.py, part 2, and settings_dialog.py into cards
+Moved code verbatim (AST-driven, line ranges) with no behaviour change.
+`src/app/window.py` ~5,970 → ~1,180 lines. New `MainWindow` mixins in `src/app/main_window/`:
+`workspace_mixin` (central widget, sidebars, status bar), `assistant_mixin` (chat, scope offers,
+reindex, candidates, past conversations), `detached_assistant_mixin`, `all_sessions_mixin`,
+`import_export_mixin` (export, uploads, diarization), `sessions_mixin` (session list, scope,
+completer), `capture_mixin` (start/stop/pause, live status, meeting detector), `menus_mixin`
+(logs, startup window, quit/restart). Kept in `window.py`: `__init__`, Qt event overrides (they use
+`super()`), `_init_session_manager`, pane focus/find (BU098/BU099 parse them), the search QSS
+constants, `_upload_transcript_from_all_sessions` (BU137), `closeEvent`. Patched names reach moved
+code through BU272's `WindowName` proxy (now also `AssistantQueryThread`).
+`src/app/settings_dialog.py` 3,718 → ~330 lines (shell, nav, save). `src/app/settings/`: `common`
+(PixelToggle, _SettingCard, styles), `ai_service`, `power` (`on_battery`), `transcription`,
+`appearance`, `draft`, `answer_modes`, and page mixins `storage`, `ai_page`, `calendar`,
+`general`, `audio`, `integrations`, `privacy`, `about`. `settings_dialog` re-exports every moved
+name; `settings.SettingsName` proxies `on_battery` so tests patching `settings_dialog.on_battery`
+still apply. `_AnswerModesCard` imports `SettingsDialog` lazily to avoid a cycle. New modules only
+import the names they use; BU272 modules' unused imports were left as they were.
+`tests/test_bu273.py`: 26 tests. Full suite (offscreen, `test_summary.py` ignored): 59 failed,
+the same set as the baseline.

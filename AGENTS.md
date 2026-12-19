@@ -60,7 +60,8 @@ The owner usually just says "start the BU". Do this without asking:
 - **Hotspot rule** for files both lanes touch (listed at the end of `roadmap.md`, e.g.
   `src/app/settings_dialog.py`, `src/app/window.py`, `src/storage/database.py`, the docs):
   `git pull --rebase` immediately before editing, make the smallest edit (new method/card rather than
-  reshaping existing code), then commit and push immediately.
+  reshaping existing code), then commit and push immediately. New Settings card → new file in
+  `src/app/settings/`; new `MainWindow` feature → the matching mixin in `src/app/main_window/`.
 - **Schema migrations:** bump `SCHEMA_VERSION` and add the migration in a commit of its own, pushed
   right away, so the other lane builds on top of it instead of colliding.
 - **Rebase conflicts:** keep both sides. For docs (`devlog.md`, `current_state.md`, `features.md`,

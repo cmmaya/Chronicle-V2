@@ -243,8 +243,8 @@ Both lanes touch these. Follow the hotspot rule in `AGENTS.md` (pull right befor
 
 - `src/app/companion/*` (Phase P) — one view module per BU; the shell (`window.py`, `bridge.py`) changes only in BU223/BU224/BU229.
 - `src/summarization/templates.py`, `src/app/templates_dialog.py` (Phase S) — BU231 first; then one BU at a time per file.
-- `src/app/settings_dialog.py` — each BU adds its own card/page in its own method; never reformat other pages.
-- `src/app/window.py`, `src/app/start_session_popover.py` — add new methods; keep edits to existing ones minimal.
+- `src/app/settings_dialog.py` — dialog shell only since BU273. A new Settings card/page goes in a new module in `src/app/settings/` (an existing page's mixin there for a small addition); never reformat other pages.
+- `src/app/window.py`, `src/app/start_session_popover.py` — since BU273 `MainWindow` is a composition of mixins in `src/app/main_window/`; add new methods to the matching mixin (or a new one), keep edits to existing ones minimal.
 - `src/storage/database.py` — schema migrations: bump `SCHEMA_VERSION` in a commit of its own, pushed immediately.
 - `src/secrets.py`, `src/config.py`.
 - Docs: `docs/current_state.md`, `docs/devlog.md`, `docs/features.md`, `docs/build_plan/index.md`, this file.
