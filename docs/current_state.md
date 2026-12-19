@@ -2,6 +2,14 @@
 
 ## Execution Status
 
+- **BU269 — One preferences module with safe, atomic writes: Done (2026-12-19).**
+  `src/preferences.py` (`read`, `get`, `update`, `replace_all`, `path`) is the only
+  code that opens `preferences.json`. Writes hold a process-wide RLock, re-read and
+  merge, then temp file + fsync + `os.replace`. An unreadable existing file is never
+  overwritten: a `preferences.json.bad-<timestamp>` copy is kept and
+  `PreferencesError` raised. Window, setup wizard, Google auth, session manager,
+  action items, voiceprints, engines, screenshots, MCP server and `main.py` use it.
+  No visible change.
 - **BU202 — Detect meetings automatically: Done (owner check pending)
   (2026-12-14).** `src/app/meeting_detector.py`: Windows backend reads the mic
   CapabilityAccessManager store (`LastUsedTimeStop == 0`), skips Chronicle's own

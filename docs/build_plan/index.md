@@ -310,7 +310,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU266](BU266.md) | Auto-folder meetings and the "Last meetings" summary | Pending | BU247, BU246, BU231, BU234, BU190 | None |
 | [BU267](BU267.md) | Folders become Projects: documents, calendar assignment, overview | Pending (initial idea, re-plan at kickoff) | BU190, BU253, BU265, BU246 | None |
 | [BU268](BU268.md) | Faster, steerable auto-answer with concise answers | Pending | BU225, BU237, BU228, BU260 | None |
-| [BU269](BU269.md) | One preferences module with safe, atomic writes | In Progress (Lane A) | None | None |
+| [BU269](BU269.md) | One preferences module with safe, atomic writes | Done | None | None |
 | [BU270](BU270.md) | Shared AI completion and JSON-reply parsing | Pending | None | None |
 | [BU271](BU271.md) | Repo hygiene, dead code and silent errors | Pending | None | None |
 | [BU272](BU272.md) | Split window.py, part 1: helper classes and mixins | Pending | BU269 | None |

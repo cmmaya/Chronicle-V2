@@ -3074,3 +3074,14 @@ BU202 Linux backend (2026-12-14, owner request): `linux_mic_users` reads `pactl 
 source-outputs` (PulseAudio/PipeWire), skips corked streams, 1 s timeout, empty set when
 pactl is missing. Verified live: a Zoom call in Microsoft Edge shows as `msedge` → browser
 call. 18 BU202 tests pass. macOS stays in BU203.
+
+BU269 — One preferences module with safe, atomic writes (2026-12-19, Lane A): new
+`src/preferences.py` with a process-wide lock, merge-on-write, atomic write with
+fsync, and refuse-on-unreadable (keeps a `.bad-<timestamp>` copy, raises
+`PreferencesError`). Moved the readers/writers in window, setup wizard (drops
+`QSaveFile`), Google auth, session manager (`_store_preference` no longer writes
+`{}` + one key over a bad file), action items, voiceprints, engines, screenshot
+capture, MCP server and `main.py`. Note: `window._update_preferences` now treats a
+`None` value as "remove the key". `tests/test_bu269.py`: 6 tests; BU119 tests pass
+unchanged. Full suite (offscreen, `test_summary.py` ignored): 77 failed, the same
+77 as the pre-change baseline, so none are new.

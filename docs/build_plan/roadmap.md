@@ -55,7 +55,7 @@ Use this order for redesign work. BU239 and BU240 produce previews only. An owne
 
 None of these change behaviour. **BU269 fixes a rare risk of losing user settings: take it next in Lane A.**
 
-- [BU269](BU269.md) — One preferences module with safe, atomic writes (Lane A, 🟢). Pending.
+- [BU269](BU269.md) — One preferences module with safe, atomic writes (Lane A, 🟢). Done.
 - [BU271](BU271.md) — Repo hygiene, dead code and silent errors (Lane A, 🟢). Pending.
 - [BU272](BU272.md) — Split window.py, part 1 (Lane A, 🟢, **Solo on `window.py`**). Requires BU269.
 - [BU270](BU270.md) — Shared AI completion and JSON-reply parsing (Lane B, 🟢). Pending.
