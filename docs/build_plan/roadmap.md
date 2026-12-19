@@ -51,6 +51,18 @@ Use this order for redesign work. BU239 and BU240 produce previews only. An owne
   Pending; requires BU148, BU241 and BU248. Future attachments through the existing companion +;
   static mockups do not implement upload/attachment behaviour.
 
+## Tech-debt refactors (audit 2026-12-19, see `docs/tech_debt_audit.md`)
+
+None of these change behaviour. **BU269 fixes a rare risk of losing user settings: take it next in Lane A.**
+
+- [BU269](BU269.md) — One preferences module with safe, atomic writes (Lane A, 🟢). Pending.
+- [BU271](BU271.md) — Repo hygiene, dead code and silent errors (Lane A, 🟢). Pending.
+- [BU272](BU272.md) — Split window.py, part 1 (Lane A, 🟢, **Solo on `window.py`**). Requires BU269.
+- [BU270](BU270.md) — Shared AI completion and JSON-reply parsing (Lane B, 🟢). Pending.
+- [BU273](BU273.md) — Split window.py part 2 + Settings cards (Lane B, 🟢, **Solo on both files**). Requires BU272.
+- [BU274](BU274.md) — One styling system (Lane B, 🟡). Requires BU273.
+- [BU275](BU275.md) — Docs diet and code map (either lane, 🟢). Best after BU273.
+
 ## Phase P — PRIORITY: Companion window and new UI (owner decision, 2026-12-07)
 
 **Do this phase before anything else that is startable.** The app becomes companion-first: one small
