@@ -196,7 +196,7 @@ def test_actual_theme_renders(host, app):
     app.setStyleSheet(theme.app_wide_qss())
     o = overview(host, app)
     mode = os.environ['BU245_RENDER_MODE']
-    target = Path('src/app/workspace/validation/bu245-renders'); target.mkdir(parents=True, exist_ok=True)
+    target = Path('docs/validation/bu245-renders'); target.mkdir(parents=True, exist_ok=True)
     def capture(name):
         QTest.qWait(90); app.processEvents()
         pixmap = host.grab()

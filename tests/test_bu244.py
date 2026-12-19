@@ -249,7 +249,7 @@ def test_keyboard_open_does_not_change_capture(host, app):
 
 @pytest.mark.skipif(not os.environ.get('BU244_RENDER_MODE'), reason='Explicit startup theme render only')
 def test_render_explorer(host, app):
-    target = Path('src/app/workspace/validation/bu244-renders')
+    target = Path('docs/validation/bu244-renders')
     target.mkdir(parents=True, exist_ok=True)
     mode = os.environ['BU244_RENDER_MODE']
     app.setPalette(theme.app_palette())

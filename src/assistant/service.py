@@ -746,7 +746,7 @@ class AssistantAnswerService:
             if context and not context.startswith("(No relevant context"):
                 return context
         except Exception:
-            pass
+            logger.debug("Assistant context gathering step failed; skipping it", exc_info=True)
 
         # Fall back: unified RAG search, then legacy keyword search.
         try:
@@ -758,7 +758,7 @@ class AssistantAnswerService:
             if results and "error" not in results[0]:
                 return build_any_session_context(question, results)
         except Exception:
-            pass
+            logger.debug("Assistant context gathering step failed; skipping it", exc_info=True)
 
         if folder_id is not None:
             # The legacy search has no folder filter; say nothing rather than
@@ -795,12 +795,12 @@ class AssistantAnswerService:
                             from datetime import datetime
                             dt = datetime.fromtimestamp(s['start_time'])
                             start_time_str = f" ({dt.strftime('%Y-%m-%d %H:%M')})"
-                        except:
-                            pass
+                        except Exception:
+                            logger.debug("Assistant context gathering step failed; skipping it", exc_info=True)
                     parts.append(f"[{s.get('name', 'Untitled')}{start_time_str}]")
                 parts.append("")
         except Exception:
-            pass
+            logger.debug("Assistant context gathering step failed; skipping it", exc_info=True)
 
         # Search summaries
         try:
@@ -812,7 +812,7 @@ class AssistantAnswerService:
                         parts.append(f"[{s['session_name']}]: {s.get('content', '')[:500]}")
                 parts.append("")
         except Exception:
-            pass
+            logger.debug("Assistant context gathering step failed; skipping it", exc_info=True)
 
         # Search transcripts
         try:
@@ -824,7 +824,7 @@ class AssistantAnswerService:
                     parts.append(f"[{session_name}]: {t.get('text', '')[:300]}")
                 parts.append("")
         except Exception:
-            pass
+            logger.debug("Assistant context gathering step failed; skipping it", exc_info=True)
 
         if not parts:
             return "(No relevant context found in any session)"

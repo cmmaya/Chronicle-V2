@@ -204,7 +204,7 @@ def test_browsing_notes_and_companion_same_session_share_latest_edits(host, app)
 @pytest.mark.skipif(not os.environ.get('BU243_RENDER_MODE'), reason='Explicit startup theme render only')
 def test_render_workspace(host, app):
     mode = os.environ['BU243_RENDER_MODE']
-    target = Path('src/app/workspace/validation/bu243-renders')
+    target = Path('docs/validation/bu243-renders')
     target.mkdir(parents=True, exist_ok=True)
     app.setPalette(theme.app_palette())
     app.setStyleSheet(theme.app_wide_qss())

@@ -56,3 +56,4 @@ packaging/redist/
 # Google OAuth clients (BU130): bundled at build time / imported by the user
 google_oauth_client.json
 google_client.json
+.venv/

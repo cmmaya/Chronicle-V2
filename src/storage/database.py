@@ -266,27 +266,6 @@ class Database:
         self._shared_connection = None
         self._connected = False
 
-    def recreate_database(self) -> None:
-        """Delete and recreate the database from scratch.
-
-        WARNING: This will delete ALL data. Use reset_database() to keep
-        schema but delete data, or this method to start completely fresh.
-
-        Raises:
-            DatabaseError: If recreation fails
-        """
-        # Close existing connection if any
-        self.disconnect()
-
-        # Delete existing database file (and its WAL side files)
-        for suffix in ('', '-wal', '-shm'):
-            if os.path.exists(self.db_path + suffix):
-                os.remove(self.db_path + suffix)
-        self._schema_ready = False
-
-        # Reconnect (which will create fresh schema)
-        self.connect()
-
     def _initialize_schema(self, conn: sqlite3.Connection):
         try:
             cursor = conn.cursor()

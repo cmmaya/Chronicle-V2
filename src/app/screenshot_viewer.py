@@ -711,7 +711,7 @@ class ScreenshotViewer(QDialog):
             session = self._db.get_session(self._session_id) or {}
             self._session_start = session.get('start_time')
         except Exception:
-            pass
+            logger.debug("Screenshot viewer cleanup step failed", exc_info=True)
         # Transcripts / summaries may have arrived since the last look.
         self._session_flags.clear()
         self._apply_filter(keep_id)

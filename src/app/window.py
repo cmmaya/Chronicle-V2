@@ -6954,7 +6954,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             from ..rag.router import invalidate_profile_cache
             invalidate_profile_cache()
         except Exception:
-            pass
+            logger.debug("Could not invalidate RAG profile cache", exc_info=True)
 
     def _on_reindex_error(self, message: str):
         self._reindex_action.setEnabled(True)
@@ -8885,7 +8885,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
                 try:
                     dt = datetime.fromtimestamp(start_time)
                     display_text = f"{session_name} - {dt.strftime('%Y-%m-%d %H:%M')}"
-                except:
+                except Exception:
                     display_text = f"{session_name} (ID: {session_id})"
             else:
                 display_text = f"{session_name} (ID: {session_id})"
@@ -10218,7 +10218,7 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
             try:
                 self.session_manager.close()
             except Exception:
-                pass
+                logger.debug("Session manager close failed during shutdown", exc_info=True)
         
         event.accept()
         # The database is closed now: always exit, or a windowless copy stays
