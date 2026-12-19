@@ -226,13 +226,8 @@ def extract_action_items(db, session_id: int, call: Optional[Callable] = None,
 
 def load_preference(key: str, default=None):
     """One preference from preferences.json (for code without a window)."""
-    try:
-        from .. import paths
-        with open(paths.preferences_path(), "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-        return data.get(key, default) if isinstance(data, dict) else default
-    except (OSError, ValueError, ImportError):
-        return default
+    from .. import preferences
+    return preferences.get(key, default)
 
 
 def auto_extract_enabled() -> bool:

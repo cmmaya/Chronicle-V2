@@ -300,7 +300,8 @@ class ScreenshotCapture:
 
     def _save_image(self, image: QImage, label: str, suffix: str = "") -> Path:
         try:
-            prefs = json.loads(paths.preferences_path().read_text(encoding="utf-8"))
+            from .. import preferences
+            prefs = preferences.read()
             format_name = screenshot_format(prefs.get("screenshot_format", DEFAULT_FORMAT))
             quality = max(1, min(100, int(prefs.get("screenshot_quality", DEFAULT_QUALITY))))
         except (OSError, ValueError, AttributeError, TypeError, OverflowError):

@@ -20,13 +20,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QObject, QIODevice, QRunnable, QSaveFile, Qt, QThread, QThreadPool, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, Qt, QThread, QThreadPool, Signal, Slot
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar,
     QPushButton, QVBoxLayout, QWizard, QWizardPage,
 )
 
 from .. import hardware, model_manager, paths, secrets
+from .. import preferences as prefs_store
 from ..config import APP_VERSION
 from . import theme
 from .pixel_theme import app_qss
@@ -308,22 +309,11 @@ class LocationPage(QWizardPage):
 
 
 def _read_preferences() -> dict:
-    try:
-        preferences = json.loads(paths.preferences_path().read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    if not isinstance(preferences, dict):
-        raise ValueError("Expected a preferences object")
-    return preferences
+    return prefs_store.read()
 
 
 def _save_preferences(preferences: dict) -> None:
-    payload = json.dumps(preferences).encode("utf-8")
-    output = QSaveFile(str(paths.preferences_path()))
-    if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload):
-        raise OSError(output.errorString())
-    if not output.commit():
-        raise OSError(output.errorString())
+    prefs_store.replace_all(preferences)
 
 
 class _HardwareSignals(QObject):

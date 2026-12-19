@@ -49,13 +49,8 @@ Voices = Dict[int, Tuple[np.ndarray, float]]  # label -> (unit embedding, second
 
 def preferences() -> Tuple[bool, str]:
     """(remember voices?, strictness) from preferences.json; defaults: off, normal."""
-    try:
-        with open(paths.preferences_path(), "r", encoding="utf-8") as f:
-            prefs = json.load(f)
-    except (OSError, ValueError):
-        return False, DEFAULT_STRICTNESS
-    if not isinstance(prefs, dict):
-        return False, DEFAULT_STRICTNESS
+    from .. import preferences as prefs_store
+    prefs = prefs_store.read()
     strictness = prefs.get(STRICTNESS_PREF)
     return bool(prefs.get(ENABLED_PREF, False)), strictness if strictness in STRICTNESS else DEFAULT_STRICTNESS
 

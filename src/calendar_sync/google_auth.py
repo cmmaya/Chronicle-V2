@@ -36,7 +36,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
 
-from src import paths
+from src import paths, preferences
 from src import secrets as app_secrets
 
 logger = logging.getLogger(__name__)
@@ -192,35 +192,12 @@ def import_custom_client(path) -> OAuthClient:
 # ---------------------------------------------------------------- preferences
 
 def _read_prefs() -> dict:
-    path = paths.preferences_path()
-    try:
-        if path.is_file():
-            loaded = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                return loaded
-    except (OSError, ValueError) as exc:
-        logger.warning("Could not read preferences: %s", exc)
-    return {}
+    return preferences.read()
 
 
 def _update_prefs(**changes) -> None:
     """Set (or, for None, remove) keys in ``preferences.json``, atomically."""
-    prefs = _read_prefs()
-    for key, value in changes.items():
-        if value is None:
-            prefs.pop(key, None)
-        else:
-            prefs[key] = value
-    path = paths.preferences_path()
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".preferences-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(prefs, f)
-        os.replace(tmp, path)
-    except Exception:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
+    preferences.update(**changes)
 
 
 # ---------------------------------------------------------------- tokens

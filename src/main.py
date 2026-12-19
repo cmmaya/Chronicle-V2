@@ -262,14 +262,8 @@ def activate_saved_theme() -> str:
     import json
     from src.app import theme
 
-    prefs = {}
-    try:
-        path = paths.preferences_path()
-        if path.is_file():
-            with path.open("r", encoding="utf-8") as f:
-                prefs = json.load(f)
-    except Exception as exc:  # noqa: BLE001 - a bad file must not stop the app
-        logger.warning("Could not read the UI theme preference: %s", exc)
+    from src import preferences
+    prefs = preferences.read()
     return theme.activate(theme.read_preference(prefs))
 
 

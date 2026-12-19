@@ -11,7 +11,7 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Callable
 
-from .. import paths
+from .. import paths, preferences
 from ..storage import retention
 from ..storage.database import Database, SESSION_ORIGIN_TEXT, TRANSCRIPT_SOURCE_INSERTED
 from ..transcription.text_import import read_transcript_paragraphs
@@ -472,15 +472,7 @@ class SessionManager:
     @staticmethod
     def _store_preference(key: str, value: Any) -> None:
         try:
-            path = paths.preferences_path()
-            try:
-                with open(path, 'r') as f:
-                    prefs = json.load(f)
-            except (OSError, ValueError):
-                prefs = {}
-            prefs[key] = value
-            with open(path, 'w') as f:
-                json.dump(prefs, f, indent=2)
+            preferences.update(**{key: value})
         except OSError as e:
             logger.warning(f'Could not save {key}: {e}')
 
@@ -1182,11 +1174,7 @@ class SessionManager:
     @staticmethod
     def _audio_preference(key: str, default: Any) -> Any:
         """One value from preferences.json (the settings dialog writes it)."""
-        try:
-            with open(paths.preferences_path(), 'r') as f:
-                return json.load(f).get(key, default)
-        except (OSError, ValueError, AttributeError):
-            return default
+        return preferences.get(key, default)
 
     def compaction_enabled(self) -> bool:
         return bool(self._audio_preference('compress_audio_after_session', True))

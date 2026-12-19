@@ -34,7 +34,7 @@ from .action_items_dialog import ActionItemsDialog
 from .start_session_popover import StartSessionPopover, default_session_name
 from .pixel_theme import app_qss, asset_path
 from . import theme
-from .. import model_manager, paths
+from .. import model_manager, paths, preferences
 from .pixel_widgets import (
     PixelPanel, PixelSectionTitle, PixelButton, PixelToolButton, PixelScopePrompt,
     PixelFindBar, PixelCollapsibleSection, aligned_bubble, aligned_bubble_with_time,
@@ -2583,56 +2583,19 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
 
     def _get_preferences_path(self):
         """Get the path to the preferences file."""
-        return str(paths.preferences_path())
+        return str(preferences.path())
 
     def _read_preferences(self) -> dict:
         """Raw preferences dict from disk, or {} if there is nothing readable."""
-        import os, json
-        prefs_path = self._get_preferences_path()
-        if not prefs_path or not os.path.exists(prefs_path):
-            return {}
-        try:
-            with open(prefs_path, 'r') as f:
-                loaded = json.load(f)
-        except Exception as e:
-            # Every setting is about to fall back to its default; say so
-            # somewhere rather than starting over in silence (BU119).
-            logger.warning(f"Could not read {prefs_path} ({e}); using defaults")
-            return {}
-        if not isinstance(loaded, dict):
-            logger.warning(f"{prefs_path} is not a JSON object; using defaults")
-            return {}
-        return loaded
+        return preferences.read(self._get_preferences_path())
 
     def _write_preferences(self, prefs: dict) -> bool:
-        """Write the whole preferences dict, atomically (BU119).
-
-        Writes a temporary file beside the real one and renames it into place,
-        so an interrupted write cannot leave a half-written preferences.json -
-        which `_read_preferences` would have to discard, silently resetting
-        every setting the app has.
-        """
-        import os, json, tempfile
-        prefs_path = self._get_preferences_path()
-        if not prefs_path:
-            return False
-        directory = os.path.dirname(prefs_path) or '.'
-        tmp_path = None
+        """Write the whole preferences dict, atomically (BU119, BU269)."""
         try:
-            fd, tmp_path = tempfile.mkstemp(dir=directory, prefix='.preferences-', suffix='.tmp')
-            with os.fdopen(fd, 'w') as f:
-                json.dump(prefs, f)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp_path, prefs_path)
+            preferences.replace_all(prefs, self._get_preferences_path())
             return True
         except Exception as e:
             logger.error(f"Failed to save preferences: {e}")
-            if tmp_path and os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
             return False
 
     def _load_preferences(self):
@@ -2794,9 +2757,10 @@ class MainWindow(WorkspaceNavigation, QMainWindow):
 
     def _update_preferences(self, values: dict):
         """Merge ``values`` into preferences.json and write it back."""
-        prefs = self._read_preferences()
-        prefs.update(values)
-        self._write_preferences(prefs)
+        try:
+            preferences.update(self._get_preferences_path(), **values)
+        except Exception as e:
+            logger.error(f"Failed to save preferences: {e}")
 
     def _get_preference(self, key: str, default=None):
         """One preference value, or ``default`` when unset (BU171)."""

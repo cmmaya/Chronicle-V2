@@ -126,17 +126,8 @@ class ReadOnlyDatabase(Database):
 
 def load_settings(prefs_path: Optional[Path] = None) -> Dict[str, Any]:
     """Read the MCP preferences; a missing or broken file means 'off'."""
-    if prefs_path is None:
-        from .. import paths
-        prefs_path = paths.preferences_path()
-    prefs: Dict[str, Any] = {}
-    try:
-        with open(prefs_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            prefs = data
-    except (OSError, ValueError):
-        pass
+    from .. import preferences
+    prefs: Dict[str, Any] = preferences.read(prefs_path)
     tools = prefs.get(PREF_TOOLS)
     if isinstance(tools, list):
         tools = [t for t in tools if t in TOOL_DEFS]

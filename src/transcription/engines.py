@@ -55,10 +55,8 @@ def detect_transcript_language(text: str) -> str:
 
 
 def language_preference(key: str):
-    try:
-        return json.loads(paths.preferences_path().read_text(encoding="utf-8")).get(key)
-    except (OSError, ValueError, AttributeError):
-        return None
+    from .. import preferences
+    return preferences.get(key)
 
 
 class TranscriptText(str):
