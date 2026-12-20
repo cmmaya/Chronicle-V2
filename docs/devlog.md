@@ -3149,3 +3149,20 @@ still apply. `_AnswerModesCard` imports `SettingsDialog` lazily to avoid a cycle
 import the names they use; BU272 modules' unused imports were left as they were.
 `tests/test_bu273.py`: 26 tests. Full suite (offscreen, `test_summary.py` ignored): 59 failed,
 the same set as the baseline.
+
+## 2026-12-20 — BU274: One styling system
+Inventory: 1,289 hex literals in 33 `src/app` modules outside `theme.py` (142 distinct colours
+ignoring case; `ui_kit/editorial.py` had none). Token map: each distinct colour became a named
+`theme.PALETTE` token (hue family + lightness, e.g. `AMBER_200 = "#F6E0A6"`, letter suffix on
+clashes; `_LEGACY_ROLES` semantic role noted as a comment). The full map is the `PALETTE` class
+itself. Literals were rewritten mechanically with a tokenize-based script: whole-string literals
+→ `_C.NAME`; literals inside strings → f-strings with `{`/`}` escaped (same runtime text, so
+`.format`/`%` users are unaffected); comments/docstrings name the token. Values are the same
+classic colours, so `REMAP` still produces light/dark; only three lowercase literals
+(`#0066cc`, `#0078d4`, `#c9a227`) became uppercase. `pixel_theme.py` is now a thin QSS adapter over
+`theme` tokens. `tests/test_bu274.py` (4 tests) scans string/comment tokens for new literals.
+Outside Allowed Files (needed to keep tests green): `test_bu100.py`/`test_bu129.py` exec
+extracted `pixel_widgets` functions and now pass `_C` into that namespace; `test_bu223.py`'s
+companion-palette check also resolves `_C.NAME` tokens. No screenshots taken (headless session);
+before/after light/dark comparison is the owner check. Full suite (offscreen, `test_summary.py`
+ignored): 59 failed, the same set as the baseline.
