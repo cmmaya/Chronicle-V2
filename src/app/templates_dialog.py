@@ -1,5 +1,6 @@
 """Settings controls and editor for session summary templates."""
 
+from .theme import PALETTE as _C
 import logging
 from pathlib import Path
 
@@ -88,7 +89,7 @@ def _limited(edit, limit):
 
 def _word_counter(text, limit):
     words = len(text.split())
-    color = "#E06C6C" if words > limit else "#8EA7D8"
+    color = _C.RED_350 if words > limit else _C.BLUE_300
     return f'<span style="color:{color};">{words}/{limit} words</span>'
 
 
@@ -123,7 +124,7 @@ class SectionRow(QWidget):
             layout.addWidget(badge)
             rules = QLabel(f"Chronicle's rules: {BUILTIN_SECTION_HELP[section.kind]}")
             rules.setWordWrap(True)
-            rules.setStyleSheet("QLabel { color: #8EA7D8; }")
+            rules.setStyleSheet(f"QLabel {{ color: {_C.BLUE_300}; }}")
             layout.addWidget(rules, 4)
         else:
             self.instruction = QLineEdit(section.instruction)
@@ -248,7 +249,7 @@ class TemplateEditor(WorkspaceModal):
 
         self.problem = QLabel()
         self.problem.setWordWrap(True)
-        self.problem.setStyleSheet("QLabel { color: #E06C6C; }")
+        self.problem.setStyleSheet(f"QLabel {{ color: {_C.RED_350}; }}")
         layout.addWidget(self.problem)
 
         guidance_label = QLabel("Extra &guidance (optional), applied to the whole summary:")

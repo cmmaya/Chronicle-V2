@@ -1,4 +1,5 @@
 """MainWindow layout and workspace building methods, moved verbatim from src/app/window.py (BU273)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QStatusBar, QListWidget, QComboBox, QScrollArea, QGridLayout, QFrame, QAbstractItemView, QLineEdit, QCompleter, QToolButton, QBoxLayout, QSizePolicy, QStackedWidget,
 )
@@ -65,7 +66,7 @@ class WorkspaceMixin:
         # Explicit blue backdrop behind the three panels (was reading as black).
         backdrop.setObjectName("CentralBackdrop")
         backdrop.setAttribute(Qt.WA_StyledBackground, True)
-        backdrop.setStyleSheet("QWidget#CentralBackdrop { background: #0E2A6B; }")
+        backdrop.setStyleSheet(f"QWidget#CentralBackdrop {{ background: {_C.BLUE_750_A}; }}")
         self.setCentralWidget(backdrop)
         grip = PixelResizeFrame.GRIP
         backdrop_layout = QVBoxLayout(backdrop)
@@ -133,7 +134,7 @@ class WorkspaceMixin:
         divider = QWidget()
         divider.setFixedWidth(1)
         divider.setAttribute(Qt.WA_StyledBackground, True)
-        divider.setStyleSheet(theme.NATIVE_QSS + "QWidget { background: #262626; }")
+        divider.setStyleSheet(theme.NATIVE_QSS + f"QWidget {{ background: {_C.GREY_850_A}; }}")
         return divider
 
     def _layout_rows(self, layout):
@@ -152,7 +153,7 @@ class WorkspaceMixin:
         # Courier New, bold, 11pt, cream.
         panel.setStyleSheet(
             "QListWidget, QPushButton, QToolButton { font-family: 'Courier New';"
-            " font-size: 11pt; font-weight: 700; color: #FFF0BF; }"
+            f" font-size: 11pt; font-weight: 700; color: {_C.AMBER_150_C}; }}"
         )
         corporate = not theme.is_pixel()
         if corporate:
@@ -307,7 +308,7 @@ class WorkspaceMixin:
             rule = QWidget()
             rule.setFixedHeight(1)
             rule.setAttribute(Qt.WA_StyledBackground, True)
-            rule.setStyleSheet(theme.NATIVE_QSS + "QWidget { background: #262626; }")
+            rule.setStyleSheet(theme.NATIVE_QSS + f"QWidget {{ background: {_C.GREY_850_A}; }}")
             layout.addSpacing(6)
             layout.addWidget(rule)
             layout.addSpacing(4)
@@ -555,7 +556,7 @@ class WorkspaceMixin:
         self.session_search_button.setText("⌕")
         self.session_search_button.setToolTip("Show all sessions")
         self.session_search_button.clicked.connect(lambda: self._show_workspace("sessions"))
-        self.session_search_button.setStyleSheet("QToolButton { background: transparent; color: #071C4B; border: none; min-width: 46px; min-height: 46px; max-width: 50px; max-height: 50px; }")
+        self.session_search_button.setStyleSheet(f"QToolButton {{ background: transparent; color: {_C.BLUE_850_B}; border: none; min-width: 46px; min-height: 46px; max-width: 50px; max-height: 50px; }}")
         if not theme.is_pixel():
             self.session_search_button.setStyleSheet(
                 corporate_button_qss("ghost", "QToolButton", 34, padding="0px"))
@@ -584,7 +585,7 @@ class WorkspaceMixin:
         popup.setUniformItemSizes(True)
         popup.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         popup.setItemDelegate(SessionSuggestionDelegate(self.session_search_input, popup))
-        background, edge = ("#071D52", "#3E6B9B") if theme.is_pixel() else (
+        background, edge = (_C.BLUE_850_C, _C.SKY_550_B) if theme.is_pixel() else (
             theme.semantic("surface"), theme.semantic("workspace_edge")
         )
         popup.setStyleSheet(theme.NATIVE_QSS + f"""
@@ -620,7 +621,7 @@ class WorkspaceMixin:
         self._scope_label = QLabel("Scope: Any session")
         self._scope_label.setObjectName("ScopeLabel")
         self._scope_label.setAlignment(Qt.AlignCenter)
-        self._scope_label.setStyleSheet("color: #0078d4; font-weight: bold;")
+        self._scope_label.setStyleSheet(f"color: {_C.SKY_600_A}; font-weight: bold;")
         self._scope_label.setVisible(True)
         # "📄 N documents" (BU150): beside the label, only for a Specific
         # Session that has documents.
@@ -950,7 +951,7 @@ class WorkspaceMixin:
         caption = QLabel("Inserted Transcript")
         caption.setAlignment(alignment)
         caption.setStyleSheet(
-            "QLabel { color: #7E8FC2; background: transparent; border: none; }"
+            f"QLabel {{ color: {_C.BLUE_350}; background: transparent; border: none; }}"
         )
         font = QFont("Courier New")
         font.setPointSize(9)

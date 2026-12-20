@@ -1,5 +1,6 @@
 """Settings > Appearance, moved verbatim from settings_dialog.py (BU273)."""
 from __future__ import annotations
+from ..theme import PALETTE as _C
 from PySide6.QtCore import (
     QRectF, Qt, QTimer, Signal,
 )
@@ -25,12 +26,12 @@ class _ThemePreview(QWidget):
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         mapping = theme.REMAP[name]
         self._c = {key: QColor(mapping.get(value, value)) for key, value in {
-            "backdrop": "#0E2A6B", "panel": "#061946", "border": "#254D9C",
-            "button": "#274F9B", "button_border": "#3A67C7", "cream": "#F6E0A6",
-            "bubble": "#294F9D", "bubble_border": "#3765BD", "gold": "#FFE9A8",
+            "backdrop": _C.BLUE_750_A, "panel": _C.BLUE_850, "border": _C.BLUE_600,
+            "button": _C.BLUE_600_A, "button_border": _C.BLUE_500_A, "cream": _C.AMBER_200,
+            "bubble": _C.BLUE_600_B, "bubble_border": _C.BLUE_500, "gold": _C.AMBER_150_B,
         }.items()}
         self._c["brand"] = QColor(theme.ROLES[name]["brand"])
-        self._c["primary"] = QColor("#6E0258") if name == theme.SYNTHWAVE else self._c["button"]
+        self._c["primary"] = QColor(_C.PURPLE_800_A) if name == theme.SYNTHWAVE else self._c["button"]
         self._background = None
         image = theme._BACKGROUNDS.get(name)
         if image:
@@ -53,28 +54,28 @@ class _ThemePreview(QWidget):
 
         p.setRenderHint(QPainter.Antialiasing, True)
         w, h = self.width(), self.height()
-        p.fillRect(0, 0, w, h, QColor("#000000"))
+        p.fillRect(0, 0, w, h, QColor(_C.BLACK))
         side = right = max(34, w // 5)
-        hairline = QColor("#262626")
+        hairline = QColor(_C.GREY_850_A)
         p.fillRect(side, 0, 1, h, hairline)
         p.fillRect(w - right, 0, 1, h, hairline)
         # Sidebar: brand, three nav rows (the first hovered).
-        pill(8, 9, side - 26, 4, 2, QColor("#ECECEC"))
-        pill(6, 19, side - 12, 10, 3, QColor("#212121"))
+        pill(8, 9, side - 26, 4, 2, QColor(_C.GREY_050))
+        pill(6, 19, side - 12, 10, 3, QColor(_C.GREY_850))
         for i in range(3):
-            pill(10, 22 + i * 13, 5, 4, 1, QColor("#B4B4B4"))
-            pill(18, 22 + i * 13, side - 32, 4, 2, QColor("#8F8F8F"))
+            pill(10, 22 + i * 13, 5, 4, 1, QColor(_C.GREY_300))
+            pill(18, 22 + i * 13, side - 32, 4, 2, QColor(_C.GREY_450))
         # Centre: heading and input pill.
         mid_x, mid_w = side + 1, w - side - right - 1
-        pill(mid_x + mid_w * 0.3, h * 0.36, mid_w * 0.4, 5, 2.5, QColor("#ECECEC"))
-        pill(mid_x + 12, h * 0.5, mid_w - 24, 13, 6.5, QColor("#262626"),
-             QPen(QColor("#333333"), 1))
-        pill(mid_x + mid_w - 24, h * 0.5 + 2.5, 8, 8, 4, QColor("#F9F9F9"))
+        pill(mid_x + mid_w * 0.3, h * 0.36, mid_w * 0.4, 5, 2.5, QColor(_C.GREY_050))
+        pill(mid_x + 12, h * 0.5, mid_w - 24, 13, 6.5, QColor(_C.GREY_850_A),
+             QPen(QColor(_C.GREY_800), 1))
+        pill(mid_x + mid_w - 24, h * 0.5 + 2.5, 8, 8, 4, QColor(_C.GREY_000))
         # Transcripts: two grey bubbles.
         rx = w - right + 1
-        pill(rx + 6, 12, right - 22, 3, 1.5, QColor("#8F8F8F"))
-        pill(rx + 6, 22, right - 14, 24, 6, QColor("#1A1A1A"))
-        pill(rx + 6, 52, right - 14, 18, 6, QColor("#262626"))
+        pill(rx + 6, 12, right - 22, 3, 1.5, QColor(_C.GREY_450))
+        pill(rx + 6, 22, right - 14, 24, 6, QColor(_C.GREY_900_B))
+        pill(rx + 6, 52, right - 14, 18, 6, QColor(_C.GREY_850_A))
 
     def paintEvent(self, event):
         c = self._c
@@ -184,7 +185,7 @@ class _ThemeOption(QWidget):
         elif self.hasFocus():
             border, width = QColor(FOCUS), 2
         else:
-            border, width = theme.qcolor("#3A67C7"), 2
+            border, width = theme.qcolor(_C.BLUE_500_A), 2
         p.setPen(QPen(border, theme.pen_width(width)))
         p.setBrush(NAVY)
         p.drawPath(pixel_round_rect_path(1, 1, self.width() - 3, self.height() - 3, 7))

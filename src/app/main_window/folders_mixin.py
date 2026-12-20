@@ -1,4 +1,5 @@
 """MainWindow folders methods, moved verbatim from src/app/window.py (BU272)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, 
                                 QHBoxLayout, QPushButton, QLabel, QStatusBar,
                                 QMessageBox, QApplication, QListWidget, QGroupBox,
@@ -238,7 +239,7 @@ class FoldersMixin:
         color_btn.clicked.connect(pick_color)
         show_color()
         error = QLabel()
-        error.setStyleSheet("color: #FF6B5E;")
+        error.setStyleSheet(f"color: {_C.RED_300};")
         error.hide()
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
 
@@ -450,9 +451,9 @@ class FoldersMixin:
             chip.setCursor(Qt.PointingHandCursor)
             chip.setFocusPolicy(Qt.NoFocus)
             chip.setStyleSheet(
-                "QToolButton { color: #FFE9A8; background: transparent; border: 1px solid #3A67C7;"
+                f"QToolButton {{ color: {_C.AMBER_150_B}; background: transparent; border: 1px solid {_C.BLUE_500_A};"
                 " border-radius: 4px; padding: 0px 5px; font-size: 8pt; }"
-                "QToolButton:hover { background: #274F9B; }")
+                f"QToolButton:hover {{ background: {_C.BLUE_600_A}; }}")
             chip.clicked.connect(lambda _checked=False, t=tag: on_click(t))
             row.addWidget(chip)
         row.addStretch(1)

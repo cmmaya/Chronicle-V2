@@ -1,4 +1,5 @@
 """MainWindow transcript methods, moved verbatim from src/app/window.py (BU272)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, 
                                 QHBoxLayout, QPushButton, QLabel, QStatusBar,
                                 QMessageBox, QApplication, QListWidget, QGroupBox,
@@ -263,20 +264,20 @@ class TranscriptMixin:
         
         # Create the menu if it doesn't exist
         menu = QMenu(self.transcript_filter_button)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #071D52;
-                border: 2px solid #3E6B9B;
-                color: #FFFFFF;
+        menu.setStyleSheet(f"""
+            QMenu {{
+                background-color: {_C.BLUE_850_C};
+                border: 2px solid {_C.SKY_550_B};
+                color: {_C.WHITE_A};
                 padding: 4px;
-            }
-            QMenu::item:selected {
-                background-color: #3E6B9B;
-            }
-            QMenu::indicator {
+            }}
+            QMenu::item:selected {{
+                background-color: {_C.SKY_550_B};
+            }}
+            QMenu::indicator {{
                 width: 14px;
                 height: 14px;
-            }
+            }}
         """)
         
         self._add_filter_actions(menu, self._transcription_filter_combo, self._transcription_filter)
@@ -476,8 +477,8 @@ class TranscriptMixin:
         button.setToolTip(label)
         button.setAccessibleName(label)
         button.setFocusPolicy(Qt.StrongFocus)
-        color = theme.hex("#BFD2FF") if theme.is_pixel() else theme.semantic("focus")
-        hover = theme.hex("#274F9B") if theme.is_pixel() else theme.semantic("hover")
+        color = theme.hex(_C.BLUE_150) if theme.is_pixel() else theme.semantic("focus")
+        hover = theme.hex(_C.BLUE_600_A) if theme.is_pixel() else theme.semantic("hover")
         button.setStyleSheet(theme.NATIVE_QSS + f"""
             QToolButton#TranscriptPlayTimestamp {{
                 color: {color}; background: transparent; border: 1px solid transparent;

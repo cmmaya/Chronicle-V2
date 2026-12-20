@@ -1,4 +1,5 @@
 """MainWindow All Sessions browser methods, moved verbatim from src/app/window.py (BU273)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QApplication, QScrollArea, QLineEdit, QInputDialog, QButtonGroup, QProgressBar,
 )
@@ -29,63 +30,63 @@ class AllSessionsMixin:
     # ------------------------------------------------------------------
     # "All Sessions" browser window
     # ------------------------------------------------------------------
-    _ALL_SESSIONS_MENU_QSS = """
-        QMenu {
-            background-color: #071D52;
-            border: 2px solid #3A67C7;
-            color: #FFF0BF;
+    _ALL_SESSIONS_MENU_QSS = f"""
+        QMenu {{
+            background-color: {_C.BLUE_850_C};
+            border: 2px solid {_C.BLUE_500_A};
+            color: {_C.AMBER_150_C};
             padding: 5px;
             font-family: "Courier New";
             font-size: 13px;
-        }
-        QMenu::item { padding: 6px 24px 6px 14px; border-radius: 4px; }
-        QMenu::item:selected { background-color: #315DB1; }
-        QMenu::item:disabled { color: #5E75A8; }
-        QMenu::separator { height: 1px; background: #254D9C; margin: 5px 6px; }
+        }}
+        QMenu::item {{ padding: 6px 24px 6px 14px; border-radius: 4px; }}
+        QMenu::item:selected {{ background-color: {_C.BLUE_550}; }}
+        QMenu::item:disabled {{ color: {_C.BLUE_500_C}; }}
+        QMenu::separator {{ height: 1px; background: {_C.BLUE_600}; margin: 5px 6px; }}
     """
 
-    _ALL_SESSIONS_DIALOG_QSS = """
-        QDialog#AllSessionsDialog { background: #061946; }
-        QLabel#AllSessionsMuted {
-            color: #8EA7D8; font-family: "Courier New"; font-size: 9pt;
-        }
-        QProgressBar#AllSessionsProgress {
-            background: #071D52; border: 2px solid #254D9C; border-radius: 5px;
-        }
-        QProgressBar#AllSessionsProgress::chunk { background: #E37C25; border-radius: 2px; }
-        QLineEdit#AllSessionsFilter {
+    _ALL_SESSIONS_DIALOG_QSS = f"""
+        QDialog#AllSessionsDialog {{ background: {_C.BLUE_850}; }}
+        QLabel#AllSessionsMuted {{
+            color: {_C.BLUE_300}; font-family: "Courier New"; font-size: 9pt;
+        }}
+        QProgressBar#AllSessionsProgress {{
+            background: {_C.BLUE_850_C}; border: 2px solid {_C.BLUE_600}; border-radius: 5px;
+        }}
+        QProgressBar#AllSessionsProgress::chunk {{ background: {_C.ORANGE_500}; border-radius: 2px; }}
+        QLineEdit#AllSessionsFilter {{
             border-radius: 6px;
             padding: 5px 10px;
             min-height: 22px;
             font-family: "Courier New";
             font-size: 10pt;
             font-weight: 700;
-        }
-        QLineEdit#AllSessionsFilter:focus { border: 2px solid #FFEFC1; }
+        }}
+        QLineEdit#AllSessionsFilter:focus {{ border: 2px solid {_C.AMBER_100}; }}
         QPushButton#AllSessionsUpload, QPushButton#AllSessionsUploadTranscript,
-        QPushButton#AllSessionsClose {
+        QPushButton#AllSessionsClose {{
             border-radius: 5px;
             padding: 0px 16px;
             font-family: "Courier New";
             font-size: 9.5pt;
             font-weight: 700;
-        }
-        QPushButton#AllSessionsUpload, QPushButton#AllSessionsUploadTranscript {
-            color: #071846;
-            background: #E37C25;
-            border: 2px solid #F4A25C;
-        }
+        }}
+        QPushButton#AllSessionsUpload, QPushButton#AllSessionsUploadTranscript {{
+            color: {_C.BLUE_850_A};
+            background: {_C.ORANGE_500};
+            border: 2px solid {_C.ORANGE_350};
+        }}
         QPushButton#AllSessionsUpload:hover,
-        QPushButton#AllSessionsUploadTranscript:hover { background: #EE8C38; }
+        QPushButton#AllSessionsUploadTranscript:hover {{ background: {_C.ORANGE_400}; }}
         QPushButton#AllSessionsUpload:pressed,
-        QPushButton#AllSessionsUploadTranscript:pressed { background: #C8661A; border-color: #E37C25; }
-        QPushButton#AllSessionsClose {
-            color: #FFF0BF;
+        QPushButton#AllSessionsUploadTranscript:pressed {{ background: {_C.ORANGE_550}; border-color: {_C.ORANGE_500}; }}
+        QPushButton#AllSessionsClose {{
+            color: {_C.AMBER_150_C};
             background: transparent;
-            border: 2px solid #3A67C7;
-        }
-        QPushButton#AllSessionsClose:hover { background: #274F9B; }
-        QPushButton#AllSessionsClose:pressed { background: #1E3F82; }
+            border: 2px solid {_C.BLUE_500_A};
+        }}
+        QPushButton#AllSessionsClose:hover {{ background: {_C.BLUE_600_A}; }}
+        QPushButton#AllSessionsClose:pressed {{ background: {_C.BLUE_700_B}; }}
     """
 
     # (key, label) for the segmented filter above the card list.
@@ -419,7 +420,7 @@ class AllSessionsMixin:
             if len(visible) != total:
                 counts = f"{len(visible)} of {counts}"
             if live:
-                dot = "#FF6B5E" if live[1] == 'recording' else "#F2B84B"
+                dot = _C.RED_300 if live[1] == 'recording' else _C.ORANGE_400_A
                 word = "recording" if live[1] == 'recording' else "paused"
                 counts += f'  ·  <span style="color:{dot};">●</span> 1 {word}'
             count_label.setText(counts)

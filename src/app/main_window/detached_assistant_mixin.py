@@ -1,4 +1,5 @@
 """MainWindow detached assistant window methods, moved verbatim from src/app/window.py (BU273)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QListWidget, QGroupBox, QComboBox, QScrollArea, QTextEdit, QFrame, QAbstractItemView,
 )
@@ -63,20 +64,20 @@ class DetachedAssistantMixin:
         
         # Style based on role
         if role == 'user':
-            bubble_frame.setStyleSheet("""
-                QFrame {
-                    background-color: #E3F2FD;
+            bubble_frame.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {_C.SKY_050};
                     border-radius: 10px;
-                    border: 1px solid #90CAF9;
-                }
+                    border: 1px solid {_C.SKY_250_A};
+                }}
             """)
         else:
-            bubble_frame.setStyleSheet("""
-                QFrame {
-                    background-color: #E8F5E9;
+            bubble_frame.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {_C.GREEN_050};
                     border-radius: 10px;
-                    border: 1px solid #A5D6A7;
-                }
+                    border: 1px solid {_C.GREEN_250_B};
+                }}
             """)
         
         # Add to layout (before the stretch)
@@ -116,7 +117,7 @@ class DetachedAssistantMixin:
         frame = QFrame()
         frame.setFrameShape(QFrame.StyledPanel)
         frame.setStyleSheet(
-            "QFrame { background-color: #E3F2FD; border-radius: 10px; border: 1px solid #90CAF9; }"
+            f"QFrame {{ background-color: {_C.SKY_050}; border-radius: 10px; border: 1px solid {_C.SKY_250_A}; }}"
         )
         v = QVBoxLayout(frame)
         v.setContentsMargins(10, 8, 10, 8)
@@ -139,7 +140,7 @@ class DetachedAssistantMixin:
         other_btn = QPushButton("Choose another session")
         other_btn.setFlat(True)
         other_btn.setStyleSheet(
-            "QPushButton { color: #1565C0; background: transparent; border: none;"
+            f"QPushButton {{ color: {_C.SKY_600_B}; background: transparent; border: none;"
             " text-align: left; padding: 0; text-decoration: underline; }"
         )
         other_btn.setVisible(bool(candidates))

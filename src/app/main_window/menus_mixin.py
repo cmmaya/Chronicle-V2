@@ -1,4 +1,5 @@
 """MainWindow app menu, logs and window actions methods, moved verbatim from src/app/window.py (BU273)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import QPushButton, QApplication
 from PySide6.QtCore import Qt
 from .. import theme
@@ -59,9 +60,9 @@ class MenusMixin:
         log_label.setFlat(True)
 
         # Mismo estilo: Courier New 10pt bold
-        log_label.setStyleSheet("""
-            QPushButton#AppLogMessage {
-                color: #FFF0BF;
+        log_label.setStyleSheet(f"""
+            QPushButton#AppLogMessage {{
+                color: {_C.AMBER_150_C};
                 background: transparent;
                 border: none;
                 text-align: left;
@@ -69,21 +70,21 @@ class MenusMixin:
                 font-family: 'Courier New';
                 font-size: 10pt;
                 font-weight: bold;
-            }
-            QPushButton#AppLogMessage:hover {
+            }}
+            QPushButton#AppLogMessage:hover {{
                 background: transparent;
-            }
-            QPushButton#AppLogMessage:pressed {
+            }}
+            QPushButton#AppLogMessage:pressed {{
                 background: transparent;
-            }
+            }}
         """)
         if not theme.is_pixel():
-            log_label.setStyleSheet(theme.NATIVE_QSS + """
-                QPushButton#AppLogMessage {
-                    color: #8F8F8F; background: transparent; border: none;
+            log_label.setStyleSheet(theme.NATIVE_QSS + f"""
+                QPushButton#AppLogMessage {{
+                    color: {_C.GREY_450}; background: transparent; border: none;
                     text-align: left; padding: 0px 4px; font-size: 12px; font-weight: 400;
-                }
-                QPushButton#AppLogMessage:hover { color: #B4B4B4; }
+                }}
+                QPushButton#AppLogMessage:hover {{ color: {_C.GREY_300}; }}
             """)
 
         # Make it clickable to hide

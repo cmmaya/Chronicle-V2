@@ -7,6 +7,7 @@ filmstrip, and actions to generate AI context, open the file's folder, or
 delete a screenshot. A search box filters screenshots by their visible text,
 in this session or across all sessions (BU110).
 """
+from .theme import PALETTE as _C
 import logging
 import os
 import subprocess
@@ -216,7 +217,7 @@ class _ImageStage(QGraphicsView):
         self._item.setTransformationMode(Qt.SmoothTransformation)
         self._scene.addItem(self._item)
         self._message = self._scene.addText("")
-        self._message.setDefaultTextColor(theme.qcolor("#8EA7D8"))
+        self._message.setDefaultTextColor(theme.qcolor(_C.BLUE_300))
         message_font = QFont("Courier New")
         message_font.setPointSize(11)
         self._message.setFont(message_font)
@@ -228,11 +229,11 @@ class _ImageStage(QGraphicsView):
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
-        self.setBackgroundBrush(QBrush(theme.qcolor("#071D52")))
+        self.setBackgroundBrush(QBrush(theme.qcolor(_C.BLUE_850_C)))
         self.setFrameShape(QFrame.NoFrame)
         self.setStyleSheet(
-            "QGraphicsView { border: 2px solid #254D9C; border-radius: 6px;"
-            " background: #071D52; }"
+            f"QGraphicsView {{ border: 2px solid {_C.BLUE_600}; border-radius: 6px;"
+            f" background: {_C.BLUE_850_C}; }}"
         )
         self.setMinimumSize(320, 220)
 
@@ -316,14 +317,14 @@ class _FullscreenImage(QWidget):
     def __init__(self, viewer: QWidget):
         super().__init__(viewer, Qt.Window | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
-        self.setStyleSheet("background: #030C24;")
+        self.setStyleSheet(f"background: {_C.BLUE_900};")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 8)
         layout.setSpacing(6)
         self.stage = _ImageStage()
-        self.stage.setBackgroundBrush(QBrush(theme.qcolor("#030C24")))
-        self.stage.setStyleSheet("QGraphicsView { border: none; background: #030C24; }")
+        self.stage.setBackgroundBrush(QBrush(theme.qcolor(_C.BLUE_900)))
+        self.stage.setStyleSheet(f"QGraphicsView {{ border: none; background: {_C.BLUE_900}; }}")
         self.stage.double_clicked.connect(self.close)
         self.stage.prev_button.clicked.connect(lambda: self.navigate.emit(-1))
         self.stage.next_button.clicked.connect(lambda: self.navigate.emit(1))
@@ -331,7 +332,7 @@ class _FullscreenImage(QWidget):
 
         self.caption = QLabel("")
         self.caption.setAlignment(Qt.AlignCenter)
-        self.caption.setStyleSheet(_qss("#8EA7D8", 10))
+        self.caption.setStyleSheet(_qss(_C.BLUE_300, 10))
         layout.addWidget(self.caption, 0)
 
         bindings = (
@@ -396,7 +397,7 @@ class ScreenshotViewer(QDialog):
         self._search_timer.timeout.connect(lambda: self._apply_filter())
 
         self.setWindowTitle(f"Screenshots - {session_name}")
-        self.setStyleSheet("QDialog { background: #061946; }")
+        self.setStyleSheet(f"QDialog {{ background: {_C.BLUE_850}; }}")
         self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
         self.setWindowFlag(Qt.WindowMinimizeButtonHint, True)
         self.setSizeGripEnabled(True)
@@ -433,11 +434,11 @@ class ScreenshotViewer(QDialog):
         self.zoom_label = QLabel("100%")
         self.zoom_label.setFixedWidth(52)
         self.zoom_label.setAlignment(Qt.AlignCenter)
-        self.zoom_label.setStyleSheet(_qss("#8EA7D8", 9))
+        self.zoom_label.setStyleSheet(_qss(_C.BLUE_300, 9))
         self.counter_label = QLabel("0 / 0")
         self.counter_label.setMinimumWidth(70)
         self.counter_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.counter_label.setStyleSheet(_qss("#FFE9A8", 10, bold=True))
+        self.counter_label.setStyleSheet(_qss(_C.AMBER_150_B, 10, bold=True))
         self.help_button = pixel_mini_button("?", "How to use this window (F1)", width=34)
         self.help_button.clicked.connect(self.show_help)
         for widget in (self.zoom_out_button, self.fit_button, self.zoom_in_button,
@@ -448,17 +449,17 @@ class ScreenshotViewer(QDialog):
         # Session name + meta row for the selected screenshot.
         self.name_label = QLabel(self._session_name)
         self.name_label.setWordWrap(True)
-        self.name_label.setStyleSheet(_qss("#FFF0BF", 13, bold=True))
+        self.name_label.setStyleSheet(_qss(_C.AMBER_150_C, 13, bold=True))
         layout.addWidget(self.name_label)
 
         meta_row = QHBoxLayout()
         meta_row.setSpacing(10)
         self.meta_label = QLabel("")
-        self.meta_label.setStyleSheet(_qss("#8EA7D8", 10))
+        self.meta_label.setStyleSheet(_qss(_C.BLUE_300, 10))
         self.id_badge = QLabel("")
         self.id_badge.setStyleSheet(_qss(
-            "#071846", 9, bold=True,
-            extra="background: #F6E0A6; border: 2px solid #FFEFC1;"
+            _C.BLUE_850_A, 9, bold=True,
+            extra=f"background: {_C.AMBER_200}; border: 2px solid {_C.AMBER_100};"
                   " border-radius: 8px; padding: 1px 8px;"
         ))
         self.state_chip = PixelStatusChip("AI context")
@@ -475,7 +476,7 @@ class ScreenshotViewer(QDialog):
         self.splitter = QSplitter(Qt.Horizontal)
         self.splitter.setChildrenCollapsible(False)
         self.splitter.setHandleWidth(6)
-        self.splitter.setStyleSheet("QSplitter::handle { background: #1E3F82; }")
+        self.splitter.setStyleSheet(f"QSplitter::handle {{ background: {_C.BLUE_700_B}; }}")
 
         self.stage = _ImageStage()
         self.stage.zoom_changed.connect(
@@ -507,18 +508,18 @@ class ScreenshotViewer(QDialog):
         self.filmstrip.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.filmstrip.setFixedHeight(THUMB_SIZE.height() + 58)
         self.filmstrip.setStyleSheet(
-            """
-            QListWidget {
-                background: #071D52; border: 2px solid #254D9C; border-radius: 6px;
-                color: #8EA7D8; font-family: 'Courier New'; font-size: 8pt;
-            }
-            QListWidget::item {
+            f"""
+            QListWidget {{
+                background: {_C.BLUE_850_C}; border: 2px solid {_C.BLUE_600}; border-radius: 6px;
+                color: {_C.BLUE_300}; font-family: 'Courier New'; font-size: 8pt;
+            }}
+            QListWidget::item {{
                 border: 2px solid transparent; border-radius: 4px; padding: 3px;
-            }
-            QListWidget::item:hover { background: #0B2762; }
-            QListWidget::item:selected {
-                background: #12306E; border: 2px solid #F6E0A6; color: #FFF0BF;
-            }
+            }}
+            QListWidget::item:hover {{ background: {_C.BLUE_800_B}; }}
+            QListWidget::item:selected {{
+                background: {_C.BLUE_750_D}; border: 2px solid {_C.AMBER_200}; color: {_C.AMBER_150_C};
+            }}
             """
         )
         self.filmstrip.currentRowChanged.connect(self._on_filmstrip_row)
@@ -558,9 +559,9 @@ class ScreenshotViewer(QDialog):
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setMinimumHeight(34)
         self.search_input.setStyleSheet(
-            "QLineEdit { color: #FFF0BF; background: #071D52; border: 2px solid #3A67C7;"
+            f"QLineEdit {{ color: {_C.AMBER_150_C}; background: {_C.BLUE_850_C}; border: 2px solid {_C.BLUE_500_A};"
             " border-radius: 6px; padding: 2px 8px; font-family: 'Courier New'; font-size: 10pt; }"
-            "QLineEdit:focus { border-color: #F6E0A6; }"
+            f"QLineEdit:focus {{ border-color: {_C.AMBER_200}; }}"
         )
         self.search_input.textChanged.connect(lambda _text: self._search_timer.start())
         self.search_input.returnPressed.connect(lambda: self.next_match(1))
@@ -580,7 +581,7 @@ class ScreenshotViewer(QDialog):
         self.match_label = QLabel("")
         self.match_label.setMinimumWidth(96)
         self.match_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.match_label.setStyleSheet(_qss("#8EA7D8", 9))
+        self.match_label.setStyleSheet(_qss(_C.BLUE_300, 9))
         row.addWidget(self.match_label, 0)
         return row
 
@@ -590,7 +591,7 @@ class ScreenshotViewer(QDialog):
         hint_layout.setContentsMargins(2, 0, 0, 0)
         hint_layout.setSpacing(8)
         self.search_hint_label = QLabel("")
-        self.search_hint_label.setStyleSheet(_qss("#8EA7D8", 9))
+        self.search_hint_label.setStyleSheet(_qss(_C.BLUE_300, 9))
         self.search_hint_button = pixel_mini_button(
             "Generate missing", "Describe them with AI so they become searchable",
             width=190, height=28,
@@ -636,8 +637,8 @@ class ScreenshotViewer(QDialog):
         self.description_editor.setPlaceholderText("Describe this screenshot…")
         self.description_editor.setFixedHeight(84)
         self.description_editor.setStyleSheet(
-            "QPlainTextEdit { color: #FFF0BF; background: #071D52;"
-            " border: 2px solid #3A67C7; border-radius: 5px;"
+            f"QPlainTextEdit {{ color: {_C.AMBER_150_C}; background: {_C.BLUE_850_C};"
+            f" border: 2px solid {_C.BLUE_500_A}; border-radius: 5px;"
             " font-family: 'Courier New'; font-size: 10pt; }"
         )
         self.description_editor.setVisible(False)
@@ -787,7 +788,7 @@ class ScreenshotViewer(QDialog):
         self.filmstrip.blockSignals(True)
         self.filmstrip.clear()
         placeholder = QPixmap(THUMB_SIZE)
-        placeholder.fill(theme.qcolor("#0B2762"))
+        placeholder.fill(theme.qcolor(_C.BLUE_800_B))
         for row in self._rows:
             thumb = self._thumbs.get(row.get('filepath', ''))
             item = QListWidgetItem(_thumb_icon(thumb if thumb is not None else placeholder),
@@ -1198,7 +1199,7 @@ class ScreenshotViewer(QDialog):
         """Explain every button, key and label of this window (? / F1)."""
         dialog = QDialog(self)
         dialog.setWindowTitle("Screenshots - Help")
-        dialog.setStyleSheet("QDialog { background: #061946; }")
+        dialog.setStyleSheet(f"QDialog {{ background: {_C.BLUE_850}; }}")
         dialog.setSizeGripEnabled(True)
         dialog.resize(600, 680)
 
@@ -1213,7 +1214,7 @@ class ScreenshotViewer(QDialog):
         layout.addWidget(PixelSectionTitle("HOW TO USE THIS WINDOW"))
         intro = QLabel("Click a section title to open or close it.")
         intro.setWordWrap(True)
-        intro.setStyleSheet(_qss("#8EA7D8", 10))
+        intro.setStyleSheet(_qss(_C.BLUE_300, 10))
         layout.addWidget(intro)
 
         scroll = QScrollArea()

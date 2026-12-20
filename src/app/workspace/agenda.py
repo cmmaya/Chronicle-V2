@@ -3,6 +3,7 @@
 Widgets only read the calendar cache and SQLite; fetching happens in the
 calendar cache's background thread, so nothing here blocks the UI.
 """
+from ..theme import PALETTE as _C
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -37,10 +38,10 @@ def _clock(moment: datetime, zone) -> str:
 # Up next cards take these colours in display order: blue, green, magenta, red.
 # (light fill, dark-theme fill, accent used for the shadow)
 CARD_COLORS = (
-    ('#C9E3FF', '#1F3B5E', '#2F6FC0'),
-    ('#CDEFD3', '#1F4A2D', '#2F8A4A'),
-    ('#F4CDEB', '#4B2446', '#B03C9A'),
-    ('#FFCFCA', '#5A2724', '#C8463C'),
+    (_C.SKY_100, _C.SKY_750, _C.SKY_550),
+    (_C.GREEN_150_A, _C.GREEN_800, _C.GREEN_650),
+    (_C.PURPLE_100, _C.PURPLE_800, _C.PURPLE_550),
+    (_C.RED_100, _C.RED_750, _C.RED_500),
 )
 
 
@@ -503,7 +504,7 @@ class ReminderBanner(QFrame):
         self.host = host
         self.item: Optional[model.AgendaItem] = None
         self.setObjectName('CalendarReminder')
-        self.setStyleSheet('QFrame#CalendarReminder { border: 1px solid #c9a227; border-radius: 8px; }')
+        self.setStyleSheet(f'QFrame#CalendarReminder {{ border: 1px solid {_C.AMBER_550}; border-radius: 8px; }}')
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 4, 6, 4)
         self.message = QLabel()

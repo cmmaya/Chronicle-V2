@@ -9,6 +9,7 @@ runs on the UI thread.
 """
 from __future__ import annotations
 
+from .theme import PALETTE as _C
 import logging
 from datetime import date, datetime, timedelta
 from typing import Callable, Optional
@@ -272,7 +273,7 @@ class ActionItemsDialog(QDialog):
 
     def _say(self, text: str, error: bool = False):
         self.status.setText(text)
-        self.status.setStyleSheet("color: #FF8A7A;" if error else "")
+        self.status.setStyleSheet(f"color: {_C.RED_250};" if error else "")
         self.status.setVisible(bool(text))
 
     # -- actions --------------------------------------------------------------

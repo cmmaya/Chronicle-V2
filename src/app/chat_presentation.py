@@ -1,4 +1,5 @@
 """Editorial chat rendering and the opt-in transcript evidence convention."""
+from .theme import PALETTE as _C
 from html import escape
 from functools import lru_cache
 import base64
@@ -54,8 +55,8 @@ def _pill_image(tag: str, background: str, foreground: str, family: str):
 
 
 def _tag_html(tag: str, link_times: bool) -> str:
-    colors = ("#173D2C", "#CBF2D7") if theme.is_pixel() or theme.active() == theme.DARK else (
-        "#E2F1E6", "#23573B")
+    colors = (_C.TEAL_850_A, _C.GREEN_150) if theme.is_pixel() or theme.active() == theme.DARK else (
+        _C.GREEN_100_A, _C.GREEN_750_A)
     encoded, width, height = _pill_image(tag, *colors, theme.font_family())
     # Keep the literal timestamp as alt/title text for accessibility.
     body = (f'<img src="data:image/png;base64,{encoded}" width="{width}" height="{height}" '

@@ -13,6 +13,8 @@ Views are found by name (views.VIEW_NAMES) and reached through
 """
 from __future__ import annotations
 
+from ..theme import PALETTE as _C
+
 import logging
 from datetime import datetime
 from typing import Dict, Optional
@@ -42,150 +44,150 @@ IDLE_DETAIL = "Notes, the transcript and chat about the session appear here whil
 
 # Everything below uses the classic palette; theme.remap() repaints it for the
 # active theme, so no colour here is theme-specific.
-_QSS = """
-QWidget#CompanionBackdrop { background: #0E2A6B; }
+_QSS = f"""
+QWidget#CompanionBackdrop {{ background: {_C.BLUE_750_A}; }}
 
-QPushButton#CompanionStart {
-    color: #FFF0BF;
-    background: #274F9B;
-    border: 2px solid #3A67C7;
+QPushButton#CompanionStart {{
+    color: {_C.AMBER_150_C};
+    background: {_C.BLUE_600_A};
+    border: 2px solid {_C.BLUE_500_A};
     border-radius: 7px;
     padding: 0px 12px 0px 8px;
     font-family: "Courier New";
     font-size: 14px;
     font-weight: 700;
-}
-QPushButton#CompanionStart:hover { background: #315DB1; border-color: #4A78D8; }
-QPushButton#CompanionStart:pressed { background: #1E3F82; }
-QPushButton#CompanionStart[live="true"] {
-    color: #FFD9D3;
-    background: #3A1430;
-    border: 2px solid #FF6B5E;
-}
-QPushButton#CompanionStart[live="true"]:hover { background: #7A3434; }
+}}
+QPushButton#CompanionStart:hover {{ background: {_C.BLUE_550}; border-color: {_C.BLUE_450}; }}
+QPushButton#CompanionStart:pressed {{ background: {_C.BLUE_700_B}; }}
+QPushButton#CompanionStart[live="true"] {{
+    color: {_C.RED_100_A};
+    background: {_C.PURPLE_850};
+    border: 2px solid {_C.RED_300};
+}}
+QPushButton#CompanionStart[live="true"]:hover {{ background: {_C.RED_650}; }}
 
-QToolButton#CompanionTopButton {
+QToolButton#CompanionTopButton {{
     background: transparent;
     border: 2px solid transparent;
     border-radius: 7px;
     padding: 3px;
-}
-QToolButton#CompanionTopButton:hover { background: #274F9B; border-color: #3A67C7; }
-QToolButton#CompanionTopButton:checked { background: #274F9B; border-color: #FFE9A8; }
+}}
+QToolButton#CompanionTopButton:hover {{ background: {_C.BLUE_600_A}; border-color: {_C.BLUE_500_A}; }}
+QToolButton#CompanionTopButton:checked {{ background: {_C.BLUE_600_A}; border-color: {_C.AMBER_150_B}; }}
 
-QLabel#CompanionDate {
-    color: #8EA7D8;
+QLabel#CompanionDate {{
+    color: {_C.BLUE_300};
     background: transparent;
     border: none;
     font-family: "Courier New";
     font-size: 13px;
     font-weight: 700;
-}
-QLabel#CompanionTitle {
-    color: #FFF0BF;
+}}
+QLabel#CompanionTitle {{
+    color: {_C.AMBER_150_C};
     background: transparent;
     border: none;
     font-family: "Courier New";
     font-size: 22px;
     font-weight: 700;
-}
-QLineEdit#CompanionTitleEdit {
-    color: #FFF0BF;
-    background: #071D52;
-    border: 2px solid #4A78D8;
+}}
+QLineEdit#CompanionTitleEdit {{
+    color: {_C.AMBER_150_C};
+    background: {_C.BLUE_850_C};
+    border: 2px solid {_C.BLUE_450};
     border-radius: 5px;
     padding: 1px 6px;
     font-family: "Courier New";
     font-size: 22px;
     font-weight: 700;
-}
+}}
 
-QFrame#CompanionChip {
-    background: #071D52;
-    border: 1px solid #254D9C;
+QFrame#CompanionChip {{
+    background: {_C.BLUE_850_C};
+    border: 1px solid {_C.BLUE_600};
     border-radius: 5px;
-}
-QLabel#CompanionChipText {
-    color: #BFD2FF;
+}}
+QLabel#CompanionChipText {{
+    color: {_C.BLUE_150};
     background: transparent;
     border: none;
     font-family: "Courier New";
     font-size: 12px;
     font-weight: 700;
-}
+}}
 
-QLabel#CompanionIdleHint {
-    color: #FFE9A8;
+QLabel#CompanionIdleHint {{
+    color: {_C.AMBER_150_B};
     background: transparent;
     border: none;
     font-family: "Courier New";
     font-size: 16px;
     font-weight: 700;
-}
-QLabel#CompanionIdleDetail {
-    color: #8EA7D8;
+}}
+QLabel#CompanionIdleDetail {{
+    color: {_C.BLUE_300};
     background: transparent;
     border: none;
     font-family: "Courier New";
     font-size: 13px;
-}
+}}
 
-QFrame#CompanionSwitcher {
-    background: #071D52;
-    border: 2px solid #254D9C;
+QFrame#CompanionSwitcher {{
+    background: {_C.BLUE_850_C};
+    border: 2px solid {_C.BLUE_600};
     border-radius: 9px;
-}
-QToolButton#CompanionViewButton {
+}}
+QToolButton#CompanionViewButton {{
     background: transparent;
     border: 2px solid transparent;
     border-radius: 6px;
     padding: 2px;
-}
-QToolButton#CompanionViewButton:hover { background: #274F9B; }
-QToolButton#CompanionViewButton:checked { background: #274F9B; border-color: #FFE9A8; }
-QToolButton#CompanionViewButton:disabled { background: transparent; border-color: transparent; }
-QLabel#CompanionBadge {
-    color: #071846;
-    background: #FFE9A8;
+}}
+QToolButton#CompanionViewButton:hover {{ background: {_C.BLUE_600_A}; }}
+QToolButton#CompanionViewButton:checked {{ background: {_C.BLUE_600_A}; border-color: {_C.AMBER_150_B}; }}
+QToolButton#CompanionViewButton:disabled {{ background: transparent; border-color: transparent; }}
+QLabel#CompanionBadge {{
+    color: {_C.BLUE_850_A};
+    background: {_C.AMBER_150_B};
     border: none;
     border-radius: 6px;
     font-family: "Courier New";
     font-size: 10px;
     font-weight: 700;
     padding: 0px 3px;
-}
+}}
 
-QFrame#CompanionAskBar {
-    background: #F6E0A6;
-    border: 2px solid #254D9C;
+QFrame#CompanionAskBar {{
+    background: {_C.AMBER_200};
+    border: 2px solid {_C.BLUE_600};
     border-radius: 9px;
-}
-QFrame#CompanionAskBar[idle="true"] {
-    background: #18336F;
-    border-color: #284B94;
-}
-QPlainTextEdit#CompanionAsk {
-    color: #071846;
+}}
+QFrame#CompanionAskBar[idle="true"] {{
+    background: {_C.BLUE_750_E};
+    border-color: {_C.BLUE_650};
+}}
+QPlainTextEdit#CompanionAsk {{
+    color: {_C.BLUE_850_A};
     background: transparent;
     border: none;
     padding: 0px 2px;
     font-family: "Courier New";
     font-size: 15px;
     font-weight: 700;
-}
-QPlainTextEdit#CompanionAsk:disabled { color: #8090B8; }
-QToolButton#CompanionAnswerType {
-    color: #274F9B;
+}}
+QPlainTextEdit#CompanionAsk:disabled {{ color: {_C.BLUE_400}; }}
+QToolButton#CompanionAnswerType {{
+    color: {_C.BLUE_600_A};
     background: transparent;
     border: none;
     border-radius: 5px;
     font-size: 18px;
     font-weight: 700;
     padding: 0px;
-}
-QToolButton#CompanionAnswerType:hover { background: #FFE9A8; }
-QToolButton#CompanionAnswerType:disabled { color: #5B6A94; }
-QToolButton#CompanionAnswerType::menu-indicator { width: 0px; image: none; }
+}}
+QToolButton#CompanionAnswerType:hover {{ background: {_C.AMBER_150_B}; }}
+QToolButton#CompanionAnswerType:disabled {{ color: {_C.BLUE_550_A}; }}
+QToolButton#CompanionAnswerType::menu-indicator {{ width: 0px; image: none; }}
 """
 
 
@@ -658,7 +660,7 @@ class CompanionWindow(QWidget):
         self.ask_input.setAccessibleName("Ask anything")
         self.ask_input.setToolTip("Ask about this session; the answer appears in Chat")
         palette = self.ask_input.palette()
-        palette.setColor(QPalette.PlaceholderText, theme.qcolor("#5B6A94"))
+        palette.setColor(QPalette.PlaceholderText, theme.qcolor(_C.BLUE_550_A))
         self.ask_input.setPalette(palette)
         self.ask_input.returnPressed.connect(self._submit_question)
         ask_layout.addWidget(self.ask_input, 1, Qt.AlignVCenter)
@@ -725,7 +727,7 @@ class CompanionWindow(QWidget):
         button = self.start_button
         _restyle(button, "live", live)
         if live:
-            button.setIcon(companion_icon("stop", color="#FF6B5E"))
+            button.setIcon(companion_icon("stop", color=_C.RED_300))
             button.setAccessibleName("Stop recording")
             button.setToolTip("Stop recording")
         else:

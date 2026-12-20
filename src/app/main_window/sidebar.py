@@ -1,4 +1,5 @@
 """Moved verbatim from src/app/window.py (BU272)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, 
                                 QHBoxLayout, QPushButton, QLabel, QStatusBar,
                                 QMessageBox, QApplication, QListWidget, QGroupBox,
@@ -107,7 +108,7 @@ FOLDER_ICONS = ("📁", "📚", "💼", "🎓", "🧪", "💡", "⭐", "🗂")
 FOLDER_KINDS = (("Project", "project"), ("Course", "course"), ("Other", "other"))
 
 
-FOLDER_DEFAULT_COLOR = "#3A67C7"
+FOLDER_DEFAULT_COLOR = _C.BLUE_500_A
 
 
 def folder_label(folder: dict) -> str:
@@ -267,8 +268,8 @@ class SessionSuggestionDelegate(QStyledItemDelegate):
         self._field = field
         self._popup = popup
         if theme.is_pixel():
-            self._text, self._date = QColor("#FFF0BF"), QColor("#BFD2FF")
-            self._hover, self._selected = QColor("#274F9B"), QColor("#3E6B9B")
+            self._text, self._date = QColor(_C.AMBER_150_C), QColor(_C.BLUE_150)
+            self._hover, self._selected = QColor(_C.BLUE_600_A), QColor(_C.SKY_550_B)
         else:
             self._text = QColor(theme.semantic("text"))
             self._date = QColor(theme.semantic("secondary"))

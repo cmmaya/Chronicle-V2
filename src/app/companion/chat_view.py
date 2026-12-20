@@ -27,6 +27,7 @@ shows it again.
 """
 from __future__ import annotations
 
+from ..theme import PALETTE as _C
 import logging
 import re
 from typing import Callable, Optional
@@ -99,39 +100,39 @@ def _quote_of(question: str) -> Optional[str]:
     return match.group(1) if match else question
 
 
-_STYLE = """
-QLabel#CompanionChatLabel { color: #8EA7D8; background: transparent; border: none;
-    font-family: 'Courier New'; font-size: 12px; font-weight: 700; }
-QLabel#CompanionChatQuestion { color: #FFF0BF; background: transparent; border: none;
-    font-family: 'Courier New'; font-size: 14px; font-weight: 700; }
-QLabel#CompanionChatAnswer { color: #BFD2FF; background: transparent; border: none;
-    font-family: 'Courier New'; font-size: 14px; }
-QLabel#CompanionChatError { color: #FFD9D3; background: transparent; border: none;
-    font-family: 'Courier New'; font-size: 13px; }
-QFrame#CompanionChatEntry { background: #071D52; border: 1px solid #254D9C; }
-QFrame#CompanionChatEntry[kind="auto"], QFrame#CompanionChatEntry[kind="explain"] {
-    background: transparent; border: 1px dashed #254D9C; }
-QPushButton#CompanionChatChip, QPushButton#CompanionChatSmall {
-    color: #BFD2FF; background: transparent; border: 1px solid #254D9C;
-    font-family: 'Courier New'; font-size: 12px; padding: 2px 8px; }
-QPushButton#CompanionChatChip:checked { color: #FFE9A8; background: #274F9B; border-color: #FFE9A8; }
-QPushButton#CompanionChatChip:hover, QPushButton#CompanionChatSmall:hover { border-color: #4A78D8; }
-QPushButton#CompanionChatHint { color: #8EA7D8; background: transparent; border: none;
-    font-family: 'Courier New'; font-size: 12px; text-align: left; padding: 2px 0; }
-QPushButton#CompanionChatHint:hover { color: #FFE9A8; }
-QFrame#CompanionChatEntry[flash="true"] { border: 1px solid #FFE9A8; }
-QScrollArea#CompanionChatScroll, QWidget#CompanionChatThread { background: transparent; border: none; }
+_STYLE = f"""
+QLabel#CompanionChatLabel {{ color: {_C.BLUE_300}; background: transparent; border: none;
+    font-family: 'Courier New'; font-size: 12px; font-weight: 700; }}
+QLabel#CompanionChatQuestion {{ color: {_C.AMBER_150_C}; background: transparent; border: none;
+    font-family: 'Courier New'; font-size: 14px; font-weight: 700; }}
+QLabel#CompanionChatAnswer {{ color: {_C.BLUE_150}; background: transparent; border: none;
+    font-family: 'Courier New'; font-size: 14px; }}
+QLabel#CompanionChatError {{ color: {_C.RED_100_A}; background: transparent; border: none;
+    font-family: 'Courier New'; font-size: 13px; }}
+QFrame#CompanionChatEntry {{ background: {_C.BLUE_850_C}; border: 1px solid {_C.BLUE_600}; }}
+QFrame#CompanionChatEntry[kind="auto"], QFrame#CompanionChatEntry[kind="explain"] {{
+    background: transparent; border: 1px dashed {_C.BLUE_600}; }}
+QPushButton#CompanionChatChip, QPushButton#CompanionChatSmall {{
+    color: {_C.BLUE_150}; background: transparent; border: 1px solid {_C.BLUE_600};
+    font-family: 'Courier New'; font-size: 12px; padding: 2px 8px; }}
+QPushButton#CompanionChatChip:checked {{ color: {_C.AMBER_150_B}; background: {_C.BLUE_600_A}; border-color: {_C.AMBER_150_B}; }}
+QPushButton#CompanionChatChip:hover, QPushButton#CompanionChatSmall:hover {{ border-color: {_C.BLUE_450}; }}
+QPushButton#CompanionChatHint {{ color: {_C.BLUE_300}; background: transparent; border: none;
+    font-family: 'Courier New'; font-size: 12px; text-align: left; padding: 2px 0; }}
+QPushButton#CompanionChatHint:hover {{ color: {_C.AMBER_150_B}; }}
+QFrame#CompanionChatEntry[flash="true"] {{ border: 1px solid {_C.AMBER_150_B}; }}
+QScrollArea#CompanionChatScroll, QWidget#CompanionChatThread {{ background: transparent; border: none; }}
 """
 
 
-_MENU_STYLE = """
-QMenu#CompanionAnswerMenu { background: #071D52; border: 2px solid #254D9C; border-radius: 6px;
-    padding: 4px; font-family: 'Courier New'; font-size: 14px; font-weight: 700; }
-QMenu#CompanionAnswerMenu::item { color: #BFD2FF; background: transparent; padding: 6px 14px 6px 26px;
-    border-radius: 4px; }
-QMenu#CompanionAnswerMenu::item:selected { color: #FFE9A8; background: #274F9B; }
-QMenu#CompanionAnswerMenu::item:checked { color: #FFE9A8; }
-QMenu#CompanionAnswerMenu::indicator { width: 12px; height: 12px; left: 8px; }
+_MENU_STYLE = f"""
+QMenu#CompanionAnswerMenu {{ background: {_C.BLUE_850_C}; border: 2px solid {_C.BLUE_600}; border-radius: 6px;
+    padding: 4px; font-family: 'Courier New'; font-size: 14px; font-weight: 700; }}
+QMenu#CompanionAnswerMenu::item {{ color: {_C.BLUE_150}; background: transparent; padding: 6px 14px 6px 26px;
+    border-radius: 4px; }}
+QMenu#CompanionAnswerMenu::item:selected {{ color: {_C.AMBER_150_B}; background: {_C.BLUE_600_A}; }}
+QMenu#CompanionAnswerMenu::item:checked {{ color: {_C.AMBER_150_B}; }}
+QMenu#CompanionAnswerMenu::indicator {{ width: 12px; height: 12px; left: 8px; }}
 """
 
 

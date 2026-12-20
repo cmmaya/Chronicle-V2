@@ -1,4 +1,5 @@
 """MainWindow assistant chat methods, moved verbatim from src/app/window.py (BU273)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QListWidget, QListWidgetItem, QScrollArea, QFrame, QSplitter,
 )
@@ -992,9 +993,9 @@ class AssistantMixin:
                 role_label.setFont(role_font)
                 
                 if role == 'user':
-                    role_label.setStyleSheet("color: #0066cc;")
+                    role_label.setStyleSheet(f"color: {_C.SKY_600};")
                 elif role == 'assistant':
-                    role_label.setStyleSheet("color: #008800;")
+                    role_label.setStyleSheet(f"color: {_C.GREEN_750};")
                 
                 msg_layout.addWidget(role_label)
                 

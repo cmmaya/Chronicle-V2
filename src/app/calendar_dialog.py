@@ -10,6 +10,7 @@ Every Calendar API call runs on a :class:`CalendarCallThread`.
 """
 from __future__ import annotations
 
+from .theme import PALETTE as _C
 import logging
 from datetime import date, datetime, time
 from functools import partial
@@ -33,21 +34,21 @@ from .settings_dialog import (
 
 logger = logging.getLogger(__name__)
 
-ERROR = theme.hex("#FF8A7A")
+ERROR = theme.hex(_C.RED_250)
 EXPIRED_MESSAGE = "Your Google connection expired. Reconnect."
 
 # QDateEdit cannot be empty: its minimum date stands for "no date" and shows
 # the special value text instead.
 NO_DATE = QDate(2000, 1, 1)
 
-_EDIT_QSS = """
-QDateEdit, QTimeEdit {
-    background: #F6E0A6; color: #071846; border: 2px solid #254D9C;
+_EDIT_QSS = f"""
+QDateEdit, QTimeEdit {{
+    background: {_C.AMBER_200}; color: {_C.BLUE_850_A}; border: 2px solid {_C.BLUE_600};
     padding: 5px 8px; min-height: 26px;
     font-family: 'Courier New'; font-size: 11pt; font-weight: 700;
-}
-QDateEdit:focus, QTimeEdit:focus { border: 2px solid #FFF0BF; }
-QDateEdit:disabled, QTimeEdit:disabled { color: #8090B8; }
+}}
+QDateEdit:focus, QTimeEdit:focus {{ border: 2px solid {_C.AMBER_150_C}; }}
+QDateEdit:disabled, QTimeEdit:disabled {{ color: {_C.BLUE_400}; }}
 """
 
 

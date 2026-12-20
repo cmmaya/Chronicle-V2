@@ -11,6 +11,7 @@ Auto-scrolls while at the bottom; "Jump to live" brings it back otherwise.
 """
 from __future__ import annotations
 
+from ..theme import PALETTE as _C
 from datetime import timedelta
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
@@ -30,48 +31,48 @@ EXPLAIN_CONTEXT_SECONDS = 60
 DECK_MAX_SHARE = 0.5  # the answer deck never takes more than half the view
 FLASH_MS = 1400
 
-MARK_STYLE = """
-QPushButton#CompanionQuestionMark {
-    color: #071846; background: #FFE9A8; border: 1px solid #FFE9A8; border-radius: 6px;
+MARK_STYLE = f"""
+QPushButton#CompanionQuestionMark {{
+    color: {_C.BLUE_850_A}; background: {_C.AMBER_150_B}; border: 1px solid {_C.AMBER_150_B}; border-radius: 6px;
     font-family: "Courier New"; font-size: 10px; font-weight: 700; padding: 0px 4px;
-}
+}}
 """
 
-STYLE = """
-QScrollArea#CompanionTranscriptScroll { background: transparent; border: none; }
-QWidget#CompanionTranscriptList { background: transparent; }
-QFrame#CompanionBubble {
-    background: #071D52;
-    border: 1px solid #254D9C;
+STYLE = f"""
+QScrollArea#CompanionTranscriptScroll {{ background: transparent; border: none; }}
+QWidget#CompanionTranscriptList {{ background: transparent; }}
+QFrame#CompanionBubble {{
+    background: {_C.BLUE_850_C};
+    border: 1px solid {_C.BLUE_600};
     border-radius: 8px;
-}
-QFrame#CompanionBubble[source="mic"] { background: #18336F; }
-QLabel#CompanionBubbleHeader {
-    color: #8EA7D8; background: transparent; border: none;
+}}
+QFrame#CompanionBubble[source="mic"] {{ background: {_C.BLUE_750_E}; }}
+QLabel#CompanionBubbleHeader {{
+    color: {_C.BLUE_300}; background: transparent; border: none;
     font-family: "Courier New"; font-size: 11px; font-weight: 700;
-}
-QLabel#CompanionChunk {
-    color: #FFF0BF; background: transparent; border: 1px solid transparent;
+}}
+QLabel#CompanionChunk {{
+    color: {_C.AMBER_150_C}; background: transparent; border: 1px solid transparent;
     border-radius: 4px; padding: 1px 2px;
     font-family: "Courier New"; font-size: 14px;
-}
-QLabel#CompanionChunk[question="true"] { border-left: 2px solid #FFE9A8; }
-QLabel#CompanionChunk[selected="true"] { background: #274F9B; border-color: #4A78D8; }
-QLabel#CompanionChunk[flash="true"] { background: #315DB1; border-color: #FFE9A8; }
-QFrame#CompanionSelectionBar {
-    background: #071D52; border: 2px solid #4A78D8; border-radius: 8px;
-}
-QPushButton#CompanionSelectionButton, QPushButton#CompanionJumpLive {
-    color: #FFF0BF; background: #274F9B; border: 2px solid #3A67C7; border-radius: 6px;
+}}
+QLabel#CompanionChunk[question="true"] {{ border-left: 2px solid {_C.AMBER_150_B}; }}
+QLabel#CompanionChunk[selected="true"] {{ background: {_C.BLUE_600_A}; border-color: {_C.BLUE_450}; }}
+QLabel#CompanionChunk[flash="true"] {{ background: {_C.BLUE_550}; border-color: {_C.AMBER_150_B}; }}
+QFrame#CompanionSelectionBar {{
+    background: {_C.BLUE_850_C}; border: 2px solid {_C.BLUE_450}; border-radius: 8px;
+}}
+QPushButton#CompanionSelectionButton, QPushButton#CompanionJumpLive {{
+    color: {_C.AMBER_150_C}; background: {_C.BLUE_600_A}; border: 2px solid {_C.BLUE_500_A}; border-radius: 6px;
     font-family: "Courier New"; font-size: 12px; font-weight: 700; padding: 2px 10px;
-}
-QPushButton#CompanionSelectionButton:hover, QPushButton#CompanionJumpLive:hover {
-    background: #315DB1; border-color: #4A78D8;
-}
-QLabel#CompanionAiHint {
-    color: #FFE9A8; background: transparent; border: none;
+}}
+QPushButton#CompanionSelectionButton:hover, QPushButton#CompanionJumpLive:hover {{
+    background: {_C.BLUE_550}; border-color: {_C.BLUE_450};
+}}
+QLabel#CompanionAiHint {{
+    color: {_C.AMBER_150_B}; background: transparent; border: none;
     font-family: "Courier New"; font-size: 12px;
-}
+}}
 """
 
 

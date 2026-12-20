@@ -13,6 +13,7 @@ file dialog it opens never dismisses it and drag-and-drop lands on it.
 """
 from __future__ import annotations
 
+from .theme import PALETTE as _C
 import logging
 import os
 from dataclasses import dataclass, field
@@ -53,50 +54,50 @@ TAIL_H = 9
 SHADOW = 5
 GAP = 4  # between the tail's tip and the button
 
-CREAM = theme.hex("#FFF0BF")
-GOLD = theme.hex("#FFE9A8")
-MUTED = theme.hex("#8EA7D8")
+CREAM = theme.hex(_C.AMBER_150_C)
+GOLD = theme.hex(_C.AMBER_150_B)
+MUTED = theme.hex(_C.BLUE_300)
 OK = ATTACH_OK
 ERROR = ATTACH_ERROR
 
 # Remembered for the app session, like the upload dialogs.
 _last_folder: Optional[str] = None
 
-_NAME_QSS = """
-QLineEdit#StartSessionName {
-    background: #F6E0A6;
-    color: #071846;
-    border: 2px solid #F6E0A6;
+_NAME_QSS = f"""
+QLineEdit#StartSessionName {{
+    background: {_C.AMBER_200};
+    color: {_C.BLUE_850_A};
+    border: 2px solid {_C.AMBER_200};
     border-radius: 6px;
     padding: 6px 9px;
     font-family: 'Courier New';
     font-size: 11pt;
     font-weight: 700;
-    selection-background-color: #274F9B;
-    selection-color: #FFF0BF;
-}
-QLineEdit#StartSessionName:focus {
-    border: 2px solid #FFF0BF;
-}
+    selection-background-color: {_C.BLUE_600_A};
+    selection-color: {_C.AMBER_150_C};
+}}
+QLineEdit#StartSessionName:focus {{
+    border: 2px solid {_C.AMBER_150_C};
+}}
 """
 
 # BU180: the Mode row's buttons, styled like small toggle chips.
-_MODE_QSS = """
-QPushButton#ProcessingMode {
+_MODE_QSS = f"""
+QPushButton#ProcessingMode {{
     background: transparent;
-    color: #8EA7D8;
-    border: 2px solid #274F9B;
+    color: {_C.BLUE_300};
+    border: 2px solid {_C.BLUE_600_A};
     border-radius: 6px;
     padding: 3px 6px;
     font-family: 'Courier New';
     font-size: 8.5pt;
     font-weight: 700;
-}
-QPushButton#ProcessingMode:checked {
-    background: #274F9B;
-    color: #FFF0BF;
-    border-color: #3A67C7;
-}
+}}
+QPushButton#ProcessingMode:checked {{
+    background: {_C.BLUE_600_A};
+    color: {_C.AMBER_150_C};
+    border-color: {_C.BLUE_500_A};
+}}
 """
 
 

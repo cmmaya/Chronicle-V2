@@ -1,4 +1,5 @@
 """MainWindow summary methods, moved verbatim from src/app/window.py (BU272)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, 
                                 QHBoxLayout, QPushButton, QLabel, QStatusBar,
                                 QMessageBox, QApplication, QListWidget, QGroupBox,
@@ -120,7 +121,7 @@ class SummaryMixin:
         db = self.session_manager.db
         row = QHBoxLayout()
         label = QLabel("&Template")
-        label.setStyleSheet("QLabel { color: #FFF0BF; background: transparent; }")
+        label.setStyleSheet(f"QLabel {{ color: {_C.AMBER_150_C}; background: transparent; }}")
         combo = QComboBox()
         combo.setToolTip("The template that made this summary is selected. Pick another and click "
                          "Regenerate to rewrite the summary with it.")
@@ -138,9 +139,9 @@ class SummaryMixin:
         status_row = QHBoxLayout()
         status = QLabel()
         status.setWordWrap(True)
-        status.setStyleSheet("QLabel { color: #FFE9A8; background: transparent; }")
+        status.setStyleSheet(f"QLabel {{ color: {_C.AMBER_150_B}; background: transparent; }}")
         status.hide()
-        previous = QLabel('<a href="#previous" style="color:#FFF0BF;">Previous version</a>')
+        previous = QLabel(f'<a href="#previous" style="color:{_C.AMBER_150_C};">Previous version</a>')
         previous.setTextFormat(Qt.RichText)
         previous.setToolTip("Show the summary from before the last Regenerate. "
                             "The one shown now is kept, so you can switch back.")
@@ -263,7 +264,7 @@ class SummaryMixin:
 
             dialog = QDialog(self)
             dialog.setWindowTitle(f"Summary - {session_name}")
-            dialog.setStyleSheet("QDialog { background: #0E2A6B; }")
+            dialog.setStyleSheet(f"QDialog {{ background: {_C.BLUE_750_A}; }}")
             dialog.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
             dialog.setSizeGripEnabled(True)
             # Floor is set by the bottom control row, which keeps a fixed size
@@ -288,7 +289,7 @@ class SummaryMixin:
             zoom_label = QLabel("100%")
             zoom_label.setAlignment(Qt.AlignCenter)
             zoom_label.setFixedWidth(56)
-            zoom_label.setStyleSheet("QLabel { color: #8EA7D8; background: transparent; }")
+            zoom_label.setStyleSheet(f"QLabel {{ color: {_C.BLUE_300}; background: transparent; }}")
             zoom_in_button = pixel_mini_button("A+", "Larger text (Ctrl++)")
             title_row.addWidget(zoom_out_button, 0)
             title_row.addWidget(zoom_label, 0)
@@ -297,7 +298,7 @@ class SummaryMixin:
 
             name_label = QLabel(session_name)
             name_label.setWordWrap(True)
-            name_label.setStyleSheet("QLabel { color: #FFF0BF; background: transparent; }")
+            name_label.setStyleSheet(f"QLabel {{ color: {_C.AMBER_150_C}; background: transparent; }}")
             layout.addWidget(name_label)
 
             def meta_text(summary, made_with):
@@ -309,7 +310,7 @@ class SummaryMixin:
             made_with, applied, _ = self._summary_view_data(db, summary)
             meta_label = QLabel(meta_text(summary, made_with))
             meta_label.setWordWrap(True)
-            meta_label.setStyleSheet("QLabel { color: #8EA7D8; background: transparent; }")
+            meta_label.setStyleSheet(f"QLabel {{ color: {_C.BLUE_300}; background: transparent; }}")
             layout.addWidget(meta_label)
 
             # Scrolling column of collapsible sections, re-rendered in place
@@ -334,7 +335,7 @@ class SummaryMixin:
             calendar_status.setTextFormat(Qt.RichText)
             calendar_status.setOpenExternalLinks(True)
             calendar_status.setWordWrap(True)
-            calendar_status.setStyleSheet("QLabel { color: #FFE9A8; background: transparent; }")
+            calendar_status.setStyleSheet(f"QLabel {{ color: {_C.AMBER_150_B}; background: transparent; }}")
             calendar_status.hide()
 
             def show_created(link):
@@ -343,7 +344,7 @@ class SummaryMixin:
                 href = (link or {}).get('html_link')
                 if href:
                     text += (f' <a href="{html.escape(href, quote=True)}"'
-                             ' style="color:#FFF0BF;">Open</a>')
+                             f' style="color:{_C.AMBER_150_C};">Open</a>')
                 calendar_status.setText(theme.remap(text))
                 calendar_status.show()
 
@@ -377,7 +378,7 @@ class SummaryMixin:
                 if not sections:
                     empty_label = QLabel("This summary is empty.")
                     empty_label.setAlignment(Qt.AlignCenter)
-                    empty_label.setStyleSheet("QLabel { color: #8EA7D8; background: transparent; }")
+                    empty_label.setStyleSheet(f"QLabel {{ color: {_C.BLUE_300}; background: transparent; }}")
                     container_layout.addWidget(empty_label)
                 container_layout.addStretch(1)
                 scale = self.SUMMARY_SCALES[getattr(self, '_summary_scale_index', 1)]
@@ -428,12 +429,12 @@ class SummaryMixin:
                 # Sizes must come from each widget's own stylesheet: the
                 # app-wide QSS sets a font-size for QWidget, which beats setFont.
                 name_label.setStyleSheet(
-                    "QLabel { color: #FFF0BF; background: transparent;"
+                    f"QLabel {{ color: {_C.AMBER_150_C}; background: transparent;"
                     f" font-family: 'Courier New'; font-size: {13 * scale:.1f}pt;"
                     " font-weight: 700; }"
                 )
                 meta_label.setStyleSheet(
-                    "QLabel { color: #8EA7D8; background: transparent;"
+                    f"QLabel {{ color: {_C.BLUE_300}; background: transparent;"
                     f" font-family: 'Courier New'; font-size: {10 * scale:.1f}pt; }}"
                 )
                 zoom_label.setText(f"{round(scale * 100)}%")

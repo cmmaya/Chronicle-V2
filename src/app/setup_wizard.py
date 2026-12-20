@@ -10,6 +10,7 @@ read ``HF_HOME`` once, and :func:`apply_models_cache` has to set it first.
 """
 from __future__ import annotations
 
+from .theme import PALETTE as _C
 import json
 import logging
 import os
@@ -171,44 +172,44 @@ def run_if_needed(force: bool = False) -> bool:
 
 # -- pages ----------------------------------------------------------------------
 
-WIZARD_QSS = """
-QWizard, QWizardPage { background: #061946; }
-QLabel#SetupNote { color: #FFE9A8; font-size: 13px; }
-QLabel#SetupError { color: #FF9A8A; font-size: 13px; }
-QLabel#SetupOk { color: #9BE59B; font-size: 13px; }
-QLineEdit {
-    background: #F6E0A6; color: #061946;
-    border: 2px solid #254D9C; border-radius: 7px; padding: 6px;
-}
-QLineEdit:disabled { background: #B9A878; }
-QPushButton {
-    color: #FFF0BF; background: #274F9B;
-    border: 2px solid #3A67C7; border-radius: 7px; padding: 6px 14px;
-}
-QPushButton:hover { background: #315DB1; }
-QPushButton:disabled { color: #8FA2C9; background: #1B3A78; border-color: #254D9C; }
-QProgressBar {
-    background: #071D52; color: #FFF0BF; text-align: center;
-    border: 2px solid #254D9C; border-radius: 7px; min-height: 22px;
-}
-QProgressBar::chunk { background: #3A67C7; border-radius: 5px; }
+WIZARD_QSS = f"""
+QWizard, QWizardPage {{ background: {_C.BLUE_850}; }}
+QLabel#SetupNote {{ color: {_C.AMBER_150_B}; font-size: 13px; }}
+QLabel#SetupError {{ color: {_C.RED_250_B}; font-size: 13px; }}
+QLabel#SetupOk {{ color: {_C.GREEN_250_A}; font-size: 13px; }}
+QLineEdit {{
+    background: {_C.AMBER_200}; color: {_C.BLUE_850};
+    border: 2px solid {_C.BLUE_600}; border-radius: 7px; padding: 6px;
+}}
+QLineEdit:disabled {{ background: {_C.AMBER_400}; }}
+QPushButton {{
+    color: {_C.AMBER_150_C}; background: {_C.BLUE_600_A};
+    border: 2px solid {_C.BLUE_500_A}; border-radius: 7px; padding: 6px 14px;
+}}
+QPushButton:hover {{ background: {_C.BLUE_550}; }}
+QPushButton:disabled {{ color: {_C.BLUE_350_A}; background: {_C.BLUE_700_A}; border-color: {_C.BLUE_600}; }}
+QProgressBar {{
+    background: {_C.BLUE_850_C}; color: {_C.AMBER_150_C}; text-align: center;
+    border: 2px solid {_C.BLUE_600}; border-radius: 7px; min-height: 22px;
+}}
+QProgressBar::chunk {{ background: {_C.BLUE_500_A}; border-radius: 5px; }}
 """
 if not theme.is_pixel():
     # Boring Corporate (BU159): the field text was navy on cream; pill buttons.
-    WIZARD_QSS += theme.NATIVE_QSS + """
-    QWizard, QWizardPage { background: #000000; }
-    QLineEdit { color: #ECECEC; background: #262626; border: 1px solid #333333; border-radius: 10px; padding: 7px 10px; }
-    QLineEdit:disabled { color: #8F8F8F; background: #1A1A1A; }
-    QPushButton {
-        color: #ECECEC; background: #212121; border: 1px solid #424242;
+    WIZARD_QSS += theme.NATIVE_QSS + f"""
+    QWizard, QWizardPage {{ background: {_C.BLACK}; }}
+    QLineEdit {{ color: {_C.GREY_050}; background: {_C.GREY_850_A}; border: 1px solid {_C.GREY_800}; border-radius: 10px; padding: 7px 10px; }}
+    QLineEdit:disabled {{ color: {_C.GREY_450}; background: {_C.GREY_900_B}; }}
+    QPushButton {{
+        color: {_C.GREY_050}; background: {_C.GREY_850}; border: 1px solid {_C.GREY_750_A};
         border-radius: 15px; padding: 6px 18px; min-height: 18px;
-    }
-    QPushButton:hover { background: #2C2C2C; }
-    QPushButton:default { color: #0D0D0D; background: #F9F9F9; border-color: #F9F9F9; }
-    QPushButton:disabled { color: #5C5C5C; background: #141414; border-color: #262626; }
-    QProgressBar { color: #ECECEC; background: #1A1A1A; border: none; border-radius: 6px; min-height: 12px; }
-    QProgressBar::chunk { background: #ECECEC; border-radius: 6px; }
-    QLabel#SetupNote { color: #B4B4B4; }
+    }}
+    QPushButton:hover {{ background: {_C.GREY_850_C}; }}
+    QPushButton:default {{ color: {_C.GREY_950}; background: {_C.GREY_000}; border-color: {_C.GREY_000}; }}
+    QPushButton:disabled {{ color: {_C.GREY_650}; background: {_C.GREY_900}; border-color: {_C.GREY_850_A}; }}
+    QProgressBar {{ color: {_C.GREY_050}; background: {_C.GREY_900_B}; border: none; border-radius: 6px; min-height: 12px; }}
+    QProgressBar::chunk {{ background: {_C.GREY_050}; border-radius: 6px; }}
+    QLabel#SetupNote {{ color: {_C.GREY_300}; }}
     """
 
 

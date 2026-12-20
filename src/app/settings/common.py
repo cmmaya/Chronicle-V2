@@ -1,5 +1,6 @@
 """Shared Settings widgets and styles, moved verbatim from settings_dialog.py (BU273)."""
 from __future__ import annotations
+from ..theme import PALETTE as _C
 from PySide6.QtCore import (
     QEasingCurve, QRectF, Qt, QVariantAnimation, Signal,
 )
@@ -15,16 +16,16 @@ from ..pixel_widgets import (
 )
 
 
-MUTED = theme.hex("#8EA7D8")
+MUTED = theme.hex(_C.BLUE_300)
 
 
-GOLD = theme.hex("#FFE9A8")
+GOLD = theme.hex(_C.AMBER_150_B)
 
 
-CREAM = theme.hex("#FFF0BF")
+CREAM = theme.hex(_C.AMBER_150_C)
 
 
-FOCUS = theme.hex("#6FD3FF")
+FOCUS = theme.hex(_C.SKY_300)
 
 
 _settings_threads = set()
@@ -95,9 +96,9 @@ class PixelToggle(QWidget):
         """Boring Corporate: white track and black knob when on, grey track
         and light knob when off; no ON/OFF text."""
         on = self._checked
-        track = QColor("#F9F9F9") if on else QColor("#3A3A3A")
-        knob = QColor("#0D0D0D") if on else QColor("#D4D4D4")
-        p.setPen(QPen(QColor("#8F8F8F"), 1) if self.hasFocus() else Qt.NoPen)
+        track = QColor(_C.GREY_000) if on else QColor(_C.GREY_750)
+        knob = QColor(_C.GREY_950) if on else QColor(_C.GREY_150)
+        p.setPen(QPen(QColor(_C.GREY_450), 1) if self.hasFocus() else Qt.NoPen)
         p.setBrush(track)
         p.drawPath(theme.rounded_rect_path(0, 0, self.W - 1, self.H - 1, self.H / 2))
         inset = (self.H - self.KNOB) / 2
@@ -114,9 +115,9 @@ class PixelToggle(QWidget):
             p.end()
             return
         on = self._checked
-        track = QColor(GOLD) if on else theme.qcolor("#071D52")
-        border = QColor(FOCUS) if self.hasFocus() else theme.qcolor("#FFEFC1" if on else "#3A67C7")
-        knob = theme.qcolor("#071846") if on else QColor(MUTED)
+        track = QColor(GOLD) if on else theme.qcolor(_C.BLUE_850_C)
+        border = QColor(FOCUS) if self.hasFocus() else theme.qcolor(_C.AMBER_100 if on else _C.BLUE_500_A)
+        knob = theme.qcolor(_C.BLUE_850_A) if on else QColor(MUTED)
 
         p.setPen(QPen(border, theme.pen_width(2)))
         p.setBrush(track)
@@ -127,7 +128,7 @@ class PixelToggle(QWidget):
         font.setPixelSize(10)
         font.setBold(True)
         p.setFont(font)
-        p.setPen(theme.qcolor("#071846") if on else QColor(MUTED))
+        p.setPen(theme.qcolor(_C.BLUE_850_A) if on else QColor(MUTED))
         text_rect = QRectF(6, 0, self.W - 12 - self.KNOB, self.H) if on \
             else QRectF(8 + self.KNOB, 0, self.W - 14 - self.KNOB, self.H)
         p.drawText(text_rect, Qt.AlignCenter, "ON" if on else "OFF")
@@ -146,16 +147,16 @@ class PixelToggle(QWidget):
 _SLIDER_QSS = f"""
 QSlider {{ background: transparent; min-height: 26px; }}
 QSlider::groove:horizontal {{
-    height: 8px; background: #071D52; border: 2px solid #3A67C7;
+    height: 8px; background: {_C.BLUE_850_C}; border: 2px solid {_C.BLUE_500_A};
 }}
 QSlider::sub-page:horizontal {{
-    background: {GOLD}; border: 2px solid #3A67C7;
+    background: {GOLD}; border: 2px solid {_C.BLUE_500_A};
 }}
 QSlider::handle:horizontal {{
-    background: #F6E0A6; border: 2px solid #071846;
+    background: {_C.AMBER_200}; border: 2px solid {_C.BLUE_850_A};
     width: 14px; margin: -7px 0px;
 }}
-QSlider::handle:horizontal:hover {{ background: #FFFFFF; }}
+QSlider::handle:horizontal:hover {{ background: {_C.WHITE_A}; }}
 """
 
 
@@ -171,14 +172,14 @@ if not theme.is_pixel():
 
 _NAV_QSS = f"""
 QPushButton#SettingsNav {{
-    color: #C9D6F5; background: transparent;
+    color: {_C.BLUE_150_A}; background: transparent;
     border: 2px solid transparent; border-radius: 7px;
     padding: 8px 10px; text-align: left;
     font-family: 'Courier New'; font-size: 11pt; font-weight: 700;
 }}
-QPushButton#SettingsNav:hover {{ background: #10306F; color: {CREAM}; }}
+QPushButton#SettingsNav:hover {{ background: {_C.BLUE_750_C}; color: {CREAM}; }}
 QPushButton#SettingsNav:checked {{
-    background: #F6E0A6; color: #071846; border: 2px solid #FFEFC1;
+    background: {_C.AMBER_200}; color: {_C.BLUE_850_A}; border: 2px solid {_C.AMBER_100};
 }}
 """
 
@@ -215,7 +216,7 @@ def _value_chip(text: str) -> QLabel:
     chip.setAlignment(Qt.AlignCenter)
     chip.setMinimumWidth(70)
     chip.setStyleSheet(
-        "QLabel { color: #071846; background: #F6E0A6; border: 2px solid #FFEFC1;"
+        f"QLabel {{ color: {_C.BLUE_850_A}; background: {_C.AMBER_200}; border: 2px solid {_C.AMBER_100};"
         " border-radius: 5px; padding: 2px 8px; font-family: 'Courier New';"
         " font-size: 10pt; font-weight: 700; }"
     )

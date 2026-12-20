@@ -55,6 +55,7 @@ granular controls in a view; those belong to the main window and Settings.
 """
 from __future__ import annotations
 
+from ..theme import PALETTE as _C
 import importlib
 from typing import Optional
 
@@ -111,7 +112,7 @@ def load_view_class(name: str):
 
 # -- icons -----------------------------------------------------------------
 # Pixel icons on the 32px grid of assets/pixel/, drawn in the icon gold
-# #FFE8AD so the theme recolours them like the shipped ones. Those that the
+# PALETTE.AMBER_150_A so the theme recolours them like the shipped ones. Those that the
 # app already ships are loaded from assets (with their theme overrides).
 
 _FILE_ICONS = {
@@ -124,22 +125,22 @@ _SVG_HEAD = ('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" '
              'viewBox="0 0 32 32" fill="none" shape-rendering="crispEdges">')
 
 _INLINE_ICONS = {
-    "home": '<path fill="#FFE8AD" fill-rule="evenodd" d="M14 5h4v2h2v2h2v2h2v2h2v4h-2v10H8V17H6v-4h2'
+    "home": f'<path fill="{_C.AMBER_150_A}" fill-rule="evenodd" d="M14 5h4v2h2v2h2v2h2v2h2v4h-2v10H8V17H6v-4h2'
             'v-2h2V9h2V7h2V5zm0 14v8h4v-8h-4z"/>',
-    "transcript": '<rect x="5" y="7" width="4" height="3" fill="#FFE8AD"/>'
-                  '<rect x="11" y="7" width="16" height="3" fill="#FFE8AD"/>'
-                  '<rect x="5" y="14" width="4" height="3" fill="#FFE8AD"/>'
-                  '<rect x="11" y="14" width="12" height="3" fill="#FFE8AD"/>'
-                  '<rect x="5" y="21" width="4" height="3" fill="#FFE8AD"/>'
-                  '<rect x="11" y="21" width="15" height="3" fill="#FFE8AD"/>',
-    "chat": '<path fill="#FFE8AD" fill-rule="evenodd" d="M6 7h20v14H14v2h-2v2h-2v2H8v-6H6V7z'
+    "transcript": f'<rect x="5" y="7" width="4" height="3" fill="{_C.AMBER_150_A}"/>'
+                  f'<rect x="11" y="7" width="16" height="3" fill="{_C.AMBER_150_A}"/>'
+                  f'<rect x="5" y="14" width="4" height="3" fill="{_C.AMBER_150_A}"/>'
+                  f'<rect x="11" y="14" width="12" height="3" fill="{_C.AMBER_150_A}"/>'
+                  f'<rect x="5" y="21" width="4" height="3" fill="{_C.AMBER_150_A}"/>'
+                  f'<rect x="11" y="21" width="15" height="3" fill="{_C.AMBER_150_A}"/>',
+    "chat": f'<path fill="{_C.AMBER_150_A}" fill-rule="evenodd" d="M6 7h20v14H14v2h-2v2h-2v2H8v-6H6V7z'
             'm4 6v3h3v-3h-3zm5 0v3h3v-3h-3zm5 0v3h3v-3h-3z"/>',
-    "pin": '<path fill="#FFE8AD" d="M11 4h10v3h-2v7h2v2h2v3h-6v8h-2v-8H9v-3h2v-2h2V7h-2V4z"/>',
-    "calendar": '<path fill="#FFE8AD" fill-rule="evenodd" d="M6 8h20v18H6V8zm2 6v10h16V14H8z'
+    "pin": f'<path fill="{_C.AMBER_150_A}" d="M11 4h10v3h-2v7h2v2h2v3h-6v8h-2v-8H9v-3h2v-2h2V7h-2V4z"/>',
+    "calendar": f'<path fill="{_C.AMBER_150_A}" fill-rule="evenodd" d="M6 8h20v18H6V8zm2 6v10h16V14H8z'
                 'm2 2h4v4h-4v-4z"/>'
-                '<rect x="10" y="5" width="2" height="4" fill="#FFE8AD"/>'
-                '<rect x="20" y="5" width="2" height="4" fill="#FFE8AD"/>',
-    "folder": '<path fill="#FFE8AD" fill-rule="evenodd" d="M5 8h8v2h14v15H5V8zm2 6v9h18v-9H7z"/>',
+                f'<rect x="10" y="5" width="2" height="4" fill="{_C.AMBER_150_A}"/>'
+                f'<rect x="20" y="5" width="2" height="4" fill="{_C.AMBER_150_A}"/>',
+    "folder": f'<path fill="{_C.AMBER_150_A}" fill-rule="evenodd" d="M5 8h8v2h14v15H5V8zm2 6v9h18v-9H7z"/>',
 }
 
 _SOLID_ICONS = {
@@ -183,7 +184,7 @@ def _with_disabled(pixmap: QPixmap) -> QIcon:
 def companion_icon(name: str, color: Optional[str] = None) -> QIcon:
     """The companion's icon ``name`` in the active theme.
 
-    ``color`` (a classic palette colour such as ``"#FF6B5E"``) repaints the
+    ``color`` (a classic palette colour such as ``"PALETTE.RED_300"``) repaints the
     icon gold. Unknown names give an empty icon.
     """
     key = (name, color, theme.active())
@@ -200,11 +201,11 @@ def companion_icon(name: str, color: Optional[str] = None) -> QIcon:
         from ... import paths
 
         svg = paths.asset_path("pixel", _FILE_ICONS[name]).read_text(encoding="utf-8")
-        pixmap = _svg_pixmap(svg.replace("#FFE8AD", color), _FILE_ICONS[name])
+        pixmap = _svg_pixmap(svg.replace(_C.AMBER_150_A, color), _FILE_ICONS[name])
     elif name in _INLINE_ICONS:
         body = _INLINE_ICONS[name]
         if color is not None:
-            body = body.replace("#FFE8AD", color)
+            body = body.replace(_C.AMBER_150_A, color)
         pixmap = _svg_pixmap(_SVG_HEAD + body + "</svg>", f"companion_{name}.svg")
     else:
         return QIcon()
@@ -220,6 +221,6 @@ def placeholder_label(text: str):
     label.setWordWrap(True)
     label.setObjectName("CompanionPlaceholder")
     label.setStyleSheet(
-        "QLabel#CompanionPlaceholder { color: #8EA7D8; background: transparent; border: none;"
+        f"QLabel#CompanionPlaceholder {{ color: {_C.BLUE_300}; background: transparent; border: none;"
         " font-family: 'Courier New'; font-size: 14px; }")
     return label

@@ -13,6 +13,7 @@ on ``SessionManager.submit_job``; tests pass an inline one.
 """
 from __future__ import annotations
 
+from .theme import PALETTE as _C
 import logging
 import os
 from datetime import datetime
@@ -40,9 +41,9 @@ from .settings_dialog import _Scrim
 
 logger = logging.getLogger(__name__)
 
-CREAM = theme.hex("#FFF0BF")
-GOLD = theme.hex("#FFE9A8")
-MUTED = theme.hex("#8EA7D8")
+CREAM = theme.hex(_C.AMBER_150_C)
+GOLD = theme.hex(_C.AMBER_150_B)
+MUTED = theme.hex(_C.BLUE_300)
 ERROR = ATTACH_ERROR
 
 EMPTY_TEXT = "No documents yet. Answers use the transcript, summary and screenshots."
@@ -51,18 +52,18 @@ SCOPE_TEXT = "Used in this session's questions and transcripts."
 # Remembered for the app session, like the upload dialogs.
 _last_folder: Optional[str] = None
 
-_PREVIEW_QSS = """
-QTextEdit {
-    background: #071D52;
-    color: #C9D6F5;
-    border: 2px solid #284B94;
+_PREVIEW_QSS = f"""
+QTextEdit {{
+    background: {_C.BLUE_850_C};
+    color: {_C.BLUE_150_A};
+    border: 2px solid {_C.BLUE_650};
     border-radius: 6px;
     padding: 6px 4px;
     font-family: 'Courier New';
     font-size: 9.5pt;
-    selection-background-color: #274F9B;
-    selection-color: #FFF0BF;
-}
+    selection-background-color: {_C.BLUE_600_A};
+    selection-color: {_C.AMBER_150_C};
+}}
 """
 
 

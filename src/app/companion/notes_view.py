@@ -1,4 +1,5 @@
 """Timestamped session notes in the companion."""
+from ..theme import PALETTE as _C
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QDialog, QVBoxLayout
@@ -8,27 +9,27 @@ from ..notepad import SessionNotepad
 from ..ui_kit import view_qss
 from .views import CompanionView
 
-_QSS = """
-QTextEdit#CompanionNotesEditor {
+_QSS = f"""
+QTextEdit#CompanionNotesEditor {{
     background: transparent; border: none; padding: 8px 0;
-    color: #FFF0BF; font-family: 'Courier New';
-    selection-background-color: #254D9C;
-}
-QPushButton#CompanionNotesAction {
-    background: #274F9B; color: #FFF0BF;
-    border: 1px solid #3A67C7; border-radius: 5px;
+    color: {_C.AMBER_150_C}; font-family: 'Courier New';
+    selection-background-color: {_C.BLUE_600};
+}}
+QPushButton#CompanionNotesAction {{
+    background: {_C.BLUE_600_A}; color: {_C.AMBER_150_C};
+    border: 1px solid {_C.BLUE_500_A}; border-radius: 5px;
     padding: 5px 6px; font-family: 'Courier New'; font-size: 12px; font-weight: 700;
-}
-QPushButton#CompanionNotesAction:hover, QPushButton#CompanionNotesAction:focus {
-    background: #315DB1; border-color: #4A78D8;
-}
-QPushButton#CompanionNotesAction:disabled {
-    background: #071D52; color: #8EA7D8; border-color: #254D9C;
-}
-QLabel#CompanionNotesStatus {
-    color: #BFD2FF; background: transparent; border: none;
+}}
+QPushButton#CompanionNotesAction:hover, QPushButton#CompanionNotesAction:focus {{
+    background: {_C.BLUE_550}; border-color: {_C.BLUE_450};
+}}
+QPushButton#CompanionNotesAction:disabled {{
+    background: {_C.BLUE_850_C}; color: {_C.BLUE_300}; border-color: {_C.BLUE_600};
+}}
+QLabel#CompanionNotesStatus {{
+    color: {_C.BLUE_150}; background: transparent; border: none;
     font-family: 'Courier New'; font-size: 12px;
-}
+}}
 """
 
 
@@ -36,7 +37,7 @@ def _sparkle_icon():
     pixmap = QPixmap(16, 16)
     pixmap.fill(Qt.transparent)
     painter = QPainter(pixmap)
-    color = theme.qcolor("#FFE8AD")
+    color = theme.qcolor(_C.AMBER_150_A)
     for rect in ((7, 2, 2, 12), (5, 5, 6, 6), (2, 7, 12, 2), (12, 2, 2, 2)):
         painter.fillRect(*rect, color)
     painter.end()

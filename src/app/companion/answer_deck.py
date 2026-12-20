@@ -13,6 +13,7 @@ chat's: ``post_auto_answer(question, time_label) -> entry`` then
 """
 from __future__ import annotations
 
+from ..theme import PALETTE as _C
 import logging
 from typing import Callable, Optional
 
@@ -42,24 +43,24 @@ EXPLAIN_INSTRUCTION = (
 # Explanations are short by design; the cap keeps a chatty model from running on.
 EXPLAIN_MAX_TOKENS = 600  # room for reasoning models; the instruction keeps the reply short
 
-DECK_STYLE = ENTRY_STYLE + """
-QFrame#CompanionAnswerDeck { background: #071D52; border: 2px solid #254D9C; border-radius: 8px; }
-QFrame#CompanionAnswerDeck QFrame#CompanionChatEntry { background: transparent; border: none; }
-QScrollArea#CompanionDeckScroll, QWidget#CompanionDeckBody { background: transparent; border: none; }
-QLabel#CompanionDeckCount, QLabel#CompanionDeckEmpty { color: #8EA7D8; background: transparent;
-    border: none; font-family: 'Courier New'; font-size: 12px; }
-QLabel#CompanionDeckStatus { color: #FFE9A8; background: transparent; border: none;
-    font-family: 'Courier New'; font-size: 12px; }
-QPushButton#CompanionDeckArrow { color: #FFF0BF; background: transparent; border: 1px solid #254D9C;
+DECK_STYLE = ENTRY_STYLE + f"""
+QFrame#CompanionAnswerDeck {{ background: {_C.BLUE_850_C}; border: 2px solid {_C.BLUE_600}; border-radius: 8px; }}
+QFrame#CompanionAnswerDeck QFrame#CompanionChatEntry {{ background: transparent; border: none; }}
+QScrollArea#CompanionDeckScroll, QWidget#CompanionDeckBody {{ background: transparent; border: none; }}
+QLabel#CompanionDeckCount, QLabel#CompanionDeckEmpty {{ color: {_C.BLUE_300}; background: transparent;
+    border: none; font-family: 'Courier New'; font-size: 12px; }}
+QLabel#CompanionDeckStatus {{ color: {_C.AMBER_150_B}; background: transparent; border: none;
+    font-family: 'Courier New'; font-size: 12px; }}
+QPushButton#CompanionDeckArrow {{ color: {_C.AMBER_150_C}; background: transparent; border: 1px solid {_C.BLUE_600};
     border-radius: 4px; font-family: 'Courier New'; font-size: 14px; font-weight: 700;
-    min-width: 22px; padding: 0px 4px; }
-QPushButton#CompanionDeckArrow:hover { border-color: #4A78D8; }
-QPushButton#CompanionDeckArrow:disabled { color: #254D9C; border-color: #18336F; }
-QPushButton#CompanionAutoSwitch { color: #8EA7D8; background: transparent; border: 1px solid #254D9C;
+    min-width: 22px; padding: 0px 4px; }}
+QPushButton#CompanionDeckArrow:hover {{ border-color: {_C.BLUE_450}; }}
+QPushButton#CompanionDeckArrow:disabled {{ color: {_C.BLUE_600}; border-color: {_C.BLUE_750_E}; }}
+QPushButton#CompanionAutoSwitch {{ color: {_C.BLUE_300}; background: transparent; border: 1px solid {_C.BLUE_600};
     border-radius: 6px; font-family: 'Courier New'; font-size: 12px; font-weight: 700;
-    padding: 2px 8px; }
-QPushButton#CompanionAutoSwitch:checked { color: #071846; background: #FFE9A8; border-color: #FFE9A8; }
-QPushButton#CompanionAutoSwitch:hover { border-color: #4A78D8; }
+    padding: 2px 8px; }}
+QPushButton#CompanionAutoSwitch:checked {{ color: {_C.BLUE_850_A}; background: {_C.AMBER_150_B}; border-color: {_C.AMBER_150_B}; }}
+QPushButton#CompanionAutoSwitch:hover {{ border-color: {_C.BLUE_450}; }}
 """
 
 

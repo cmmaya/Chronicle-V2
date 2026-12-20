@@ -1,5 +1,6 @@
 """Shared playback controls for the docked and focused Transcript views."""
 
+from ..theme import PALETTE as _C
 from functools import partial
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSignalBlocker, Signal, Qt, QTimer, QUrl, QUrlQuery
@@ -32,10 +33,10 @@ def _time(seconds):
 
 
 _PIXEL_COLORS = {
-    "canvas": "#071D52", "surface": "#0B2A6B", "border": "#254D9C",
-    "control_border": "#8EA7D8", "focus": "#6FD3FF", "text": "#FFF0BF",
-    "muted": "#BFD2FF", "action": "#FFE9A8", "on_action": "#071846",
-    "hover": "#315DB1", "disabled_text": "#BFD2FF",
+    "canvas": _C.BLUE_850_C, "surface": _C.BLUE_750, "border": _C.BLUE_600,
+    "control_border": _C.BLUE_300, "focus": _C.SKY_300, "text": _C.AMBER_150_C,
+    "muted": _C.BLUE_150, "action": _C.AMBER_150_B, "on_action": _C.BLUE_850_A,
+    "hover": _C.BLUE_550, "disabled_text": _C.BLUE_150,
 }
 
 

@@ -1,4 +1,5 @@
 """MainWindow export, upload and diarization methods, moved verbatim from src/app/window.py (BU273)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QApplication, QComboBox, QCheckBox, QFileDialog,
 )
@@ -28,21 +29,21 @@ QDialog = WindowName("QDialog")
 class ImportExportMixin:
     """Mixed into MainWindow; uses its widgets and state."""
 
-    _DIARIZATION_POPUP_QSS = """
-        QMessageBox { background: #0E2A6B; }
-        QMessageBox QLabel {
-            color: #FFF0BF; font-family: "Courier New"; font-size: 10pt;
-        }
-        QMessageBox QPushButton {
-            color: #FFF0BF; background: transparent; border: 2px solid #3A67C7;
+    _DIARIZATION_POPUP_QSS = f"""
+        QMessageBox {{ background: {_C.BLUE_750_A}; }}
+        QMessageBox QLabel {{
+            color: {_C.AMBER_150_C}; font-family: "Courier New"; font-size: 10pt;
+        }}
+        QMessageBox QPushButton {{
+            color: {_C.AMBER_150_C}; background: transparent; border: 2px solid {_C.BLUE_500_A};
             border-radius: 5px; padding: 0px 16px; min-height: 28px;
             font-family: "Courier New"; font-size: 9.5pt; font-weight: 700;
-        }
-        QMessageBox QPushButton:hover { background: #274F9B; }
-        QMessageBox QPushButton#DiarizationPrimary {
-            color: #071846; background: #E37C25; border: 2px solid #F4A25C;
-        }
-        QMessageBox QPushButton#DiarizationPrimary:hover { background: #EE8C38; }
+        }}
+        QMessageBox QPushButton:hover {{ background: {_C.BLUE_600_A}; }}
+        QMessageBox QPushButton#DiarizationPrimary {{
+            color: {_C.BLUE_850_A}; background: {_C.ORANGE_500}; border: 2px solid {_C.ORANGE_350};
+        }}
+        QMessageBox QPushButton#DiarizationPrimary:hover {{ background: {_C.ORANGE_400}; }}
     """
 
     def _diarization_popup(self, parent, title: str, text: str, primary: str):

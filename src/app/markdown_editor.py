@@ -14,6 +14,7 @@ rendered and hidden as you type, like Typora or Notion:
 
 ``toPlainText()`` returns the Markdown so callers see what is stored.
 """
+from .theme import PALETTE as _C
 from dataclasses import dataclass, field
 import os
 import re
@@ -313,7 +314,7 @@ class MarkdownEditor(QTextEdit):
             fmt.setAnchor(True)
             fmt.setAnchorHref(span.href)
             fmt.setFontUnderline(True)
-            fmt.setForeground(QColor("#7FA8FF"))  # readable on the dark themes
+            fmt.setForeground(QColor(_C.BLUE_250))  # readable on the dark themes
             fmt.setToolTip(f"{span.href}\nCtrl+click to open")
         return fmt
 

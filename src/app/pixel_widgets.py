@@ -1,3 +1,4 @@
+from .theme import PALETTE as _C
 from PySide6.QtWidgets import QDialog
 from PySide6.QtCore import QObject, QAbstractNativeEventFilter
 from PySide6.QtWidgets import (
@@ -42,25 +43,25 @@ from typing import Optional
 # Palette
 # =========================
 
-NAVY = theme.qcolor("#061946")
-NAVY_INNER = theme.qcolor("#071D52")
+NAVY = theme.qcolor(_C.BLUE_850)
+NAVY_INNER = theme.qcolor(_C.BLUE_850_C)
 
-BORDER_BLUE = theme.qcolor("#254D9C")
-BORDER_BLUE_LIGHT = theme.qcolor("#3A67C7")
-BORDER_BLUE_ACTIVE = theme.qcolor("#4A78D8")
+BORDER_BLUE = theme.qcolor(_C.BLUE_600)
+BORDER_BLUE_LIGHT = theme.qcolor(_C.BLUE_500_A)
+BORDER_BLUE_ACTIVE = theme.qcolor(_C.BLUE_450)
 
-BUTTON_BLUE = theme.qcolor("#274F9B")
-BUTTON_BLUE_HOVER = theme.qcolor("#315DB1")
-BUTTON_BLUE_PRESSED = theme.qcolor("#1E3F82")
+BUTTON_BLUE = theme.qcolor(_C.BLUE_600_A)
+BUTTON_BLUE_HOVER = theme.qcolor(_C.BLUE_550)
+BUTTON_BLUE_PRESSED = theme.qcolor(_C.BLUE_700_B)
 
-CREAM = theme.qcolor("#F6E0A6")
-CREAM_BORDER = theme.qcolor("#FFEFC1")
+CREAM = theme.qcolor(_C.AMBER_200)
+CREAM_BORDER = theme.qcolor(_C.AMBER_100)
 
-BUBBLE_BLUE = theme.qcolor("#294F9D")
-BUBBLE_BLUE_BORDER = theme.qcolor("#3765BD")
+BUBBLE_BLUE = theme.qcolor(_C.BLUE_600_B)
+BUBBLE_BLUE_BORDER = theme.qcolor(_C.BLUE_500)
 
-TEXT_LIGHT = theme.qcolor("#FFF0BF")
-TEXT_DARK = theme.qcolor("#071846")
+TEXT_LIGHT = theme.qcolor(_C.AMBER_150_C)
+TEXT_DARK = theme.qcolor(_C.BLUE_850_A)
 
 # Role colours that a theme may split off from the palette above (BU129).
 PANEL_BORDER_INNER = theme.role_color("panel_border_inner")
@@ -70,8 +71,8 @@ PANEL_GLOW = theme.role("panel_glow")  # "" = no halo around panels
 # Two pairs, one per bubble fill, so the chip always contrasts with the
 # bubble it's drawn on (a cream-on-cream chip over a "cream" bubble would be
 # invisible - CREAM bubbles use the dark-on-light BUBBLE_BLUE pair instead).
-FIND_TERM_ON_CREAM = (theme.hex("#294F9D"), theme.hex("#FFF0BF"))  # over CREAM / cream-variant bubbles
-FIND_TERM_ON_BLUE = (theme.hex("#FFEFC1"), theme.hex("#071846"))   # over BUBBLE_BLUE / blue-variant bubbles
+FIND_TERM_ON_CREAM = (theme.hex(_C.BLUE_600_B), theme.hex(_C.AMBER_150_C))  # over CREAM / cream-variant bubbles
+FIND_TERM_ON_BLUE = (theme.hex(_C.AMBER_100), theme.hex(_C.BLUE_850_A))   # over BUBBLE_BLUE / blue-variant bubbles
 if not theme.is_pixel():
     FIND_TERM_ON_CREAM = FIND_TERM_ON_BLUE = (theme.role("find_fill"), theme.role("find_text"))
 
@@ -79,14 +80,14 @@ if not theme.is_pixel():
 # highlight already owns CREAM_BORDER, and a selection has to stay legible
 # next to one. A saturated cyan reads as "picked by the user" against both
 # bubble fills and is nothing else in the theme.
-SELECTED_BORDER = theme.qcolor("#6FD3FF")
+SELECTED_BORDER = theme.qcolor(_C.SKY_300)
 
 # Fill behind a selected chunk inside a segmented bubble. One per bubble
 # variant, because a single tint cannot read against both a cream and a blue
 # fill. The cyan left edge is what the two have in common, so a selection
 # still scans as one thing down a mixed column.
-SEGMENT_SELECTED_ON_CREAM = theme.hex("#E0C079")
-SEGMENT_SELECTED_ON_BLUE = theme.hex("#3C6FCB")
+SEGMENT_SELECTED_ON_CREAM = theme.hex(_C.AMBER_300)
+SEGMENT_SELECTED_ON_BLUE = theme.hex(_C.BLUE_500_B)
 
 
 # =========================
@@ -323,7 +324,7 @@ def format_answer_html(text: str) -> str:
         label = html_escape.escape(match.group(1).strip())
         body = _markdown_line_to_html(line.lstrip()[match.end():].strip())
         rendered.append(
-            f'<b><span style="color:#FFE9A8;">{label}:</span></b> {body}'
+            f'<b><span style="color:{_C.AMBER_150_B};">{label}:</span></b> {body}'
         )
     return theme.remap(_join_markdown_lines(rendered))
 
@@ -554,31 +555,31 @@ class PixelSectionTitle(QLabel):
 # Accent variants a theme can give a button through its ``accent`` property
 # (BU129). Classic has none, so the property changes nothing there.
 _ACCENT_BUTTON_QSS = {
-    theme.SYNTHWAVE: """
-    QPushButton#PixelButton[accent="primary"] {
-        color: #FFF8FF;
-        background: #6E0258;
-        border: 2px solid #E0149F;
-    }
-    QPushButton#PixelButton[accent="primary"]:hover {
-        background: #850A6C;
-    }
-    QPushButton#PixelButton[accent="primary"]:pressed {
-        background: #52003F;
-    }
+    theme.SYNTHWAVE: f"""
+    QPushButton#PixelButton[accent="primary"] {{
+        color: {_C.GREY_000_A};
+        background: {_C.PURPLE_800_A};
+        border: 2px solid {_C.PURPLE_500_A};
+    }}
+    QPushButton#PixelButton[accent="primary"]:hover {{
+        background: {_C.PURPLE_700};
+    }}
+    QPushButton#PixelButton[accent="primary"]:pressed {{
+        background: {_C.PURPLE_850_A};
+    }}
     """,
 }
 
 _ACCENT_TOOL_QSS = {
-    theme.SYNTHWAVE: """
-    QToolButton#PixelToolButton[accent="menu"] {
-        background: #321054;
-        border-color: #8A2A9A;
-    }
-    QToolButton#PixelToolButton[accent="menu"]:hover {
-        background: #43186E;
-        border-color: #C040C8;
-    }
+    theme.SYNTHWAVE: f"""
+    QToolButton#PixelToolButton[accent="menu"] {{
+        background: {_C.VIOLET_800};
+        border-color: {_C.PURPLE_600};
+    }}
+    QToolButton#PixelToolButton[accent="menu"]:hover {{
+        background: {_C.VIOLET_750};
+        border-color: {_C.PURPLE_500};
+    }}
     """,
 }
 
@@ -586,39 +587,39 @@ _ACCENT_TOOL_QSS = {
 # Boring Corporate buttons (BU156). ``__R__`` is the corner radius, kept at
 # half the button's height (a pill, or a circle for a square icon button) by
 # _PillStyle: Qt draws a radius over half the height as a square corner.
-_CORPORATE_BUTTON_QSS = theme.NATIVE_QSS + """
-QPushButton#PixelButton {
-    color: #ECECEC;
-    background: #212121;
-    border: 1px solid #424242;
+_CORPORATE_BUTTON_QSS = theme.NATIVE_QSS + f"""
+QPushButton#PixelButton {{
+    color: {_C.GREY_050};
+    background: {_C.GREY_850};
+    border: 1px solid {_C.GREY_750_A};
     border-radius: __R__px;
     padding: 6px 16px;
     text-align: center;
     font-size: 14px;
     font-weight: 500;
-}
-QPushButton#PixelButton:hover { background: #2C2C2C; }
-QPushButton#PixelButton:pressed { background: #181818; }
-QPushButton#PixelButton:disabled {
-    color: #5C5C5C;
-    background: #141414;
-    border-color: #262626;
-}
-QPushButton#PixelButton[accent="primary"] {
-    color: #0D0D0D;
-    background: #F9F9F9;
-    border-color: #F9F9F9;
+}}
+QPushButton#PixelButton:hover {{ background: {_C.GREY_850_C}; }}
+QPushButton#PixelButton:pressed {{ background: {_C.GREY_900_A}; }}
+QPushButton#PixelButton:disabled {{
+    color: {_C.GREY_650};
+    background: {_C.GREY_900};
+    border-color: {_C.GREY_850_A};
+}}
+QPushButton#PixelButton[accent="primary"] {{
+    color: {_C.GREY_950};
+    background: {_C.GREY_000};
+    border-color: {_C.GREY_000};
     font-weight: 600;
-}
-QPushButton#PixelButton[accent="primary"]:hover { background: #E5E5E5; border-color: #E5E5E5; }
-QPushButton#PixelButton[accent="primary"]:pressed { background: #D4D4D4; }
+}}
+QPushButton#PixelButton[accent="primary"]:hover {{ background: {_C.GREY_100}; border-color: {_C.GREY_100}; }}
+QPushButton#PixelButton[accent="primary"]:pressed {{ background: {_C.GREY_150}; }}
 """
 
 # Sidebar buttons are flat navigation rows that only show a grey rounded
 # background under the pointer.
-_CORPORATE_NAV_QSS = theme.NATIVE_QSS + """
-QPushButton#PixelButton {
-    color: #ECECEC;
+_CORPORATE_NAV_QSS = theme.NATIVE_QSS + f"""
+QPushButton#PixelButton {{
+    color: {_C.GREY_050};
     background: transparent;
     border: none;
     border-radius: 8px;
@@ -626,28 +627,28 @@ QPushButton#PixelButton {
     text-align: left;
     font-size: 14px;
     font-weight: 400;
-}
-QPushButton#PixelButton:hover { background: #1A1A1A; }
-QPushButton#PixelButton:pressed { background: #212121; }
-QPushButton#PixelButton[iconOnly="true"] { text-align: center; padding: 6px; }
-QPushButton#PixelButton:disabled { color: #5C5C5C; }
+}}
+QPushButton#PixelButton:hover {{ background: {_C.GREY_900_B}; }}
+QPushButton#PixelButton:pressed {{ background: {_C.GREY_850}; }}
+QPushButton#PixelButton[iconOnly="true"] {{ text-align: center; padding: 6px; }}
+QPushButton#PixelButton:disabled {{ color: {_C.GREY_650}; }}
 """
 
 # Icon buttons are ghost circles.
-_CORPORATE_TOOL_QSS = theme.NATIVE_QSS + """
-QToolButton#PixelToolButton {
-    color: #ECECEC;
+_CORPORATE_TOOL_QSS = theme.NATIVE_QSS + f"""
+QToolButton#PixelToolButton {{
+    color: {_C.GREY_050};
     background: transparent;
     border: none;
     border-radius: __R__px;
     padding: 4px;
     font-size: 14px;
-}
-QToolButton#PixelToolButton:hover { background: #212121; }
-QToolButton#PixelToolButton:pressed { background: #2A2A2A; }
-QToolButton#PixelToolButton:checked { background: #212121; }
-QToolButton#PixelToolButton:disabled { color: #5C5C5C; background: transparent; }
-QToolButton#PixelToolButton[quietDisabled="true"]:disabled { color: #ECECEC; }
+}}
+QToolButton#PixelToolButton:hover {{ background: {_C.GREY_850}; }}
+QToolButton#PixelToolButton:pressed {{ background: {_C.GREY_850_B}; }}
+QToolButton#PixelToolButton:checked {{ background: {_C.GREY_850}; }}
+QToolButton#PixelToolButton:disabled {{ color: {_C.GREY_650}; background: transparent; }}
+QToolButton#PixelToolButton[quietDisabled="true"]:disabled {{ color: {_C.GREY_050}; }}
 """
 
 # Line icons read best at this size; the pixel icons were drawn for 28px.
@@ -687,9 +688,9 @@ def corporate_button_qss(kind: str, selector: str, height: int,
     (dark pill, grey border) or "ghost" (no fill until hovered)."""
     radius = max(4, height // 2)
     looks = {
-        "primary": ("#0D0D0D", "#F9F9F9", "#F9F9F9", "#E5E5E5", "#D4D4D4", 600),
-        "secondary": ("#ECECEC", "#212121", "#424242", "#2C2C2C", "#181818", 500),
-        "ghost": ("#ECECEC", "transparent", "transparent", "#212121", "#2A2A2A", 400),
+        "primary": (_C.GREY_950, _C.GREY_000, _C.GREY_000, _C.GREY_100, _C.GREY_150, 600),
+        "secondary": (_C.GREY_050, _C.GREY_850, _C.GREY_750_A, _C.GREY_850_C, _C.GREY_900_A, 500),
+        "ghost": (_C.GREY_050, "transparent", "transparent", _C.GREY_850, _C.GREY_850_B, 400),
     }
     color, fill, border, hover, pressed, weight = looks[kind]
     return theme.NATIVE_QSS + f"""
@@ -702,9 +703,9 @@ def corporate_button_qss(kind: str, selector: str, height: int,
         font-size: {font_px}px;
         font-weight: {weight};
     }}
-    {selector}:hover {{ background: {hover}; border-color: {hover if kind != "secondary" else "#4D4D4D"}; }}
+    {selector}:hover {{ background: {hover}; border-color: {hover if kind != "secondary" else _C.GREY_700}; }}
     {selector}:pressed {{ background: {pressed}; }}
-    {selector}:disabled {{ color: #5C5C5C; background: {"#141414" if kind != "ghost" else "transparent"}; border-color: #262626; }}
+    {selector}:disabled {{ color: {_C.GREY_650}; background: {_C.GREY_900 if kind != "ghost" else "transparent"}; border-color: {_C.GREY_850_A}; }}
     {selector}::menu-indicator {{ image: none; width: 0px; }}
     """
 
@@ -750,40 +751,40 @@ class PixelButton(QPushButton):
             return
 
         self.setStyleSheet(
-            """
-            QPushButton#PixelButton {
+            f"""
+            QPushButton#PixelButton {{
                 color: __BUTTON_TEXT__;
-                background: #274F9B;
-                border: 2px solid #3A67C7;
+                background: {_C.BLUE_600_A};
+                border: 2px solid {_C.BLUE_500_A};
                 border-radius: 7px;
                 padding: 7px 12px;
                 text-align: left;
-            }
+            }}
 
-            QPushButton#PixelButton:hover {
-                background: #315DB1;
-            }
+            QPushButton#PixelButton:hover {{
+                background: {_C.BLUE_550};
+            }}
 
-            QPushButton#PixelButton:pressed {
-                background: #1E3F82;
+            QPushButton#PixelButton:pressed {{
+                background: {_C.BLUE_700_B};
                 padding-top: 10px;
                 padding-left: 16px;
-            }
+            }}
 
-            QPushButton#PixelButton[iconOnly="true"] {
+            QPushButton#PixelButton[iconOnly="true"] {{
                 text-align: center;
                 padding: 6px;
-            }
+            }}
 
-            QPushButton#PixelButton[iconOnly="true"]:pressed {
+            QPushButton#PixelButton[iconOnly="true"]:pressed {{
                 padding: 7px 5px 5px 7px;
-            }
+            }}
 
-            QPushButton#PixelButton:disabled {
-                color: #8090B8;
-                background: #18336F;
-                border: 2px solid #284B94;
-            }
+            QPushButton#PixelButton:disabled {{
+                color: {_C.BLUE_400};
+                background: {_C.BLUE_750_E};
+                border: 2px solid {_C.BLUE_650};
+            }}
             """.replace("__BUTTON_TEXT__", theme.role("button_text"))
             + _ACCENT_BUTTON_QSS.get(theme.active(), "")
         )
@@ -839,33 +840,33 @@ class PixelToolButton(QToolButton):
         self.setStyleSheet(
             f"""
             QToolButton#PixelToolButton {{
-                color: #FFF0BF;
-                background: #274F9B;
+                color: {_C.AMBER_150_C};
+                background: {_C.BLUE_600_A};
                 border: {border_width}px solid {tool_border};
                 border-radius: {radius}px;
                 padding: {padding}px;
             }}
 
             QToolButton#PixelToolButton:hover {{
-                background: #315DB1;
-                border-color: #4A78D8;
+                background: {_C.BLUE_550};
+                border-color: {_C.BLUE_450};
             }}
 
             QToolButton#PixelToolButton:pressed {{
-                background: #1E3F82;
+                background: {_C.BLUE_700_B};
             }}
 
             QToolButton#PixelToolButton:disabled {{
-                color: #8090B8;
-                background: #18336F;
-                border: 2px solid #284B94;
+                color: {_C.BLUE_400};
+                background: {_C.BLUE_750_E};
+                border: 2px solid {_C.BLUE_650};
             }}
 
             /* BU138: a button that is switched off but should still look
                unselected - opt in with setProperty("quietDisabled", True). */
             QToolButton#PixelToolButton[quietDisabled="true"]:disabled {{
-                color: #FFF0BF;
-                background: #274F9B;
+                color: {_C.AMBER_150_C};
+                background: {_C.BLUE_600_A};
                 border: {border_width}px solid {tool_border};
             }}
             """
@@ -962,7 +963,7 @@ class PixelBubble(QWidget):
         footer_text = footer_match.group(1) if footer_match else None
         self._body_text = body_text
 
-        text_color = "#071846" if variant == "cream" else theme.role("bubble_blue_text")
+        text_color = _C.BLUE_850_A if variant == "cream" else theme.role("bubble_blue_text")
 
         self.label = QLabel()
         self._render_label(self.label, body_text)
@@ -1008,7 +1009,7 @@ class PixelBubble(QWidget):
             footer_font.setItalic(not is_scope)
             self.footer_label.setFont(footer_font)
 
-            footer_color = "#5B6A94" if variant == "cream" else "#93A2CE"
+            footer_color = _C.BLUE_550_A if variant == "cream" else _C.BLUE_300_A
             # Size lives in the stylesheet: the app-wide QWidget font-size rule
             # overrides setFont().
             if is_scope:
@@ -1193,7 +1194,7 @@ class PixelBubble(QWidget):
         label.setText(html)
 
     def _style_segment(self, label: QLabel, selected: bool):
-        text_color = "#071846" if self.variant == "cream" else theme.role("bubble_blue_text")
+        text_color = _C.BLUE_850_A if self.variant == "cream" else theme.role("bubble_blue_text")
         if selected:
             fill = (SEGMENT_SELECTED_ON_CREAM if self.variant == "cream"
                     else SEGMENT_SELECTED_ON_BLUE)
@@ -1312,7 +1313,7 @@ class PixelBubble(QWidget):
         if self.variant == "plain":
             if border is None:
                 return
-            painter.setBrush(QColor("#0D0D0D"))
+            painter.setBrush(QColor(_C.GREY_950))
         else:
             painter.setBrush(QBrush(CREAM if self.variant == "cream" else BUBBLE_BLUE))
         painter.setPen(border if border is not None else Qt.NoPen)
@@ -1390,12 +1391,12 @@ class PixelScopePrompt(QWidget):
         font.setBold(True)
         self.label.setFont(font)
         self.label.setStyleSheet(
-            """
-            QLabel {
-                color: #FFF0BF;
+            f"""
+            QLabel {{
+                color: {_C.AMBER_150_C};
                 background: transparent;
                 border: none;
-            }
+            }}
             """
         )
 
@@ -1411,9 +1412,9 @@ class PixelScopePrompt(QWidget):
         self._other.setCursor(Qt.PointingHandCursor)
         self._other.setFlat(True)
         self._other.setStyleSheet(
-            """
-            QPushButton {
-                color: #BFD2FF;
+            f"""
+            QPushButton {{
+                color: {_C.BLUE_150};
                 background: transparent;
                 border: none;
                 text-align: left;
@@ -1421,9 +1422,9 @@ class PixelScopePrompt(QWidget):
                 text-decoration: underline;
                 font-family: 'Courier New';
                 font-weight: bold;
-            }
-            QPushButton:hover { color: #FFF0BF; }
-            QPushButton:disabled { color: #6E7CA8; }
+            }}
+            QPushButton:hover {{ color: {_C.AMBER_150_C}; }}
+            QPushButton:disabled {{ color: {_C.BLUE_450_B}; }}
             """
         )
         self._other.clicked.connect(self._on_other)
@@ -1568,7 +1569,7 @@ def aligned_bubble_with_time(
         time_font.setLetterSpacing(QFont.AbsoluteSpacing, 1)
         time_label.setFont(time_font)
         time_label.setStyleSheet(
-            "QLabel { color: #7E8FC2; background: transparent; border: none; }"
+            f"QLabel {{ color: {_C.BLUE_350}; background: transparent; border: none; }}"
         )
 
         time_row = QHBoxLayout()
@@ -1644,14 +1645,14 @@ class PixelFindBar(QWidget):
         self._field.textChanged.connect(lambda _: self._debounce.start())
         self._field.installEventFilter(self)
         self._field.setStyleSheet(
-            """
-            QLineEdit {
-                color: #071846;
-                background: #F6E0A6;
-                border: 2px solid #FFEFC1;
+            f"""
+            QLineEdit {{
+                color: {_C.BLUE_850_A};
+                background: {_C.AMBER_200};
+                border: 2px solid {_C.AMBER_100};
                 border-radius: 5px;
                 padding: 3px 6px;
-            }
+            }}
             """
         )
 
@@ -1659,7 +1660,7 @@ class PixelFindBar(QWidget):
         self._counter.setFont(font)
         self._counter.setAlignment(Qt.AlignCenter)
         self._counter.setStyleSheet(
-            "QLabel { color: #FFF0BF; background: transparent; border: none; }"
+            f"QLabel {{ color: {_C.AMBER_150_C}; background: transparent; border: none; }}"
         )
 
         self._prev = QToolButton()
@@ -1671,16 +1672,16 @@ class PixelFindBar(QWidget):
             btn.setFixedSize(30, 30)
             btn.setFont(font)
             btn.setStyleSheet(
-                """
-                QToolButton {
-                    color: #FFF0BF;
-                    background: #274F9B;
-                    border: 2px solid #3A67C7;
+                f"""
+                QToolButton {{
+                    color: {_C.AMBER_150_C};
+                    background: {_C.BLUE_600_A};
+                    border: 2px solid {_C.BLUE_500_A};
                     border-radius: 5px;
-                }
-                QToolButton:hover { background: #315DB1; }
-                QToolButton:pressed { background: #1E3F82; }
-                QToolButton:disabled { color: #8090B8; background: #18336F; }
+                }}
+                QToolButton:hover {{ background: {_C.BLUE_550}; }}
+                QToolButton:pressed {{ background: {_C.BLUE_700_B}; }}
+                QToolButton:disabled {{ color: {_C.BLUE_400}; background: {_C.BLUE_750_E}; }}
                 """
             )
         self._prev.clicked.connect(self.prev_match.emit)
@@ -1770,17 +1771,17 @@ def pixel_mini_button(
     btn.setFont(font)
 
     btn.setStyleSheet(
-        """
-        QToolButton {
-            color: #FFF0BF;
-            background: #274F9B;
-            border: 2px solid #3A67C7;
+        f"""
+        QToolButton {{
+            color: {_C.AMBER_150_C};
+            background: {_C.BLUE_600_A};
+            border: 2px solid {_C.BLUE_500_A};
             border-radius: 5px;
             padding: 0px 4px;
-        }
-        QToolButton:hover { background: #315DB1; }
-        QToolButton:pressed { background: #1E3F82; }
-        QToolButton:disabled { color: #8090B8; background: #18336F; }
+        }}
+        QToolButton:hover {{ background: {_C.BLUE_550}; }}
+        QToolButton:pressed {{ background: {_C.BLUE_700_B}; }}
+        QToolButton:disabled {{ color: {_C.BLUE_400}; background: {_C.BLUE_750_E}; }}
         """
     )
     return btn
@@ -1916,7 +1917,7 @@ def format_summary_body_html(body: str) -> str:
     the view can be scaled."""
     body = (body or "").strip()
     if not body:
-        return '<div style="color:#8EA7D8;">Not specified.</div>'
+        return f'<div style="color:{_C.BLUE_300};">Not specified.</div>'
 
     parts = []
     first_card = True
@@ -1955,13 +1956,13 @@ def format_summary_body_html(body: str) -> str:
                 first_card = False
                 pending = (
                     '<div style="margin:6px 0 2px 0;">'
-                    '<b style="color:#FFE9A8;">{}</b></div>',
+                    f'<b style="color:{_C.AMBER_150_B};">{{}}</b></div>',
                     [value],
                 )
             else:
                 pending = (
                     '<div style="margin:0 0 2px 0;">'
-                    f'<span style="color:#8EA7D8;">{html_escape.escape(label)}:</span> '
+                    f'<span style="color:{_C.BLUE_300};">{html_escape.escape(label)}:</span> '
                     '{}</div>',
                     [value],
                 )
@@ -1972,7 +1973,7 @@ def format_summary_body_html(body: str) -> str:
             flush()
             pending = (
                 '<div style="margin:0 0 8px 0;">'
-                f'<b style="color:#FFE9A8;">{numbered.group(1)}.</b>&nbsp;'
+                f'<b style="color:{_C.AMBER_150_B};">{numbered.group(1)}.</b>&nbsp;'
                 '{}</div>',
                 [numbered.group(2)],
             )
@@ -1983,7 +1984,7 @@ def format_summary_body_html(body: str) -> str:
             flush()
             pending = (
                 '<div style="margin:0 0 8px 0;">'
-                '<b style="color:#FFE9A8;">&#8226;</b>&nbsp;{}</div>',
+                f'<b style="color:{_C.AMBER_150_B};">&#8226;</b>&nbsp;{{}}</div>',
                 [bullet.group(1)],
             )
             continue
@@ -2041,15 +2042,15 @@ class _SectionHeader(QWidget):
         self.title.setFont(spaced)
 
         self.chevron.setStyleSheet(
-            "QLabel { color: #FFE9A8; background: transparent; border: none;"
+            f"QLabel {{ color: {_C.AMBER_150_B}; background: transparent; border: none;"
             f" font-family: 'Courier New'; font-size: {title_pt:.1f}pt; font-weight: 700; }}"
         )
         self.title.setStyleSheet(
-            "QLabel { color: #FFF0BF; background: transparent; border: none;"
+            f"QLabel {{ color: {_C.AMBER_150_C}; background: transparent; border: none;"
             f" font-family: 'Courier New'; font-size: {title_pt:.1f}pt; font-weight: 700; }}"
         )
         self.count.setStyleSheet(
-            "QLabel { color: #071846; background: #F6E0A6; border: 2px solid #FFEFC1;"
+            f"QLabel {{ color: {_C.BLUE_850_A}; background: {_C.AMBER_200}; border: 2px solid {_C.AMBER_100};"
             " border-radius: 9px; padding: 1px 8px;"
             f" font-family: 'Courier New'; font-size: {chip_pt:.1f}pt; font-weight: 700; }}"
         )
@@ -2218,7 +2219,7 @@ class PixelCollapsibleSection(QWidget):
         """Scale every font in the section. 1.0 is the base size."""
         self.header.apply_fonts(max(8.0, 11 * scale), max(7.0, 9 * scale))
         self.body_label.setStyleSheet(
-            "QLabel { color: #FFF0BF; background: transparent; border: none;"
+            f"QLabel {{ color: {_C.AMBER_150_C}; background: transparent; border: none;"
             f" font-family: 'Courier New'; font-size: {max(8.0, 10.5 * scale):.1f}pt; }}"
         )
         if self.body_widget is not None:
@@ -2258,17 +2259,17 @@ class _FittedLabel(QLabel):
         self.fit()
 
 
-_DUE_BUTTON_QSS = """
-QToolButton {
-    color: #FFF0BF; background: #274F9B; border: 2px solid #3A67C7;
+_DUE_BUTTON_QSS = f"""
+QToolButton {{
+    color: {_C.AMBER_150_C}; background: {_C.BLUE_600_A}; border: 2px solid {_C.BLUE_500_A};
     border-radius: 5px; padding: 0px 10px;
     font-family: 'Courier New'; font-size: __PT__pt; font-weight: 700;
-}
-QToolButton:hover { background: #315DB1; }
-QToolButton:pressed { background: #1E3F82; }
-QToolButton:disabled { color: #8090B8; background: #18336F; }
-QToolButton[sent="true"] { color: #071846; background: #F6E0A6; border: 2px solid #FFEFC1; }
-QToolButton[sent="true"]:hover { background: #FFEFC1; }
+}}
+QToolButton:hover {{ background: {_C.BLUE_550}; }}
+QToolButton:pressed {{ background: {_C.BLUE_700_B}; }}
+QToolButton:disabled {{ color: {_C.BLUE_400}; background: {_C.BLUE_750_E}; }}
+QToolButton[sent="true"] {{ color: {_C.BLUE_850_A}; background: {_C.AMBER_200}; border: 2px solid {_C.AMBER_100}; }}
+QToolButton[sent="true"]:hover {{ background: {_C.AMBER_100}; }}
 """
 
 
@@ -2293,7 +2294,7 @@ class PixelDueDateCard(QWidget):
         self._busy_text = None
 
         title = escape_with_markdown_bold(entry.title or "Untitled")
-        self.title_label = _FittedLabel(theme.remap(f'<b style="color:#FFE9A8;">{title}</b>'), self)
+        self.title_label = _FittedLabel(theme.remap(f'<b style="color:{_C.AMBER_150_B};">{title}</b>'), self)
         self.button = QToolButton(self)
         self.button.setCursor(Qt.PointingHandCursor)
         self.button.clicked.connect(self._on_clicked)
@@ -2302,7 +2303,7 @@ class PixelDueDateCard(QWidget):
         for label, value in (("Due date", entry.due_text), ("Description", entry.description)):
             if value:
                 rows.append(
-                    f'<div style="margin:0 0 2px 0;"><span style="color:#8EA7D8;">{label}:</span> '
+                    f'<div style="margin:0 0 2px 0;"><span style="color:{_C.BLUE_300};">{label}:</span> '
                     f'{escape_with_markdown_bold(value)}</div>'
                 )
         self.detail_label = _FittedLabel(theme.remap("".join(rows)), self)
@@ -2372,7 +2373,7 @@ class PixelDueDateCard(QWidget):
 
     def set_scale(self, scale: float):
         text_qss = (
-            "QLabel { color: #FFF0BF; background: transparent; border: none;"
+            f"QLabel {{ color: {_C.AMBER_150_C}; background: transparent; border: none;"
             f" font-family: 'Courier New'; font-size: {max(8.0, 10.5 * scale):.1f}pt; }}"
         )
         self.title_label.setStyleSheet(text_qss)
@@ -2400,7 +2401,7 @@ class PixelDueDateList(QWidget):
                 rule = QWidget()
                 rule.setAttribute(Qt.WA_StyledBackground, True)
                 rule.setFixedHeight(2)
-                rule.setStyleSheet("QWidget { background: #254D9C; }")
+                rule.setStyleSheet(f"QWidget {{ background: {_C.BLUE_600}; }}")
                 layout.addWidget(rule)
             layout.addWidget(card)
 
@@ -2413,10 +2414,10 @@ class PixelDueDateList(QWidget):
 # All Sessions browser (BU102)
 # =========================
 
-LIVE_RED = theme.qcolor("#FF6B5E")
-PAUSED_AMBER = theme.qcolor("#F2B84B")
-CARD_FILL_HOVER = theme.qcolor("#0B2762")
-CARD_FILL_SELECTED = theme.qcolor("#12306E")
+LIVE_RED = theme.qcolor(_C.RED_300)
+PAUSED_AMBER = theme.qcolor(_C.ORANGE_400_A)
+CARD_FILL_HOVER = theme.qcolor(_C.BLUE_800_B)
+CARD_FILL_SELECTED = theme.qcolor(_C.BLUE_750_D)
 
 
 def _label_qss(color: str, pt: float, bold: bool = False, extra: str = "") -> str:
@@ -2489,12 +2490,12 @@ class PixelLiveBadge(QLabel):
 
     def _restyle(self):
         if self._state == "recording":
-            dot = "#7A3434" if self._dim else LIVE_RED.name()
+            dot = _C.RED_650 if self._dim else LIVE_RED.name()
             self.setText(f'<span style="color:{dot};">●</span>&nbsp;LIVE')
             self.setToolTip("This session is recording right now")
             self.setStyleSheet(_label_qss(
-                "#FFD9D3", 8.5, bold=True,
-                extra=f"background: #3A1430; border: 1px solid {LIVE_RED.name()};"
+                _C.RED_100_A, 8.5, bold=True,
+                extra=f"background: {_C.PURPLE_850}; border: 1px solid {LIVE_RED.name()};"
                 " border-radius: 4px; padding: 2px 7px;"
             ))
         elif self._state == "paused":
@@ -2502,7 +2503,7 @@ class PixelLiveBadge(QLabel):
             self.setToolTip("This session is paused - resume it to keep recording")
             self.setStyleSheet(_label_qss(
                 PAUSED_AMBER.name(), 8.5, bold=True,
-                extra=f"background: #3A2E14; border: 1px solid {PAUSED_AMBER.name()};"
+                extra=f"background: {_C.AMBER_850}; border: 1px solid {PAUSED_AMBER.name()};"
                 " border-radius: 4px; padding: 2px 7px;"
             ))
 
@@ -2511,9 +2512,9 @@ class PixelStatusChip(QLabel):
     """Small status pill for a processing step (transcript / summary)."""
 
     _STYLES = {
-        "ready": ("✓", "#8FE39B", "#10362F", "1px solid #3C9A6B"),
-        "pending": ("○", "#8EA7D8", "transparent", "1px dashed #3A5C9E"),
-        "busy": ("…", "#FFE9A8", "#3A3320", "1px solid #B89A4E"),
+        "ready": ("✓", _C.GREEN_250, _C.TEAL_850, f"1px solid {_C.TEAL_600}"),
+        "pending": ("○", _C.BLUE_300, "transparent", f"1px dashed {_C.BLUE_600_C}"),
+        "busy": ("…", _C.AMBER_150_B, _C.AMBER_800, f"1px solid {_C.AMBER_500}"),
     }
 
     def __init__(self, label: str, parent=None):
@@ -2550,24 +2551,24 @@ def pixel_filter_chip(text: str, compact: bool = False) -> QToolButton:
     btn.setFocusPolicy(Qt.NoFocus)
     btn.setMinimumHeight(36)
     btn.setStyleSheet(
-        """
-        QToolButton {
-            color: #FFF0BF;
-            background: #274F9B;
-            border: 2px solid #3A67C7;
+        f"""
+        QToolButton {{
+            color: {_C.AMBER_150_C};
+            background: {_C.BLUE_600_A};
+            border: 2px solid {_C.BLUE_500_A};
             border-radius: 6px;
             padding: 4px %dpx;"""
-        % (7 if compact else 12) + """
+        % (7 if compact else 12) + f"""
             font-family: 'Courier New';
             font-size: 9pt;
             font-weight: 700;
-        }
-        QToolButton:hover { background: #315DB1; }
-        QToolButton:checked {
-            color: #071846;
-            background: #F6E0A6;
-            border: 2px solid #FFEFC1;
-        }
+        }}
+        QToolButton:hover {{ background: {_C.BLUE_550}; }}
+        QToolButton:checked {{
+            color: {_C.BLUE_850_A};
+            background: {_C.AMBER_200};
+            border: 2px solid {_C.AMBER_100};
+        }}
         """
     )
     return btn
@@ -2585,20 +2586,20 @@ def pixel_group_header(text: str, count: int = 0) -> QWidget:
     spaced.setBold(True)
     spaced.setLetterSpacing(QFont.AbsoluteSpacing, 1.5)
     title.setFont(spaced)
-    title.setStyleSheet(_label_qss("#FFE9A8", 9, bold=True))
+    title.setStyleSheet(_label_qss(_C.AMBER_150_B, 9, bold=True))
     if not theme.is_pixel():
         title.setStyleSheet(_label_qss(theme.role("text_secondary"), 9.5, bold=True))
     layout.addWidget(title, 0)
 
     if count:
         count_label = QLabel(f"{count}")
-        count_label.setStyleSheet(_label_qss("#8EA7D8", 9))
+        count_label.setStyleSheet(_label_qss(_C.BLUE_300, 9))
         layout.addWidget(count_label, 0)
 
     rule = QWidget()
     rule.setFixedHeight(2 if theme.is_pixel() else 1)
     rule.setAttribute(Qt.WA_StyledBackground, True)
-    rule.setStyleSheet("background: #1E3F82;")
+    rule.setStyleSheet(f"background: {_C.BLUE_700_B};")
     layout.addWidget(rule, 1, Qt.AlignVCenter)
     return widget
 
@@ -2620,7 +2621,7 @@ class PixelShotsChip(QWidget):
         self.setObjectName("PixelShotsChip")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(
-            "QWidget#PixelShotsChip { background: #1E3F82; border: 1px solid #3A67C7;"
+            f"QWidget#PixelShotsChip {{ background: {_C.BLUE_700_B}; border: 1px solid {_C.BLUE_500_A};"
             " border-radius: 4px; }"
         )
         self.icon_label = QLabel()
@@ -2629,7 +2630,7 @@ class PixelShotsChip(QWidget):
             QSize(self.ICON_SIZE, self.ICON_SIZE)
         ))
         self.count_label = QLabel()
-        self.count_label.setStyleSheet(_label_qss("#FFE9A8", self.COUNT_PT, bold=True))
+        self.count_label.setStyleSheet(_label_qss(_C.AMBER_150_B, self.COUNT_PT, bold=True))
         # Two digits' worth of room, so the chip is the same width on every card.
         count_font = QFont("Courier New")
         count_font.setPointSizeF(self.COUNT_PT)
@@ -2692,9 +2693,9 @@ class PixelSpeakersChip(PixelShotsChip):
         else:
             self.count_label.setText(str(count))
             self.setToolTip(f"{count} speaker{'s' if count != 1 else ''} - diarization on")
-            border = "#3A67C7"
+            border = _C.BLUE_500_A
         self.setStyleSheet(
-            f"QWidget#PixelShotsChip {{ background: #1E3F82; border: 1px solid {border};"
+            f"QWidget#PixelShotsChip {{ background: {_C.BLUE_700_B}; border: 1px solid {border};"
             " border-radius: 4px; }")
         if count <= 0 and error is None:
             self.hide()
@@ -2859,11 +2860,11 @@ class PixelSessionCard(QWidget):
         self.live_badge = PixelLiveBadge()
         self.name_label = PixelElidedLabel(name)
         self.name_label.setToolTip(name)
-        self.name_label.setStyleSheet(_label_qss("#FFF0BF", 11, bold=True))
+        self.name_label.setStyleSheet(_label_qss(_C.AMBER_150_C, 11, bold=True))
         # Elides too, so a card with every chip still fits the window's minimum width.
         self.meta_label = PixelElidedLabel(meta)
         self.meta_label.setToolTip(meta)
-        self.meta_label.setStyleSheet(_label_qss("#8EA7D8", 9))
+        self.meta_label.setStyleSheet(_label_qss(_C.BLUE_300, 9))
 
         name_row = QHBoxLayout()
         name_row.setSpacing(8)
@@ -2902,19 +2903,19 @@ class PixelSessionCard(QWidget):
         self.open_button.setFocusPolicy(Qt.NoFocus)
         self.open_button.setFixedHeight(32)
         self.open_button.setStyleSheet(
-            """
-            QToolButton {
-                color: #071846;
-                background: #F6E0A6;
-                border: 2px solid #FFEFC1;
+            f"""
+            QToolButton {{
+                color: {_C.BLUE_850_A};
+                background: {_C.AMBER_200};
+                border: 2px solid {_C.AMBER_100};
                 border-radius: 5px;
                 padding: 0px 14px;
                 font-family: 'Courier New';
                 font-size: 9.5pt;
                 font-weight: 700;
-            }
-            QToolButton:hover { background: #FFE7B4; }
-            QToolButton:pressed { background: #E8CF8E; }
+            }}
+            QToolButton:hover {{ background: {_C.AMBER_150}; }}
+            QToolButton:pressed {{ background: {_C.AMBER_250}; }}
             """
         )
         if not theme.is_pixel():
@@ -2929,19 +2930,19 @@ class PixelSessionCard(QWidget):
         self.actions_button.setPopupMode(QToolButton.InstantPopup)
         self.actions_button.setFixedSize(40, 32)
         self.actions_button.setStyleSheet(
-            """
-            QToolButton {
-                color: #FFF0BF;
-                background: #274F9B;
-                border: 2px solid #3A67C7;
+            f"""
+            QToolButton {{
+                color: {_C.AMBER_150_C};
+                background: {_C.BLUE_600_A};
+                border: 2px solid {_C.BLUE_500_A};
                 border-radius: 5px;
                 font-family: 'Courier New';
                 font-size: 10pt;
                 font-weight: 700;
-            }
-            QToolButton:hover { background: #315DB1; }
-            QToolButton:pressed { background: #1E3F82; }
-            QToolButton::menu-indicator { image: none; width: 0px; }
+            }}
+            QToolButton:hover {{ background: {_C.BLUE_550}; }}
+            QToolButton:pressed {{ background: {_C.BLUE_700_B}; }}
+            QToolButton::menu-indicator {{ image: none; width: 0px; }}
             """
         )
         if not theme.is_pixel():
@@ -3115,9 +3116,9 @@ class PixelSearchResultCard(QWidget):
 
     # kind -> (badge text, fg, bg, border)
     _KINDS = {
-        "transcript": ("TRANSCRIPT", "#FFE9A8", "#1E3F82", "#3A67C7"),
-        "summary": ("SUMMARY", "#8FE39B", "#10362F", "#3C9A6B"),
-        "chat": ("CHAT", "#6FD3FF", "#0E3350", "#2F8FC0"),
+        "transcript": ("TRANSCRIPT", _C.AMBER_150_B, _C.BLUE_700_B, _C.BLUE_500_A),
+        "summary": ("SUMMARY", _C.GREEN_250, _C.TEAL_850, _C.TEAL_600),
+        "chat": ("CHAT", _C.SKY_300, _C.SKY_800, _C.SKY_550_A),
     }
 
     def __init__(self, kind: str, title: str, meta: str, snippet: str, terms,
@@ -3139,10 +3140,10 @@ class PixelSearchResultCard(QWidget):
 
         self.title_label = PixelElidedLabel(title)
         self.title_label.setToolTip(title)
-        self.title_label.setStyleSheet(_label_qss("#FFF0BF", 10.5, bold=True))
+        self.title_label.setStyleSheet(_label_qss(_C.AMBER_150_C, 10.5, bold=True))
 
         self.meta_label = QLabel(meta)
-        self.meta_label.setStyleSheet(_label_qss("#8EA7D8", 9))
+        self.meta_label.setStyleSheet(_label_qss(_C.BLUE_300, 9))
 
         head = QHBoxLayout()
         head.setSpacing(8)
@@ -3158,7 +3159,7 @@ class PixelSearchResultCard(QWidget):
         self.snippet_label.setWordWrap(True)
         self.snippet_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.snippet_label.setText(highlight_terms_html(snippet, terms, bg_hl, fg_hl))
-        self.snippet_label.setStyleSheet(_label_qss("#D5DFF5", 10, extra="line-height: 130%;"))
+        self.snippet_label.setStyleSheet(_label_qss(_C.BLUE_100, 10, extra="line-height: 130%;"))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 9, 14, 10)
@@ -3235,11 +3236,11 @@ class PixelAnswerCard(QWidget):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setObjectName("PixelAnswerCard")
         self.setStyleSheet(
-            """
-            QWidget#PixelAnswerCard {
-                background: #0B2A6B;
-                border: 2px solid #3A67C7;
-            }
+            f"""
+            QWidget#PixelAnswerCard {{
+                background: {_C.BLUE_750};
+                border: 2px solid {_C.BLUE_500_A};
+            }}
             """
         )
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
@@ -3262,15 +3263,15 @@ class PixelAnswerCard(QWidget):
         time_font.setLetterSpacing(QFont.AbsoluteSpacing, 1)
         self.time_button.setFont(time_font)
         self.time_button.setStyleSheet(
-            """
-            QToolButton {
-                color: #7FD4FF;
+            f"""
+            QToolButton {{
+                color: {_C.SKY_250};
                 background: transparent;
                 border: none;
                 padding: 0px;
                 text-align: left;
-            }
-            QToolButton:hover { color: #BFE9FF; }
+            }}
+            QToolButton:hover {{ color: {_C.SKY_150}; }}
             """
         )
         self.time_button.clicked.connect(self.timestamp_clicked)
@@ -3291,7 +3292,7 @@ class PixelAnswerCard(QWidget):
         self.question_label.setWordWrap(True)
         self.question_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.question_label.setStyleSheet(
-            _label_qss("#FFE9A8", 9, bold=True, extra="background: transparent;")
+            _label_qss(_C.AMBER_150_B, 9, bold=True, extra="background: transparent;")
         )
         layout.addWidget(self.question_label)
 
@@ -3307,7 +3308,7 @@ class PixelAnswerCard(QWidget):
         # worth of room open under a single line.
         self.body_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
         self.body_label.setStyleSheet(
-            _label_qss("#D8E3FF", 10, extra="background: transparent;")
+            _label_qss(_C.BLUE_100_A, 10, extra="background: transparent;")
         )
         layout.addWidget(self.body_label)
 
@@ -3324,7 +3325,7 @@ class PixelAnswerCard(QWidget):
         """Fill the card with the rendered answer."""
         self.retry_button.hide()
         self.body_label.setStyleSheet(
-            _label_qss("#D8E3FF", 10, extra="background: transparent;")
+            _label_qss(_C.BLUE_100_A, 10, extra="background: transparent;")
         )
         self.body_label.setText(html)
 
@@ -3345,7 +3346,7 @@ class PixelAnswerCard(QWidget):
         """Show a failure the user can retry from."""
         self.retry_button.show()
         self.body_label.setStyleSheet(
-            _label_qss("#FFB4A8", 10, extra="background: transparent;")
+            _label_qss(_C.RED_150, 10, extra="background: transparent;")
         )
         self.body_label.setText(html_escape.escape(message))
 
@@ -3367,10 +3368,10 @@ class PixelCandidateCard(QWidget):
     timestamp_clicked = Signal()
 
     _KIND_COLORS = {
-        "genuine": "#8FE39B",
-        "request": "#FFE9A8",
-        "rhetorical": "#8EA7D8",
-        "discourse": "#8EA7D8",
+        "genuine": _C.GREEN_250,
+        "request": _C.AMBER_150_B,
+        "rhetorical": _C.BLUE_300,
+        "discourse": _C.BLUE_300,
     }
 
     def __init__(self, question: str, time_text: str, asker: str, kind: str,
@@ -3384,11 +3385,11 @@ class PixelCandidateCard(QWidget):
         # suggestion the user has not acted on yet, and it should not look like
         # something that already happened.
         self.setStyleSheet(
-            """
-            QWidget#PixelCandidateCard {
-                background: #0A2359;
-                border: 2px dashed #4A78D8;
-            }
+            f"""
+            QWidget#PixelCandidateCard {{
+                background: {_C.BLUE_800};
+                border: 2px dashed {_C.BLUE_450};
+            }}
             """
         )
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
@@ -3411,15 +3412,15 @@ class PixelCandidateCard(QWidget):
         time_font.setLetterSpacing(QFont.AbsoluteSpacing, 1)
         self.time_button.setFont(time_font)
         self.time_button.setStyleSheet(
-            """
-            QToolButton {
-                color: #7FD4FF;
+            f"""
+            QToolButton {{
+                color: {_C.SKY_250};
                 background: transparent;
                 border: none;
                 padding: 0px;
                 text-align: left;
-            }
-            QToolButton:hover { color: #BFE9FF; }
+            }}
+            QToolButton:hover {{ color: {_C.SKY_150}; }}
             """
         )
         self.time_button.clicked.connect(self.timestamp_clicked)
@@ -3427,7 +3428,7 @@ class PixelCandidateCard(QWidget):
 
         self.meta_label = QLabel(f"{asker}  ·  {kind}")
         self.meta_label.setStyleSheet(_label_qss(
-            self._KIND_COLORS.get(kind, "#8EA7D8"), 8, bold=True,
+            self._KIND_COLORS.get(kind, _C.BLUE_300), 8, bold=True,
             extra="background: transparent;",
         ))
         header.addWidget(self.meta_label, 0)
@@ -3442,7 +3443,7 @@ class PixelCandidateCard(QWidget):
         self.question_label.setWordWrap(True)
         self.question_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.question_label.setStyleSheet(
-            _label_qss("#FFF0BF", 10, extra="background: transparent;")
+            _label_qss(_C.AMBER_150_C, 10, extra="background: transparent;")
         )
         layout.addWidget(self.question_label)
 
@@ -3457,8 +3458,8 @@ def pixel_spend_chip(text: str) -> QLabel:
     label = QLabel(text)
     label.setAlignment(Qt.AlignCenter)
     label.setStyleSheet(_label_qss(
-        "#8EA7D8", 8, bold=True,
-        extra="background: #10306E; border: 1px solid #3A5C9E;"
+        _C.BLUE_300, 8, bold=True,
+        extra=f"background: {_C.BLUE_750_B}; border: 1px solid {_C.BLUE_600_C};"
               " border-radius: 4px; padding: 3px 8px;",
     ))
     label.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
@@ -3491,8 +3492,8 @@ class PixelDocumentBadge(QWidget):
         self.setObjectName("PixelDocumentBadge")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(
-            "QWidget#PixelDocumentBadge { background: #123A1E;"
-            " border: 1px solid #4E9A63; border-radius: 4px; }"
+            f"QWidget#PixelDocumentBadge {{ background: {_C.GREEN_850};"
+            f" border: 1px solid {_C.GREEN_550}; border-radius: 4px; }}"
         )
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.setToolTip("Documents this answer used: " + ", ".join(names))
@@ -3500,7 +3501,7 @@ class PixelDocumentBadge(QWidget):
         layout.setContentsMargins(8, 3, 8, 3)
         layout.setSpacing(6)
         self.label = QLabel("📄 " + document_badge_text(names))
-        self.label.setStyleSheet(_label_qss("#A8E3B4", 8, bold=True))
+        self.label.setStyleSheet(_label_qss(_C.GREEN_250_C, 8, bold=True))
         layout.addWidget(self.label)
         self.names = names
 
@@ -3517,10 +3518,10 @@ class PixelDocumentsChip(QToolButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip("This session's documents - click to manage")
         self.setStyleSheet(
-            "QToolButton { color: #A8E3B4; background: #123A1E;"
-            " border: 1px solid #4E9A63; border-radius: 4px; padding: 3px 8px;"
+            f"QToolButton {{ color: {_C.GREEN_250_C}; background: {_C.GREEN_850};"
+            f" border: 1px solid {_C.GREEN_550}; border-radius: 4px; padding: 3px 8px;"
             " font-family: 'Courier New'; font-size: 8pt; font-weight: 700; }"
-            "QToolButton:hover { color: #D6F5DD; }"
+            f"QToolButton:hover {{ color: {_C.GREEN_100}; }}"
         )
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.hide()
@@ -3565,7 +3566,7 @@ class PixelDropOverlay(QWidget):
         if rect.width() <= 0 or rect.height() <= 0:
             return
 
-        border = theme.qcolor("#F6E0A6") if self._accepting else theme.qcolor("#FF8B7A")
+        border = theme.qcolor(_C.AMBER_200) if self._accepting else theme.qcolor(_C.RED_250_A)
         fill = QColor(7, 24, 70, 210)
 
         path = pixel_round_rect_path(rect.x(), rect.y(), rect.width(),
@@ -3590,58 +3591,58 @@ class PixelDropOverlay(QWidget):
 # Attachments (Start Session popover, Documents window)
 # =========================
 
-ATTACH_OK = "#8FE39B"
-ATTACH_ERROR = "#FF8A7A"
+ATTACH_OK = _C.GREEN_250
+ATTACH_ERROR = _C.RED_250
 
 # One attached file. ``selected`` is set by the Documents window.
-FILE_ROW_QSS = """
-QWidget#FileRow {
-    background: #0B2260;
-    border: 2px solid #284B94;
+FILE_ROW_QSS = f"""
+QWidget#FileRow {{
+    background: {_C.BLUE_800_A};
+    border: 2px solid {_C.BLUE_650};
     border-radius: 5px;
-}
-QWidget#FileRow:hover { border: 2px solid #3A67C7; }
-QWidget#FileRow[selected="true"] {
-    background: #14337F;
-    border: 2px solid #F6E0A6;
-}
+}}
+QWidget#FileRow:hover {{ border: 2px solid {_C.BLUE_500_A}; }}
+QWidget#FileRow[selected="true"] {{
+    background: {_C.BLUE_700};
+    border: 2px solid {_C.AMBER_200};
+}}
 """
 
 # A borderless glyph button (✕, Yes / No): muted, red on hover.
-FLAT_GLYPH_QSS = """
-QToolButton {
-    color: #8EA7D8;
+FLAT_GLYPH_QSS = f"""
+QToolButton {{
+    color: {_C.BLUE_300};
     background: transparent;
     border: none;
     font-family: 'Courier New';
     font-size: 10pt;
     font-weight: 700;
     padding: 0px 3px;
-}
-QToolButton:hover { color: #FF8A7A; }
-QToolButton[tone="quiet"]:hover { color: #FFF0BF; }
+}}
+QToolButton:hover {{ color: {_C.RED_250}; }}
+QToolButton[tone="quiet"]:hover {{ color: {_C.AMBER_150_C}; }}
 """
 
 # The one cream call to action of a small window.
-PRIMARY_BUTTON_QSS = """
-QPushButton#PrimaryButton {
-    color: #071846;
-    background: #F6E0A6;
-    border: 2px solid #FFEFC1;
+PRIMARY_BUTTON_QSS = f"""
+QPushButton#PrimaryButton {{
+    color: {_C.BLUE_850_A};
+    background: {_C.AMBER_200};
+    border: 2px solid {_C.AMBER_100};
     border-radius: 7px;
     padding: 8px 14px;
     font-family: 'Courier New';
     font-size: 10.5pt;
     font-weight: 900;
     letter-spacing: 2px;
-}
-QPushButton#PrimaryButton:hover { background: #FFE7B4; }
-QPushButton#PrimaryButton:pressed { background: #E8CF8E; padding-top: 10px; }
-QPushButton#PrimaryButton:disabled {
-    color: #8090B8;
-    background: #18336F;
-    border: 2px solid #284B94;
-}
+}}
+QPushButton#PrimaryButton:hover {{ background: {_C.AMBER_150}; }}
+QPushButton#PrimaryButton:pressed {{ background: {_C.AMBER_250}; padding-top: 10px; }}
+QPushButton#PrimaryButton:disabled {{
+    color: {_C.BLUE_400};
+    background: {_C.BLUE_750_E};
+    border: 2px solid {_C.BLUE_650};
+}}
 """
 if not theme.is_pixel():
     PRIMARY_BUTTON_QSS = corporate_button_qss(
@@ -3747,15 +3748,15 @@ class PixelDropZone(QWidget):
         rect = self.rect().adjusted(1, 1, -2, -2)
         enabled = self.isEnabled()
         if not enabled:
-            border, fill = theme.qcolor("#284B94"), QColor(0, 0, 0, 0)
+            border, fill = theme.qcolor(_C.BLUE_650), QColor(0, 0, 0, 0)
         elif self._drag == "reject":
             border, fill = QColor(ATTACH_ERROR), QColor(255, 138, 122, 22)
         elif self._drag == "accept" or self._hover:
-            border = theme.qcolor("#F6E0A6")
+            border = theme.qcolor(_C.AMBER_200)
             fill = QColor(border)
             fill.setAlpha(26 if self._drag else 14)
         else:
-            border, fill = theme.qcolor("#3A67C7"), QColor(0, 0, 0, 0)
+            border, fill = theme.qcolor(_C.BLUE_500_A), QColor(0, 0, 0, 0)
         path = pixel_round_rect_path(rect.x(), rect.y(), rect.width(), rect.height(), 6)
         p.fillPath(path, fill)
         pen = QPen(border, theme.pen_width(2))
@@ -3766,7 +3767,7 @@ class PixelDropZone(QWidget):
 
         if not enabled or self._drag:
             p.setFont(self._font(9 if not enabled else 9.5, True, 1.5))
-            p.setPen(theme.qcolor("#8EA7D8") if not enabled else border)
+            p.setPen(theme.qcolor(_C.BLUE_300) if not enabled else border)
             p.drawText(rect, Qt.AlignCenter,
                        self.disabled_text if not enabled else self._drag_text)
             return
@@ -3774,10 +3775,10 @@ class PixelDropZone(QWidget):
         top = rect.adjusted(0, 0, 0, -(rect.bottom() - middle) - 1)
         bottom = rect.adjusted(0, middle - rect.y() + 3, 0, 0)
         p.setFont(self._font(9.5, True))
-        p.setPen(theme.qcolor("#FFF0BF") if self._hover else theme.qcolor("#FFE9A8"))
+        p.setPen(theme.qcolor(_C.AMBER_150_C) if self._hover else theme.qcolor(_C.AMBER_150_B))
         p.drawText(top, Qt.AlignHCenter | Qt.AlignBottom, self._title)
         p.setFont(self._font(8, False, 1))
-        p.setPen(theme.qcolor("#8EA7D8"))
+        p.setPen(theme.qcolor(_C.BLUE_300))
         p.drawText(bottom, Qt.AlignHCenter | Qt.AlignTop, self._hint)
 
     @staticmethod
@@ -3802,7 +3803,7 @@ def pixel_group_label(text: str) -> QLabel:
     font.setPointSize(8)
     font.setLetterSpacing(QFont.AbsoluteSpacing, 1.0)
     label.setFont(font)
-    label.setStyleSheet(_label_qss("#6D7FB4", 8, bold=True,
+    label.setStyleSheet(_label_qss(_C.BLUE_450_A, 8, bold=True,
                                    extra="background: transparent;"))
     label.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
     return label
@@ -3814,8 +3815,8 @@ def pixel_rail_notice(text: str) -> QLabel:
     label.setWordWrap(True)
     label.setAlignment(Qt.AlignCenter)
     label.setStyleSheet(_label_qss(
-        "#FFE9A8", 9, bold=True,
-        extra="background: #3A3320; border: 1px solid #B89A4E;"
+        _C.AMBER_150_B, 9, bold=True,
+        extra=f"background: {_C.AMBER_800}; border: 1px solid {_C.AMBER_500};"
               " border-radius: 4px; padding: 8px 10px;",
     ))
     label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
@@ -3873,8 +3874,8 @@ class PixelConversationDelegate(QStyledItemDelegate):
     PAD_X = 12
     PAD_Y = 11
     DATE_GAP = 7
-    TITLE_COLOR = theme.qcolor("#FFF0BF")
-    DATE_COLOR = theme.qcolor("#A9BCE6")
+    TITLE_COLOR = theme.qcolor(_C.AMBER_150_C)
+    DATE_COLOR = theme.qcolor(_C.BLUE_200)
     SELECTED_DATE_COLOR = theme.role_color("date_selected")
     if not theme.is_pixel():
         # Boring Corporate (BU156): a one-line regular-weight title, the date
@@ -3985,7 +3986,7 @@ def transcript_gap_separator(label: str) -> QWidget:
         rule = QWidget()
         rule.setFixedHeight(2 if theme.is_pixel() else 1)
         rule.setAttribute(Qt.WA_StyledBackground, True)
-        rule.setStyleSheet("background: #1E3F82;")
+        rule.setStyleSheet(f"background: {_C.BLUE_700_B};")
         return rule
 
     text = QLabel(label.upper() if theme.is_pixel() else label)
@@ -3994,7 +3995,7 @@ def transcript_gap_separator(label: str) -> QWidget:
     spaced.setPointSize(8)
     spaced.setLetterSpacing(QFont.AbsoluteSpacing, 1.5)
     text.setFont(spaced)
-    text.setStyleSheet(_label_qss("#7E8FC2", 8, bold=True))
+    text.setStyleSheet(_label_qss(_C.BLUE_350, 8, bold=True))
 
     layout.addWidget(_rule(), 1, Qt.AlignVCenter)
     layout.addWidget(text, 0)
@@ -4008,7 +4009,7 @@ def pixel_empty_hint(text: str) -> QLabel:
     label.setWordWrap(True)
     label.setAlignment(Qt.AlignCenter)
     label.setStyleSheet(
-        _label_qss("#6D7FB4", 9, extra="padding: 18px 14px;")
+        _label_qss(_C.BLUE_450_A, 9, extra="padding: 18px 14px;")
     )
     label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
     return label
@@ -4092,24 +4093,24 @@ class PixelWindowButton(QToolButton):
         if not theme.is_pixel():
             fg = QColor(theme.role("text"))
             if hovered or pressed:
-                bg = QColor("#C42B1C") if self.kind == "close" else QColor("#1F1F1F")
+                bg = QColor(_C.RED_550_A) if self.kind == "close" else QColor(_C.GREY_900_C)
                 if pressed:
                     bg = bg.darker(115)
                 p.fillRect(self.rect(), bg)
                 if self.kind == "close":
-                    fg = QColor("#FFFFFE")
+                    fg = QColor(_C.WHITE)
             self._paint_line_glyph(p, fg)
             p.end()
             return
         # No background at rest: just the glyph. Hover fills the whole hit
         # area, red for close.
-        fg = theme.qcolor("#FFE9A8")
+        fg = theme.qcolor(_C.AMBER_150_B)
         if hovered or pressed:
-            bg = theme.qcolor("#B8323A") if self.kind == "close" else theme.qcolor("#274F9B")
+            bg = theme.qcolor(_C.RED_550) if self.kind == "close" else theme.qcolor(_C.BLUE_600_A)
             if pressed:
                 bg = bg.darker(120)
             p.fillRect(self.rect(), bg)
-            fg = theme.qcolor("#FFF0BF")
+            fg = theme.qcolor(_C.AMBER_150_C)
 
         b = self.PX
         x0 = (self.width() - 7 * b) // 2
@@ -4300,7 +4301,7 @@ class PixelWindowChrome(QObject):
 
         bar = PixelTitleBar(win, win.windowTitle() or "Chronicle", parent=win)
         bar.setAttribute(Qt.WA_StyledBackground, True)
-        bar.setStyleSheet("PixelTitleBar { background: #0E2A6B; }")
+        bar.setStyleSheet(f"PixelTitleBar {{ background: {_C.BLUE_750_A}; }}")
         if isinstance(win, QDialog):
             # Minimising a dialog on its own just loses it behind its parent.
             bar.min_button.hide()

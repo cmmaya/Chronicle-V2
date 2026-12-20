@@ -1,3 +1,4 @@
+from .theme import PALETTE as _C
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, 
                                 QHBoxLayout, QPushButton, QLabel, QStatusBar,
                                 QMessageBox, QApplication, QListWidget, QGroupBox,
@@ -1027,51 +1028,51 @@ class MainWindow(MenusMixin, CaptureMixin, SessionsMixin, ImportExportMixin, All
     # ------------------------------------------------------------------
     # "Search" window (sidebar "Search Chats")
     # ------------------------------------------------------------------
-    _SEARCH_DIALOG_QSS = """
-        QDialog#SearchDialog { background: #061946; }
-        QLabel#SearchMuted {
-            color: #8EA7D8; font-family: "Courier New"; font-size: 9pt;
-        }
-        QLabel#SearchTips {
-            color: #B9C8EA; font-family: "Courier New"; font-size: 10pt;
-            background: #071D52; border: 1px dashed #3A5C9E; border-radius: 6px;
+    _SEARCH_DIALOG_QSS = f"""
+        QDialog#SearchDialog {{ background: {_C.BLUE_850}; }}
+        QLabel#SearchMuted {{
+            color: {_C.BLUE_300}; font-family: "Courier New"; font-size: 9pt;
+        }}
+        QLabel#SearchTips {{
+            color: {_C.BLUE_200_A}; font-family: "Courier New"; font-size: 10pt;
+            background: {_C.BLUE_850_C}; border: 1px dashed {_C.BLUE_600_C}; border-radius: 6px;
             padding: 12px 14px;
-        }
-        QLineEdit#SearchQuery {
+        }}
+        QLineEdit#SearchQuery {{
             border-radius: 6px;
             padding: 6px 10px;
             min-height: 26px;
             font-family: "Courier New";
             font-size: 12pt;
             font-weight: 700;
-        }
-        QLineEdit#SearchQuery:focus { border: 2px solid #FFEFC1; }
-        QToolButton#SearchLink {
-            color: #FFE9A8; background: transparent; border: none;
+        }}
+        QLineEdit#SearchQuery:focus {{ border: 2px solid {_C.AMBER_100}; }}
+        QToolButton#SearchLink {{
+            color: {_C.AMBER_150_B}; background: transparent; border: none;
             font-family: "Courier New"; font-size: 9pt; font-weight: 700;
             padding: 2px 6px;
-        }
-        QToolButton#SearchLink:hover { color: #FFFFFF; }
-        QPushButton#SearchRecent {
-            color: #FFF0BF; background: #0B2762;
-            border: 1px solid #254D9C; border-radius: 5px;
+        }}
+        QToolButton#SearchLink:hover {{ color: {_C.WHITE_A}; }}
+        QPushButton#SearchRecent {{
+            color: {_C.AMBER_150_C}; background: {_C.BLUE_800_B};
+            border: 1px solid {_C.BLUE_600}; border-radius: 5px;
             padding: 7px 12px;
             font-family: "Courier New"; font-size: 10pt; font-weight: 700;
             text-align: left;
-        }
-        QPushButton#SearchRecent:hover { background: #12306E; border-color: #4A78D8; }
-        QPushButton#SearchClose {
-            color: #FFF0BF;
+        }}
+        QPushButton#SearchRecent:hover {{ background: {_C.BLUE_750_D}; border-color: {_C.BLUE_450}; }}
+        QPushButton#SearchClose {{
+            color: {_C.AMBER_150_C};
             background: transparent;
-            border: 2px solid #3A67C7;
+            border: 2px solid {_C.BLUE_500_A};
             border-radius: 5px;
             padding: 0px 16px;
             font-family: "Courier New";
             font-size: 9.5pt;
             font-weight: 700;
-        }
-        QPushButton#SearchClose:hover { background: #274F9B; }
-        QPushButton#SearchClose:pressed { background: #1E3F82; }
+        }}
+        QPushButton#SearchClose:hover {{ background: {_C.BLUE_600_A}; }}
+        QPushButton#SearchClose:pressed {{ background: {_C.BLUE_700_B}; }}
     """
 
     # (key, label) for the result-kind filter; "all" shows a preview of each.

@@ -1,4 +1,5 @@
 """MainWindow session list, scope and completer methods, moved verbatim from src/app/window.py (BU273)."""
+from ..theme import PALETTE as _C
 from PySide6.QtWidgets import QTableWidgetItem, QComboBox
 from PySide6.QtCore import Qt, QRect
 from PySide6.QtGui import QStandardItem
@@ -503,7 +504,7 @@ class SessionsMixin:
                 name = self._session_name_for_id(session_id)
                 detail = name if name else "Any session"
                 self._scope_label.setText(f"Scope: {detail}")
-                self._scope_label.setStyleSheet("color: #0078d4; font-weight: bold;")
+                self._scope_label.setStyleSheet(f"color: {_C.SKY_600_A}; font-weight: bold;")
                 self._scope_label.setVisible(True)
             else:
                 folder_ids = self._active_folder_scope()
