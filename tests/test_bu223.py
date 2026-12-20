@@ -380,6 +380,8 @@ def test_companion_colours_come_from_the_theme_palette():
     used = set()
     for path in folder.glob("*.py"):
         used |= {c.upper() for c in re.findall(r"#[0-9A-Fa-f]{6}\b", path.read_text())}
+        # BU274: colours are theme.PALETTE tokens (imported as _C).
+        used |= {getattr(theme.PALETTE, n) for n in re.findall(r"\b_C\.([A-Z0-9_]+)", path.read_text())}
     assert used and used <= known, used - known
 
 

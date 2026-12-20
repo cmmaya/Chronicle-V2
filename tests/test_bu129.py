@@ -32,7 +32,8 @@ _WANTED = {
 def _load_formatter():
     with open(_PIXEL_WIDGETS_PATH, "r", encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
-    ns = {"re": re, "html_escape": html_escape}
+    from src.app.theme import PALETTE  # BU274: colours are theme tokens
+    ns = {"re": re, "html_escape": html_escape, "_C": PALETTE}
     for node in tree.body:
         name = getattr(node, "name", None) or next(
             (t.id for t in getattr(node, "targets", []) if isinstance(t, ast.Name)), None
