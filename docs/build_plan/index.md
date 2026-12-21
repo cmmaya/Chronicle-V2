@@ -316,4 +316,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU272](BU272.md) | Split window.py, part 1: helper classes and mixins | Done | BU269 | None |
 | [BU273](BU273.md) | Split window.py, part 2, and settings_dialog.py into cards | Done | BU272 | None |
 | [BU274](BU274.md) | One styling system | Done (owner check pending) | BU273 | None |
-| [BU275](BU275.md) | Docs diet and code map | Pending | None | None |
+| [BU275](BU275.md) | Docs diet and code map | In Progress | None | None |
