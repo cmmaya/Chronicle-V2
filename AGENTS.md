@@ -5,7 +5,9 @@ Audience: developers and students. Product and architecture rules: `docs/project
 
 ## Where things are
 - `docs/project_brief.md` — purpose, audience, principles, stack, constraints (stable).
-- `docs/current_state.md` — current BU, roadmap summary, known issues, working memory.
+- `docs/current_state.md` — short working memory: BUs in flight, known issues, gotchas, test baseline
+  (history in `docs/archive_current_state.md`).
+- `docs/code_map.md` — feature → module → main class/function → tests. Start here to find code.
 - `docs/features.md` — user-facing feature list and where each setting lives.
 - `docs/build_plan/index.md` — every Builder Unit (BU) with status; `docs/build_plan/BUxxx.md` — one BU spec.
 - `docs/devlog.md` — append-only implementation log (`docs/archive_devlog.md` for older entries).
@@ -22,9 +24,15 @@ Audience: developers and students. Product and architecture rules: `docs/project
   explanation, cloud use opt-in and visible, never block the UI thread, never delete user data
   without a setting or confirmation.
 - After a BU: update `docs/current_state.md`, `docs/features.md` (if users see a change), the BU's
-  Status, and append to `docs/devlog.md`.
+  Status, and append to `docs/devlog.md`. Update `docs/code_map.md` if you added or moved a module.
+  Keep `current_state.md` under 2 pages: replace stale lines, don't append history (that goes in the devlog).
 - Run tests with `python -m pytest`. Some OpenRouter-auth tests fail without a key; that is known.
 - Do not commit `.env`, local `preferences.json` changes, `chronicle.db*`, `sessions/` or `.venv*`.
+
+## Working outside a BU
+- Small fixes may skip the BU pipeline: start from `docs/code_map.md` to find the code.
+- Still run `python -m pytest` and compare with the baseline in `docs/current_state.md`.
+- Append one line to `docs/devlog.md` saying what changed and why.
 
 ## Starting a BU ("start the BU", "start the next BU", "start BU185", "start lane B")
 The owner usually just says "start the BU". Do this without asking:
