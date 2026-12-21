@@ -94,3 +94,15 @@ def test_start_and_already_recording(agenda_host, app):  # noqa: F811
     assert cards['now'].state_mark() == 'Recorded' and cards['now'].start_button.isHidden()
     assert cards['overlap'].start_button.isHidden() and not cards['overlap'].recording_label.isHidden()
     assert isinstance(cards['now'], AgendaCard)
+
+
+def test_agenda_waits_for_session_manager(agenda_host, monkeypatch):
+    host, provider, _ = agenda_host
+    provider._events = [ev('startup', NOW + timedelta(minutes=10))]
+    manager = host.session_manager
+    monkeypatch.setattr(host, 'session_manager', None)
+    # This is the actual startup ordering: agenda widgets exist before the DB.
+    host._refresh_chat_agenda()
+    monkeypatch.setattr(host, 'session_manager', manager)
+    host._refresh_chat_agenda()
+    assert [c.item.event.id for c in host.chat_agenda.card_widgets()] == ['startup']

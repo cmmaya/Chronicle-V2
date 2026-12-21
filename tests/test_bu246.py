@@ -17,6 +17,45 @@ from tests.test_session_manager_lifecycle import _NoOpDualRecorder, _NoOpScreens
 EVENT = CalendarOccurrence('google', 'account-1', 'weekly:2026-12-12', 'Weekly review', 'Review the release')
 
 
+def test_overview_resumes_existing_recording_and_returns_to_sessions(host, app, tmp_path):
+    fixture_manager = host.session_manager
+    manager = make_manager(tmp_path, read_preferences=host._read_preferences)
+    host.session_manager = manager
+    host.live_transcription_action.setChecked(False)
+    try:
+        sid = manager.db.create_session('Existing meeting', datetime.now(), status=Session.STATUS_STOPPED)
+        manager.db.add_session_document(sid, 'Agenda.txt', 'txt', 64, 'Release checklist')
+        host.show()
+        host._open_session_overview(sid)
+        app.processEvents()
+        overview = host.session_overview
+        assert overview.record_button.isVisible()
+        assert overview.record_button.text() == 'Resume session'
+
+        overview.record_button.click()
+        assert manager.get_active_session().id == sid
+        assert [row['id'] for row in manager.db.list_sessions()] == [sid]
+        assert manager.db.count_session_documents(sid) == 1
+        assert not overview.record_button.isVisible()
+
+        host._on_pause_resume_session()
+        assert overview.record_button.isVisible()
+        overview.record_button.click()
+        assert manager.get_active_session().status == Session.STATUS_ACTIVE
+
+        header = overview.record_button.parentWidget().layout().itemAt(0).layout()
+        sessions_button = header.itemAt(header.count() - 1).widget()
+        assert sessions_button.text() == 'Sessions'
+        sessions_button.click()
+        assert host._workspace_name == 'sessions'
+        assert manager.get_active_session().id == sid
+    finally:
+        if manager.get_active_session():
+            manager.stop_session(auto_transcribe=False, finalize=False)
+        host.session_manager = fixture_manager
+        manager.close()
+
+
 def prepare(db, event=EVENT):
     return db.prepare_calendar_session(*event.identity, event.name, event.description)
 

@@ -31,6 +31,19 @@ class ViewTabs(QTabBar):
             self.addTab(view)
         self.currentChanged.connect(lambda i: dock.select(pane, VIEWS[i]))
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.place_corner()
+
+    def place_corner(self):
+        corner = getattr(self, 'corner', None)
+        if corner is not None:
+            size = corner.sizeHint()
+            corner.setGeometry(self.width() - corner.width() - 12,
+                               max(0, (self.height() - size.height()) // 2),
+                               corner.width(), size.height())
+            corner.raise_()
+
     def set_strip(self, role):
         if not hasattr(self, "_tab_style"):
             return
@@ -149,6 +162,15 @@ class DockWorkspace(QWidget):
         self.splitter.setSizes([1000, 1000])
         self.apply(['Chat'])
 
+    def set_corner(self, widget):
+        """Pin a small widget (the mute toggles) to the right end of the first pane's tab strip."""
+        tabs = self.tabs[0]
+        widget.setParent(tabs)
+        tabs.corner = widget
+        tabs.setMinimumHeight(widget.sizeHint().height() + 4)
+        widget.show()
+        tabs.place_corner()
+
     def add_notes(self, notes):
         self.widgets['Notes'] = notes
         notes.setParent(self.parking)
@@ -189,16 +211,16 @@ class DockWorkspace(QWidget):
     def set_session(self, session_id):
         if self.session_id == session_id:
             return
+        previous_session = self.session_id
         self.session_id = session_id
         if session_id is None:
-            if self.views != ['Chat']:
-                self.suspended = (list(self.views), self.splitter.sizes())
+            self.suspended = (list(self.views), self.splitter.sizes())
             self.apply(['Chat'])
         elif self.suspended:
             views, sizes = self.suspended
             self.suspended = None
             self.apply(views, sizes)
-        if session_id is not None and self.views == ['Chat']:
+        elif previous_session is None and self.views == ['Chat']:
             self.apply(['Chat', 'Notes'] if 'Notes' in self.widgets else ['Chat', 'Transcript'])
         self.refresh_tabs()
 

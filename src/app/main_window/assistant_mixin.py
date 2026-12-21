@@ -158,15 +158,18 @@ class AssistantMixin:
         if conv_id is None:
             return
 
-        reply = QMessageBox.question(
+        prompt = QMessageBox(
+            QMessageBox.Question,
+            "Delete conversation",
+            "Delete this conversation and all its messages? This cannot be undone.",
+            QMessageBox.Yes | QMessageBox.Cancel,
             self,
-            'Delete Conversation',
-            "Permanently delete this conversation? This removes it and all its "
-            "messages from the database and cannot be undone.",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No
         )
-        if reply != QMessageBox.Yes:
+        delete_button = prompt.button(QMessageBox.Yes)
+        delete_button.setText("Delete conversation")
+        delete_button.setProperty("destructive", True)
+        prompt.setDefaultButton(QMessageBox.Cancel)
+        if prompt.exec() != QMessageBox.Yes:
             return
 
         try:

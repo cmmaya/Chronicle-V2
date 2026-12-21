@@ -89,8 +89,8 @@ turning off "Read my calendar" hides it. Outlook is not available yet.
 
 **Calendar session preparation (BU246, owner check pending).** On a Chat agenda
 event, **Prepare session** opens a local session with the event name and
-description. Add meeting files in the overview's **Documents** view. **Start
-recording** on the overview or the event records into that session, with the
+description. Add meeting files in the overview's **Documents** view. **Record
+this session** in the overview or the event's recording action records into that session, with the
 same files after a restart or a retry. Quick start on an unprepared event uses
 its name. Recurring occurrences and different connected accounts have separate
 sessions. Browsing events creates no sessions. Connecting accounts and loading
@@ -210,7 +210,9 @@ The recording bar shows a cloud icon naming the service that can receive live au
 
 ## 4. Sessions and organisation
 
-Open a session from Sessions to see its overview. **Edit** saves a local
+Open a session from Sessions to see its overview. **Resume session** continues
+recording in the same session. **Sessions** at the right of the overview header
+returns to the list. **Edit** saves a local
 meeting description. **Open** on Summary, Notes, Transcript or Documents
 shows a focused view in the main window. **Back to overview** restores the
 overview and its unsent question. The overview question starts a new chat
@@ -407,3 +409,12 @@ The Chat header chevron opens the Sessions view. Click or Tab into the search
 field to see the five latest sessions, or type to filter names. Suggestions use
 the current UI font, comfortable row spacing and secondary dates. Mouse and
 keyboard selection preserve the chosen session scope; existing theme settings apply.
+
+Agenda: expanded event rows use consistent text sizes; prepared events show a green “Prepared” mark on cards and in the list.
+
+
+BU243 owner correction (2026-12-14): window arrangement is shared across conversations.
+Single/split panes and divider sizes follow the latest choice rather than a saved
+conversation layout. Escape still clears scope and opens Chat home; reopening a
+session chat restores the shared arrangement, including an explicitly single Chat
+pane. Draft and reading position remain per conversation. Owner check pending.

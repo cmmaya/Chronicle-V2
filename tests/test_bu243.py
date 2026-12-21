@@ -146,8 +146,9 @@ def test_navigation_conversation_restores_layout_draft_and_scroll(host, app):
     host.dock_workspace.arrange('Notes', 'full')
     host._load_conversation(first)
     QTest.qWait(80)
-    assert host.dock_workspace.views == state[0]
-    assert host.dock_workspace.splitter.sizes() == state[1]
+    # Owner correction (2026-12-14): the arrangement follows the latest choice
+    # across chats; draft and reading position stay per conversation.
+    assert host.dock_workspace.views == ['Notes']
     assert host.question_input.toPlainText() == 'Draft'
     assert bar.value() == scroll
 
@@ -239,7 +240,7 @@ def test_render_workspace(host, app):
     save('cleared-session')
 
 
-def test_scope_has_folder_choice_and_audio_below_scope(host, app):
+def test_scope_has_folder_choice_and_audio_in_tab_strip(host, app):
     from PySide6.QtWidgets import QComboBox
     host.session_manager.db.create_folder('Scope must stay simple')
     host._refresh_folder_scope_items()
@@ -248,4 +249,30 @@ def test_scope_has_folder_choice_and_audio_below_scope(host, app):
     assert host.scope_combo.itemText(0) == 'Current session'
     grid = host.workspace_header.layout()
     assert grid.itemAtPosition(0, 0).layout().itemAt(0).widget().findChild(QComboBox) is host.scope_combo
-    assert grid.itemAtPosition(1, 0).widget() is not None
+    assert grid.itemAtPosition(1, 0) is None
+    assert host._mute_row.parent() is host.dock_workspace.tabs[0]
+
+
+@pytest.mark.parametrize('views', [['Chat'], ['Chat', 'Transcript'], ['Notes', 'Chat']])
+def test_layout_is_shared_across_chats_and_escape_home(host, app, views):
+    sid = select_session(host)
+    db = host.session_manager.db
+    first = db.create_conversation(sid, 'First')
+    other_sid = db.create_session('Other session', datetime.now())
+    second = db.create_conversation(other_sid, 'Second')
+    host._load_conversation(first)
+    dock = host.dock_workspace
+    dock.apply(views, [700, 400])
+    host._load_conversation(second)
+    assert dock.views == views
+    # A newer choice applies even to a previously visited conversation.
+    chosen = ['Chat'] if len(views) == 2 else ['Transcript', 'Chat']
+    dock.apply(chosen)
+    host._load_conversation(first)
+    assert dock.views == chosen
+    QTest.keyClick(host, Qt.Key_Escape)
+    app.processEvents()
+    assert dock.views == ['Chat']
+    assert host._current_conversation_id is None
+    host._load_conversation(second)
+    assert dock.views == chosen

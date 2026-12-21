@@ -131,7 +131,7 @@ class MuteMixin:
         row_layout = QHBoxLayout(row)
         # Top inset 8 + the panel's 4px top margin = 12, matching the 12px
         # right margin so the toggles sit equally off both edges.
-        row_layout.setContentsMargins(0, 8, 0, 0)
+        row_layout.setContentsMargins(0, 0, 0, 0)
         row_layout.setSpacing(_MUTE_ROW_SPACING)
 
         self._mute_buttons = {}

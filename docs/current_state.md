@@ -11,6 +11,9 @@ Short working memory: keep it under 2 pages (`tests/test_bu275.py` fails above 1
 - BU170 (diarization real-session QA) is In Progress: live-app checks and packaged build still to do.
 - Many feature BUs are "Done (owner check pending)" (BU175–BU205, BU223–BU238, BU241–BU265); the
   owner checks them in the real app. See the index.
+- Owner corrections from 2026-12-14/21 (rebased onto the split modules on 2026-12-28): BU265 agenda
+  refresh waits for SessionManager (startup crash fix); BU243 single/split arrangement shared across
+  chats. Desktop checks pending.
 - Cloud and mobile (BU206–BU222, except BU213) are archived for the next phase. Phase P (companion,
   BU223–BU230) is the product priority; keep the companion simple.
 

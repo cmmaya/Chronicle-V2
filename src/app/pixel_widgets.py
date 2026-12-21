@@ -1,5 +1,5 @@
 from .theme import PALETTE as _C
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog, QMessageBox
 from PySide6.QtCore import QObject, QAbstractNativeEventFilter
 from PySide6.QtWidgets import (
     QWidget,
@@ -4252,6 +4252,16 @@ class PixelWindowChrome(QObject):
     def eventFilter(self, obj, event):
         etype = event.type()
         if etype == QEvent.Polish:
+            if isinstance(obj, QMessageBox) and theme.active() in theme.SEMANTIC:
+                if not obj.styleSheet():
+                    from .ui_kit import message_box_qss
+
+                    obj.setStyleSheet(message_box_qss())
+                    if obj.icon() != QMessageBox.NoIcon:
+                        obj.setIconPixmap(QPixmap())
+                    for button in obj.buttons():
+                        if obj.standardButton(button) != QMessageBox.NoButton:
+                            button.setIcon(QIcon())
             if isinstance(obj, QWidget) and self._wants_chrome(obj):
                 self._apply(obj)
             return False

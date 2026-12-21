@@ -821,16 +821,18 @@ class AllSessionsMixin:
             self._refresh_all_sessions_window(dialog)
 
     def _resume_session_from_all_sessions(self, session_id: int, dialog: QDialog):
-        """Resume a stopped/paused session from its All Sessions card.
+        """Resume recording from the All Sessions card and close the dialog."""
+        if self._resume_existing_session(session_id):
+            self._refresh_all_sessions_window(dialog)
+            dialog.close()
 
-        Continues recording into the same session_id (same start_time, name,
-        transcripts and screenshots) rather than creating a new session.
-        """
+    def _resume_existing_session(self, session_id: int) -> bool:
+        """Continue recording into the existing session."""
         try:
             self._cancel_session_playback()
             session = self.session_manager.resume_stopped_session(session_id)
             if not session:
-                return
+                return False
 
             self._clear_transcription_view()
             self._selected_session_id = session.id
@@ -842,11 +844,11 @@ class AllSessionsMixin:
 
             self._update_ui_state()
             self._on_status_update(f"Session '{session.name}' resumed")
-            self._refresh_all_sessions_window(dialog)
-            dialog.close()
+            return True
         except Exception as e:
             logger.error(f"Failed to resume session: {e}")
             self._on_status_update(f"Error resuming session: {e}", is_error=True)
+            return False
 
     def _refresh_all_sessions_window(self, dialog):
         """Rebuild the All Sessions card list in place."""

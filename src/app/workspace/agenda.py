@@ -233,10 +233,11 @@ class AgendaEvent(QFrame):
                 border: 1px solid transparent; border-radius: {radius}px; }}
             QFrame#{name}:hover {{ background: {hover}; }}
             QFrame#{name}:focus {{ border: 1px solid {tok('focus')}; }}
-            QLabel {{ background: transparent; border: none; color: {tok('text')}; }}
-            QLabel#AgendaWhen {{ color: {muted}; font-size: {12 if self.card else 11}px; }}
+            QLabel {{ background: transparent; border: none; color: {tok('text')};
+                font-size: 14px; letter-spacing: 0px; }}
+            QLabel#AgendaWhen {{ color: {muted}; font-size: 12px; }}
             QLabel#AgendaMark {{ color: {muted}; font-size: 11px; }}
-            QLabel#AgendaMarkNow {{ color: {tok('success')}; font-size: 11px; font-weight: 600; }}
+            QLabel#AgendaMarkNow, QLabel#AgendaMarkPrepared {{ color: {tok('success')}; font-size: 11px; font-weight: 600; }}
             QLabel#AgendaMuted {{ color: {muted}; font-size: 11px; }}
             QPushButton#AgendaStart {{ background: {tok('action')}; color: {tok('on_action')};
                 border: none; border-radius: 10px; padding: 2px 10px; font-size: 11px; }}
@@ -271,7 +272,7 @@ class AgendaEvent(QFrame):
         else:
             mark = ''
         self.mark_label.setText(mark)
-        self.mark_label.setObjectName('AgendaMarkNow' if mark == 'Now' else 'AgendaMark')
+        self.mark_label.setObjectName({'Now': 'AgendaMarkNow', 'Prepared': 'AgendaMarkPrepared'}.get(mark, 'AgendaMark'))
         self.mark_label.style().unpolish(self.mark_label)
         self.mark_label.style().polish(self.mark_label)
         self.start_button.setVisible(running and live is None)
@@ -464,6 +465,7 @@ class AgendaPanel(QWidget):
                 continue  # no empty day headers
             header = QLabel(day.label)
             header.setStyleSheet(theme.NATIVE_QSS + f'color: {theme.semantic("text")}; font-weight: 600;'
+                                 ' font-size: 14px; letter-spacing: 0px;'
                                  ' background: transparent;')
             header.setContentsMargins(0, 12, 0, 2)
             header.ensurePolished()  # measure with the styled font

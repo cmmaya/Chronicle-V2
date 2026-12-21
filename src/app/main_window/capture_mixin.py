@@ -243,6 +243,9 @@ class CaptureMixin:
                 Session.STATUS_ACTIVE, Session.STATUS_PAUSED)
         ))
         self._refresh_recording_indicator()
+        overview = getattr(self, 'session_overview', None)
+        if overview is not None:
+            overview.refresh_recording()
         self._sync_companion()  # BU223
 
     def _on_start_session(self, session_name: Optional[str] = None, documents=(), mode=None,

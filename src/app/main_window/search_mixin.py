@@ -369,33 +369,26 @@ class SearchMixin:
         dialog = QDialog(self)
         dialog.setObjectName("SearchDialog")
         dialog.setWindowTitle("Search")
-        dialog.setStyleSheet(self._SEARCH_DIALOG_QSS)
+        from ..ui_kit import search_dialog_qss
+
+        dialog.setStyleSheet(search_dialog_qss())
         dialog.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
         dialog.setSizeGripEnabled(True)
         dialog.setMinimumSize(560, 420)
         dialog.resize(getattr(self, '_search_window_size', None) or QSize(780, 620))
 
-        outer = QVBoxLayout(dialog)
-        outer.setContentsMargins(0, 0, 0, 0)
-        panel = PixelPanel()
-        outer.addWidget(panel)
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(12)
 
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(18, 16, 18, 14)
-        layout.setSpacing(10)
-
-        title_row = QHBoxLayout()
-        title_row.addWidget(PixelSectionTitle("SEARCH"), 1)
         count_label = QLabel()
         count_label.setObjectName("SearchMuted")
-        title_row.addWidget(count_label, 0)
-        layout.addLayout(title_row)
 
         query_input = QLineEdit()
         query_input.setObjectName("SearchQuery")
+        query_input.setAccessibleName("Search transcripts, summaries and chats")
         query_input.setPlaceholderText("Search transcripts, summaries and chats…")
         query_input.setClearButtonEnabled(True)
-        query_input.addAction(self._make_icon("icon_search_dark.svg"), QLineEdit.LeadingPosition)
         layout.addWidget(query_input)
 
         folder_ids = self._active_folder_scope()
@@ -441,7 +434,11 @@ class SearchMixin:
         kind_group.setExclusive(True)
         chips = {}
         for key, label in self._SEARCH_KINDS:
-            chip = pixel_filter_chip(label)
+            chip = QToolButton()
+            chip.setObjectName("SearchKind")
+            chip.setText(label)
+            chip.setCheckable(True)
+            chip.setCursor(Qt.PointingHandCursor)
             chip.setProperty("kindKey", key)
             chip.setChecked(key == getattr(self, '_search_kind', 'all'))
             kind_group.addButton(chip)
@@ -453,10 +450,12 @@ class SearchMixin:
         layout.addLayout(chip_row)
 
         scroll = QScrollArea()
+        scroll.setObjectName("SearchScroll")
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setFocusPolicy(Qt.NoFocus)
         container = QWidget()
+        container.setObjectName("SearchResults")
         list_layout = QVBoxLayout(container)
         list_layout.setContentsMargins(0, 0, 8, 4)
         list_layout.setSpacing(8)
@@ -468,10 +467,10 @@ class SearchMixin:
         hint = QLabel("↑ ↓ move  ·  Enter open  ·  Esc close")
         hint.setObjectName("SearchMuted")
         bottom_row.addWidget(hint, 1)
+        bottom_row.addWidget(count_label)
         close_btn = QPushButton("Close")
         close_btn.setObjectName("SearchClose")
         close_btn.setCursor(Qt.PointingHandCursor)
-        close_btn.setFixedHeight(32)
         # Enter in the query field opens a hit; it must never "press" Close.
         close_btn.setAutoDefault(False)
         close_btn.setDefault(False)

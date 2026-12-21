@@ -595,6 +595,36 @@ Preserved unrelated dirty checkout edits; no commit or push.
 - Tests: `tests/test_bu265.py` 5 passed; `test_bu247.py` updated; BU201/BU246 still pass. Full suite
   (offscreen, `test_summary.py` ignored): 1834 passed, 76 failed, 12 skipped, which matches the baseline.
 
+### 2026-12-14 — BU265 owner refinement: agenda typography
+- Gave expanded agenda titles and day headings explicit 14px sizing, time labels 12px sizing, and reset inherited letter spacing for an even reading rhythm.
+- Prepared state marks now use the theme's green success colour, on cards and list rows.
+- Owner check: reopen the expanded agenda and confirm the text sizes and green Prepared marks in light/dark themes.
+- Validation: Python syntax compilation and `git diff --check` pass. Focused pytest runs stall without output in this environment; no passing test result claimed. Git sync is blocked by pre-existing local environment/preferences changes, left untouched.
+
+
+BU243 owner correction (2026-12-14): window arrangement is shared across conversations.
+Single/split panes and divider sizes follow the latest choice rather than a saved
+conversation layout. Escape still clears scope and opens Chat home; reopening a
+session chat restores the shared arrangement, including an explicitly single Chat
+pane. Draft and reading position remain per conversation. Owner check pending.
+
+Validation for this correction: compileall and git diff --check passed. Focused
+and full pytest runs stalled without output and were interrupted; a focused
+retry with plugin autoload disabled was bounded by a 45-second timeout. Tests
+are not reported as passing. Existing dirty checkout preserved; no commit/push.
+
+
+BU265 startup correction (2026-12-14): cached calendar cards were rendered during
+central-widget construction, before SessionManager existed, raising
+`AttributeError: 'NoneType' object has no attribute 'db'` in AgendaCard. Agenda
+refresh now waits for the manager, with an explicit refresh immediately after
+manager initialization. Added regression coverage for pre/post-manager refresh.
+Compilation, isolated startup-guard execution and diff whitespace checks pass.
+Desktop launch check pending; existing local work preserved.
+
+Focused pytest retry timed out after 35 seconds without output; no passing
+pytest result claimed.
+
 
 BU202 — Detect meetings automatically (2026-12-14, Lane B): new
 `src/app/meeting_detector.py` (Windows mic-in-use backend, app matching,

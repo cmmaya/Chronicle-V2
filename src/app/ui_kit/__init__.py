@@ -13,6 +13,8 @@ def desktop_qss():
         color: {t('text')}; background: {t('canvas')};
         selection-background-color: {t('blue')}; selection-color: {t('text')};
         placeholder-text-color: {t('muted')}; }}
+    QComboBox#AgentCombo:enabled:hover,
+    QComboBox#AgentCombo:enabled:on {{ color: {t('focus')}; }}
     QPushButton, QToolButton {{ color: {t('text')}; background: {t('surface')};
         border: 1px solid {t('control_border')}; border-radius: 8px; min-height: 30px; padding: 5px 12px; }}
     QPushButton:checked, QToolButton:checked {{ background: {t('pressed')}; font-weight: 600; }}
@@ -29,6 +31,53 @@ def desktop_qss():
     QScrollBar:vertical {{ background: {t('canvas')}; width: 8px; }}
     QScrollBar::handle:vertical {{ background: {t('control_border')}; min-height: 28px; }}
     '''
+
+
+def message_box_qss():
+    t = theme.semantic
+    return desktop_qss() + f"""
+    QMessageBox {{ background: {t('canvas')}; }}
+    QMessageBox QLabel {{ background: transparent; font-size: 14px; }}
+    QMessageBox QPushButton {{
+        min-width: 72px; min-height: 22px; padding: 5px 12px;
+        border: 2px solid {t('border')}; font-size: 13px;
+    }}
+    QMessageBox QPushButton:default {{
+        background: {t('action')}; color: {t('on_action')};
+        border-color: {t('action')}; font-weight: 600;
+    }}
+    QMessageBox QPushButton[destructive="true"] {{ color: {t('error')}; }}
+    QMessageBox QPushButton:focus {{ border-color: {t('focus')}; }}
+    """
+
+
+def search_dialog_qss():
+    t = theme.semantic
+    return desktop_qss() + f"""
+    QDialog#SearchDialog, QWidget#SearchResults {{
+        background: {t('canvas')};
+    }}
+    QScrollArea#SearchScroll {{ border: none; background: {t('canvas')}; }}
+    QLabel#SearchMuted {{ color: {t('muted')}; font-size: 12px; }}
+    QLabel#SearchTips {{
+        background: {t('surface')}; border: 1px solid {t('border')};
+        border-radius: 10px; padding: 14px 16px; font-size: 14px;
+    }}
+    QLineEdit#SearchQuery {{
+        border: 2px solid {t('border')}; border-radius: 8px;
+        padding: 7px 10px; min-height: 24px; font-size: 15px;
+        selection-background-color: {t('action')}; selection-color: {t('on_action')};
+    }}
+    QLineEdit#SearchQuery:focus {{ border-color: {t('focus')}; }}
+    QPushButton, QToolButton {{ min-height: 20px; font-size: 13px; }}
+    QToolButton#SearchKind:checked {{
+        background: {t('blue')}; border-color: {t('focus')}; font-weight: 600;
+    }}
+    QToolButton#SearchLink {{ background: transparent; border-color: transparent; }}
+    QToolButton#SearchLink:hover {{ background: {t('hover')}; }}
+    QToolButton#SearchLink:focus {{ border-color: {t('focus')}; }}
+    QPushButton#SearchRecent {{ text-align: left; }}
+    """
 
 
 def view_qss(kind):

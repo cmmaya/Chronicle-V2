@@ -156,13 +156,15 @@ class SessionOverview(QWidget):
         top = QHBoxLayout()
         self.date = label('')
         top.addWidget(self.date, 1)
-        self.record_button = QPushButton('Start recording')
-        self.record_button.clicked.connect(lambda: self.host._start_calendar_recording(self.sid))
-        top.addWidget(self.record_button)
+        self.record_button = QPushButton('Resume session')
+        self.record_button.clicked.connect(self.record_session)
+        self.record_button.setIcon(outline_icon('mic', 16, 'workspace_on_primary'))
+        self.record_button.setIconSize(QSize(16, 16))
+        self.record_button.setMinimumHeight(36)
+        self.record_button.setStyleSheet(quiet_action_qss("QPushButton", primary=True))
         library = QPushButton('Sessions')
         editorial_action(library, 'back')
         library.clicked.connect(lambda: self.host._show_workspace('sessions'))
-        top.addWidget(library)
         self.description = label(self.row.get('description') or 'Add a description for this session.',
                                  'font-size: 12pt; font-style: italic;')
         self.edit = QPushButton('Edit')
@@ -170,7 +172,13 @@ class SessionOverview(QWidget):
         self.edit.setAccessibleName('Edit meeting description')
         self.edit.clicked.connect(self.edit_description)
         top.addWidget(self.edit)
+        top.addWidget(library)
         layout.addLayout(top)
+        record_row = QHBoxLayout()
+        record_row.setContentsMargins(0, 10, 0, 0)
+        record_row.addStretch(1)
+        record_row.addWidget(self.record_button)
+        layout.addLayout(record_row)
         layout.addWidget(heading(self.row['name'], 4.2))
         layout.addWidget(self.description)
         self.scroll = QScrollArea()
@@ -359,6 +367,18 @@ class SessionOverview(QWidget):
         docs = self.db.list_session_documents(self.sid)
         return '\n'.join(d.get('name') or d.get('filename') or 'Document' for d in docs) or _NO_DOCUMENTS
 
+    def record_session(self):
+        self.refresh_recording()
+        if self.record_button.isHidden() or not self.record_button.isEnabled():
+            return
+        active = self.host.session_manager.get_active_session()
+        if active is not None and active.id == self.sid and active.status == Session.STATUS_PAUSED:
+            self.host._on_pause_resume_session()
+        elif self.row['status'] == Session.STATUS_PREPARED:
+            self.host._start_calendar_recording(self.sid)
+        else:
+            self.host._resume_existing_session(self.sid)
+
     def refresh_recording(self):
         row = self.db.get_session(self.sid)
         active = self.host.session_manager.get_active_session()
@@ -371,9 +391,17 @@ class SessionOverview(QWidget):
             self.record_button.hide()
             return
         self.row = row
-        self.record_button.setVisible(row['status'] == Session.STATUS_PREPARED)
-        self.record_button.setEnabled(not busy)
-        self.record_button.setToolTip('Stop the current recording first.' if busy else '')
+        prepared = row['status'] == Session.STATUS_PREPARED
+        paused_here = busy and active.id == self.sid and active.status == Session.STATUS_PAUSED
+        resumable = row.get('origin') != 'text' and row['status'] in (
+            Session.STATUS_STOPPED, Session.STATUS_PAUSED,
+            Session.STATUS_COMPLETED, Session.STATUS_PROCESSING,
+        )
+        self.record_button.setText('Record this session' if prepared else 'Resume session')
+        self.record_button.setVisible(prepared or resumable)
+        blocked = busy and not paused_here
+        self.record_button.setEnabled(not blocked)
+        self.record_button.setToolTip('Stop the current recording first.' if blocked else '')
         started = datetime.fromtimestamp(row['start_time'])
         self.date.setText(f'{started:%B %d, %Y · %H:%M}')
         duration = max(0, int(((row.get('end_time') or row['start_time']) - row['start_time']) / 60))

@@ -94,7 +94,9 @@ class WorkspaceNavigation:
     def _refresh_chat_agenda(self, fetch=True):
         """Rebuild the agenda from cached events; ``fetch`` starts a
         background refresh (at most every few minutes). Never blocks."""
-        if not hasattr(self, 'chat_agenda'):
+        if (not hasattr(self, 'chat_agenda')
+                or getattr(self, 'session_manager', None) is None):
+            # Widgets are constructed before the session database is ready.
             return
         from ...calendar_sync.agenda import build_agenda
         now = self._agenda_now()
@@ -286,20 +288,26 @@ class WorkspaceNavigation:
         if not hasattr(self, '_chat_view_states'):
             self._chat_view_states = {}
         if hasattr(self, 'dock_workspace'):
-            if not hasattr(self, '_chat_dock_states'):
-                self._chat_dock_states = {}
-            self._chat_dock_states[self._current_conversation_id] = self.dock_workspace.state()
+            dock = self.dock_workspace
+            # Home temporarily shows Chat; keep the shared session arrangement.
+            if dock.suspended:
+                views, sizes = dock.suspended
+                self._workspace_dock_state = (list(views), list(sizes), None)
+            elif dock.session_id is not None:
+                self._workspace_dock_state = dock.state()
         self._chat_view_states[self._current_conversation_id] = (
             self.question_input.toPlainText(), self._answer_scroll_area.verticalScrollBar().value(),
             getattr(self, '_answer_autoscroll', False),
-            [(splitter, splitter.saveState()) for splitter in self.findChildren(QSplitter)])
+            [(splitter, splitter.saveState()) for splitter in self.findChildren(QSplitter)
+             if splitter is not getattr(getattr(self, 'dock_workspace', None), 'splitter', None)])
 
     def _restore_chat_view(self, conversation_id):
         draft, scroll, follow, splitters = getattr(self, '_chat_view_states', {}).get(
             conversation_id, ("", 0, False, []))
         if hasattr(self, 'dock_workspace'):
-            self.dock_workspace.restore(getattr(self, '_chat_dock_states', {}).get(
-                conversation_id, (['Chat'], [], None)))
+            state = getattr(self, '_workspace_dock_state', None)
+            if state is not None:
+                self.dock_workspace.restore(state)
         self.question_input.setPlainText(draft)
         self._answer_autoscroll = follow
         for splitter, state in splitters:

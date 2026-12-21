@@ -617,6 +617,7 @@ class MainWindow(MenusMixin, CaptureMixin, SessionsMixin, ImportExportMixin, All
         
         # Initialize session manager
         self._init_session_manager(sessions_path)
+        self._refresh_chat_agenda()
         self._restore_vad_settings(settings)
         self._init_companion()  # BU223
 
@@ -1028,53 +1029,6 @@ class MainWindow(MenusMixin, CaptureMixin, SessionsMixin, ImportExportMixin, All
     # ------------------------------------------------------------------
     # "Search" window (sidebar "Search Chats")
     # ------------------------------------------------------------------
-    _SEARCH_DIALOG_QSS = f"""
-        QDialog#SearchDialog {{ background: {_C.BLUE_850}; }}
-        QLabel#SearchMuted {{
-            color: {_C.BLUE_300}; font-family: "Courier New"; font-size: 9pt;
-        }}
-        QLabel#SearchTips {{
-            color: {_C.BLUE_200_A}; font-family: "Courier New"; font-size: 10pt;
-            background: {_C.BLUE_850_C}; border: 1px dashed {_C.BLUE_600_C}; border-radius: 6px;
-            padding: 12px 14px;
-        }}
-        QLineEdit#SearchQuery {{
-            border-radius: 6px;
-            padding: 6px 10px;
-            min-height: 26px;
-            font-family: "Courier New";
-            font-size: 12pt;
-            font-weight: 700;
-        }}
-        QLineEdit#SearchQuery:focus {{ border: 2px solid {_C.AMBER_100}; }}
-        QToolButton#SearchLink {{
-            color: {_C.AMBER_150_B}; background: transparent; border: none;
-            font-family: "Courier New"; font-size: 9pt; font-weight: 700;
-            padding: 2px 6px;
-        }}
-        QToolButton#SearchLink:hover {{ color: {_C.WHITE_A}; }}
-        QPushButton#SearchRecent {{
-            color: {_C.AMBER_150_C}; background: {_C.BLUE_800_B};
-            border: 1px solid {_C.BLUE_600}; border-radius: 5px;
-            padding: 7px 12px;
-            font-family: "Courier New"; font-size: 10pt; font-weight: 700;
-            text-align: left;
-        }}
-        QPushButton#SearchRecent:hover {{ background: {_C.BLUE_750_D}; border-color: {_C.BLUE_450}; }}
-        QPushButton#SearchClose {{
-            color: {_C.AMBER_150_C};
-            background: transparent;
-            border: 2px solid {_C.BLUE_500_A};
-            border-radius: 5px;
-            padding: 0px 16px;
-            font-family: "Courier New";
-            font-size: 9.5pt;
-            font-weight: 700;
-        }}
-        QPushButton#SearchClose:hover {{ background: {_C.BLUE_600_A}; }}
-        QPushButton#SearchClose:pressed {{ background: {_C.BLUE_700_B}; }}
-    """
-
     # (key, label) for the result-kind filter; "all" shows a preview of each.
     _SEARCH_KINDS = (
         ("all", "All"),

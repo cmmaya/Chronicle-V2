@@ -1,13 +1,13 @@
 """MainWindow layout and workspace building methods, moved verbatim from src/app/window.py (BU273)."""
 from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QStatusBar, QListWidget, QComboBox, QScrollArea, QGridLayout, QFrame, QAbstractItemView, QLineEdit, QCompleter, QToolButton, QBoxLayout, QSizePolicy, QStackedWidget,
+    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QStatusBar, QListWidget, QComboBox, QScrollArea, QGridLayout, QFrame, QAbstractItemView, QLineEdit, QCompleter, QToolButton, QBoxLayout, QSizePolicy, QStackedWidget, QGraphicsDropShadowEffect,
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, QModelIndex,
 )
 from PySide6.QtGui import (
-    QIcon, QShortcut, QKeySequence, QFont, QStandardItemModel,
+    QIcon, QShortcut, QKeySequence, QFont, QStandardItemModel, QColor,
 )
 from ..pixel_theme import app_qss, asset_path
 from .. import theme
@@ -103,6 +103,7 @@ class WorkspaceMixin:
             central_layout.addWidget(self._sidebar_divider, 0)
         self.workspace_stack = QStackedWidget()
         self.dock_workspace = DockWorkspace(self.center_shell, self.right_shell)
+        self.dock_workspace.set_corner(self._mute_row)
         workspace_page = QFrame()
         workspace_page.setObjectName("TealWorkspace")
         workspace_layout = QVBoxLayout(workspace_page)
@@ -603,7 +604,9 @@ class WorkspaceMixin:
         header_grid = QGridLayout()
         header_grid.setContentsMargins(0, 0, 0, 0)
         header_grid.setVerticalSpacing(0)
-        header_grid.addWidget(self._build_mute_toggle_row(), 1, 0, (Qt.AlignRight if theme.is_pixel() else Qt.AlignLeft) | Qt.AlignTop)
+        # The mute toggles sit in the tab strip's free right end (see
+        # DockWorkspace.set_corner), not in a row of their own.
+        self._mute_row = self._build_mute_toggle_row()
         # Centred, but free to widen up to its cap: an AlignHCenter cell would
         # pin it to its size hint, which is narrower than the chat column.
         top_bar_frame.setMaximumWidth(16777215)
@@ -721,6 +724,11 @@ class WorkspaceMixin:
                 QFrame#ChatInputBar {{ background: {theme.semantic('canvas')};
                     border: 1px solid {theme.semantic('control_border')}; border-radius: 14px; }}
             """)
+            shadow = QGraphicsDropShadowEffect(input_bar)
+            shadow.setBlurRadius(18)
+            shadow.setOffset(0, 3)
+            shadow.setColor(QColor(0, 0, 0, 32))
+            input_bar.setGraphicsEffect(shadow)
             input_layout.setContentsMargins(7, 6, 6, 6)
             input_layout.setSpacing(6)
 
