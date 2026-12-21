@@ -705,3 +705,14 @@ extracted `pixel_widgets` functions and now pass `_C` into that namespace; `test
 companion-palette check also resolves `_C.NAME` tokens. No screenshots taken (headless session);
 before/after light/dark comparison is the owner check. Full suite (offscreen, `test_summary.py`
 ignored): 59 failed, the same set as the baseline.
+
+## 2026-12-20 — BU275: Docs diet and code map
+
+`docs/current_state.md` (160 KB) moved verbatim to `docs/archive_current_state.md`; the live file is
+rewritten as ~4 KB working memory (in flight, recent structure changes, gotchas, test baseline).
+Devlog entries before 2026-12-12 (BU240) moved verbatim to `docs/archive_devlog.md` (devlog 214 KB →
+~50 KB); checked with `diff` that archive + new = old. New `docs/code_map.md` (feature → modules →
+main class/function → tests, 28 rows, read from `src/`). AGENTS.md: code map in "Where things are",
+"After a BU" rule to update it and keep current_state short, new "Working outside a BU".
+`tests/test_bu275.py` checks every backticked path in the code map exists and the size limits.
+Full suite (offscreen, `test_summary.py` ignored, as BU274): 59 failed, same set as the baseline.
