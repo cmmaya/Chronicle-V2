@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """
-Practical audio recording test to verify working configurations.
+Manual microphone check. Run with an active desktop audio device.
 """
 
-import sounddevice as sd
 import numpy as np
-import time
 import wave
 
-def test_basic_recording():
+def _check_basic_recording(sd):
     """Test basic audio recording with the recommended configuration"""
     print("Testing basic audio recording...")
     
@@ -71,7 +69,7 @@ def test_basic_recording():
         print(f"✗ Recording failed: {e}")
         return False
 
-def test_device_robustness():
+def _check_device_robustness(sd):
     """Test multiple quick recordings to ensure stability"""
     print("\nTesting recording stability (5 short recordings)...")
     
@@ -100,7 +98,9 @@ def test_device_robustness():
     return success_count == 5
 
 def main():
-    """Main test function"""
+    """Run both checks against the default microphone."""
+    import sounddevice as sd
+
     print("=== PRACTICAL AUDIO RECORDING TEST ===")
     print()
     
@@ -111,10 +111,10 @@ def main():
     print()
     
     # Test basic recording
-    basic_success = test_basic_recording()
+    basic_success = _check_basic_recording(sd)
     
     # Test stability
-    stability_success = test_device_robustness()
+    stability_success = _check_device_robustness(sd)
     
     # Final recommendations
     print("\n=== RECOMMENDATIONS ===")
