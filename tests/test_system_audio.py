@@ -1,11 +1,13 @@
-import soundcard as sc 
-import soundfile as sf
+"""Manual loopback recording check. Run with an active desktop audio device."""
 
 DURATION_SECONDS = 10
 SAMPLE_RATE = 48000
 OUTPUT_FILE = "system_audio.wav"
 
 def record_system_audio():
+    import soundcard as sc
+    import soundfile as sf
+
     speakers = sc.all_speakers()
 
     print("\nAvailable speakers:")
