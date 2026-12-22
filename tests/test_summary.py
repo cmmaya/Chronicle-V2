@@ -1,66 +1,39 @@
-"""Test script to generate and store summary from session_14 transcripts."""
-import sqlite3
-import sys
-import os
+"""Exercise summary generation and persistence with an offline fixture."""
 
-# Add src to path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from datetime import datetime
 
-# Connect to database
-conn = sqlite3.connect('chronicle.db')
-cursor = conn.cursor()
 
-# Check session 14
-cursor.execute('SELECT id, name FROM sessions WHERE id = 23')
-session = cursor.fetchone()
-print(f"Session: {session}")
+def test_generate_and_store_summary(tmp_path, monkeypatch):
+    from src import preferences
+    from src.storage.database import Database
+    from src.summarization import SummaryGenerator
 
-# Check existing summaries
-cursor.execute('SELECT id, session_id, summary_type, content FROM summaries WHERE session_id = 23')
-existing = cursor.fetchall()
-print(f"Existing summaries: {len(existing)}")
+    monkeypatch.setattr(preferences, "path", lambda: tmp_path / "preferences.json")
+    transcript = "We agreed to ship the prototype on Friday."
+    summary = "Decision: Ship the prototype on Friday."
+    model = "test/summary-model"
 
-# Get transcripts
-cursor.execute('SELECT id, session_id, source, text FROM transcripts WHERE session_id = 23')
-transcripts = cursor.fetchall()
-print(f"Transcripts found: {len(transcripts)}")
+    def fake_provider(messages):
+        assert transcript in messages[-1]["content"]
+        return summary, model
 
-if transcripts:
-    full_text = ' '.join(t[3] for t in transcripts if t[3])
-    print(f"Combined text length: {len(full_text)} chars")
-else:
-    print("No transcripts found")
-    exit(1)
+    db = Database(str(tmp_path / "chronicle.db"))
+    db.connect()
+    try:
+        recorded_at = datetime(2026, 12, 18, 10)
+        session_id = db.create_session("Prototype planning", recorded_at)
+        db.add_transcript(session_id, recorded_at, transcript, "microphone")
+        transcript_text = " ".join(row["text"] for row in db.get_transcripts(session_id))
 
-conn.close()
+        generator = SummaryGenerator(db=db, api_key="test-only", custom_instructions="")
+        monkeypatch.setattr(generator, "_call_api", fake_provider)
+        result = generator.generate_and_store(transcript_text, session_id)
 
-# Generate and store summary
-print("\n--- Generating and Storing Summary ---")
-from src.summarization import SummaryGenerator
-from src.storage.database import Database
-
-# Create database and generator
-db = Database('chronicle.db')
-db.connect()  # Must call connect first
-generator = SummaryGenerator(db=db)
-
-# Generate and store
-result = generator.generate_and_store(
-    transcript=full_text,
-    session_id=23,
-    summary_type='full'
-)
-
-print(f"Model used: {result.get('model_used')}")
-print(f"Summary ID: {result.get('summary_id')}")
-print(f"\nSummary content:\n{result.get('content')}")
-
-# Verify stored
-cursor = db.connection.cursor()
-cursor.execute('SELECT id, session_id, summary_type, model_used FROM summaries WHERE session_id = 23')
-stored = cursor.fetchall()
-print(f"\nStored summaries in DB: {len(stored)}")
-for s in stored:
-    print(f"  ID: {s[0]}, Session: {s[1]}, Type: {s[2]}, Model: {s[3]}")
-
-db.disconnect()
+        stored, = db.get_summaries(session_id)
+        assert stored["id"] == result["summary_id"]
+        assert stored["session_id"] == session_id
+        assert stored["summary_type"] == "full"
+        assert stored["content"] == result["content"] == summary
+        assert stored["model_used"] == result["model_used"] == model
+    finally:
+        db.disconnect()

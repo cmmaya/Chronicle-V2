@@ -8,6 +8,7 @@ Audience: developers and students. Product and architecture rules: `docs/project
 - `docs/current_state.md` — short working memory: BUs in flight, known issues, gotchas, test baseline
   (history in `docs/archive_current_state.md`).
 - `docs/code_map.md` — feature → module → main class/function → tests. Start here to find code.
+- `.agents/skills/verify-bu/SKILL.md` — verification and pre-review checks for an existing BU.
 - `docs/features.md` — user-facing feature list and where each setting lives.
 - `docs/build_plan/index.md` — every Builder Unit (BU) with status; `docs/build_plan/BUxxx.md` — one BU spec.
 - `docs/devlog.md` — append-only implementation log (`docs/archive_devlog.md` for older entries).
