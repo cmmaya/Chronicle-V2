@@ -20,6 +20,7 @@ from src.app.pixel_widgets import aligned_bubble, bubble_of_row, chat_markdown_t
 from src.assistant import answer_modes as modes
 from test_bu224 import host
 from test_bu259 import app, base_app
+from tests.theme_harness import ran_in_fresh_qt
 
 
 @pytest.fixture(autouse=True)
@@ -134,7 +135,10 @@ def test_legacy_companion_linking_skips_inline_and_fenced_code(app):
     assert 'href="t:20:20"' not in entry.answer_label.text()
 
 
-def test_stored_history_only_uses_explicit_message_provenance(host, app, monkeypatch):
+def test_stored_history_only_uses_explicit_message_provenance(request, tmp_path, monkeypatch):
+    if ran_in_fresh_qt(request.node.nodeid, tmp_path / "render"):
+        return
+    host = request.getfixturevalue("host")
     db = host.session_manager.db
     cid = db.create_conversation(None, "Saved evidence")
     db.add_message(cid, "user", EXAMPLE)
@@ -159,7 +163,11 @@ def test_stored_history_only_uses_explicit_message_provenance(host, app, monkeyp
 
 
 @pytest.mark.parametrize("mode", ["light", "dark"])
-def test_qt_chat_fonts_wrap_layout_and_preserve_hover(host, app, mode):
+def test_qt_chat_fonts_wrap_layout_and_preserve_hover(request, tmp_path, mode):
+    if ran_in_fresh_qt(request.node.nodeid, tmp_path / "render"):
+        return
+    app = request.getfixturevalue("app")
+    host = request.getfixturevalue("host")
     host.show()
     host.setWindowState(Qt.WindowNoState)
     host._show_workspace("chat")
