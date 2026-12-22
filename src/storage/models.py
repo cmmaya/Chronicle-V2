@@ -9,6 +9,7 @@ class Session:
     start_time: datetime
     end_time: datetime
     status: str
+    folder_id: int | None = None
 
 
 @dataclass

@@ -1,103 +1,55 @@
 # Current State
 
-## Execution Status
-- Current BU: BU023
-- Next BU: BU024
+Short working memory: keep it under 2 pages (`tests/test_bu275.py` fails above 15 KB). History lives in
+`docs/archive_current_state.md` (the full file as of 2026-12-20) and `docs/devlog.md` /
+`docs/archive_devlog.md`. Where code lives: `docs/code_map.md`. Statuses: `docs/build_plan/index.md`.
 
-## Target Architecture
+## In flight
 
-The current development effort is focused on building a UI for session management and interaction. This includes:
+- Tech-debt refactors BU269–BU275 (audit 2026-12-19, `docs/tech_debt_audit.md`) are all done on
+  `parakeet-migration`; BU274 (one styling system) still needs the owner's visual check.
+- BU170 (diarization real-session QA) is In Progress: live-app checks and packaged build still to do.
+- Many feature BUs are "Done (owner check pending)" (BU175–BU205, BU223–BU238, BU241–BU265); the
+  owner checks them in the real app. See the index.
+- Cloud and mobile (BU206–BU222, except BU213) are archived for the next phase. Phase P (companion,
+  BU223–BU230) is the product priority; keep the companion simple.
 
-1.  Displaying past sessions and their status (transcribed, summarized).
-2.  Allowing users to trigger transcription and summarization for past sessions.
-3.  Providing a UI to view summaries and screenshots.
-4.  Integrating existing backend functionality for screenshots and summarization with the UI.
-5.  Configuring the summarization agent to use a specific model and custom instructions.
-6.  Implementing a global hotkey for interactive screen capture.
+## Recent structure changes (read before editing these areas)
 
-This work will be carried out in BUs 013-022.
+- **Preferences (BU269):** all settings go through `src/preferences.py` (`read`, `get`); secrets via
+  `src/secrets.py`.
+- **AI calls (BU270):** features ask the AI through `src/ai/llm.py` (`complete`, `parse_json_list`),
+  which calls `SummaryGenerator.complete`; don't call `_call_api` directly.
+- **Main window (BU272/273):** `MainWindow` in `src/app/window.py` is a set of mixins in
+  `src/app/main_window/`; new window feature code goes in the matching mixin. `window.py` re-exports
+  moved names; `PaneFocusController`/`FindController` stay in `window.py` (BU098/BU099 tests parse it).
+- **Settings (BU273):** one file per card/page in `src/app/settings/`; `settings_dialog.py` is the shell.
+- **Colours (BU274):** every colour is a token in `theme.PALETTE` (`src/app/theme.py`); a new hex literal
+  elsewhere fails `tests/test_bu274.py`. Light/dark come from `REMAP`.
+- **Errors (BU271):** no bare/silent `except`; use `except Exception` + `logger.debug(..., exc_info=True)`.
 
-## Completed BUs
-BU003 - Audio Recording
-BU004 - Screenshot Capture
-BU005 - Parakeet Transcription
-BU006 - Session Management
-BU007 - Summary Generation
-BU008 - Refactor Audio Capture for Dual Sources
-BU009 - Chunked Audio Recording
-BU010 - System Audio Capture
-BU011 - Chunk-Based Transcription
-BU012 - Fix Transcription Pipeline to Use Real Speech-to-Text Model
-BU013 - Display Past Sessions in UI
-BU014 - Add Session Status to UI
-BU015 - Trigger Transcription from UI
-BU016 - Configure Summarization Agent
-BU017 - Trigger Summarization from UI
-BU018 - Display Summary in UI
-BU019 - Screenshot Button in UI
-BU020 - Display Screenshots in UI
-BU023 - Implement Overlapping Audio Chunking
+- **BU276 verification:** Use `verify-bu` for BU acceptance checks and pre-review. The summary
+  test now collects without a session database or provider. See the BU276 spec for full-suite
+  and client invocation limits.
 
-## In Progress BUs
-None
+## Known issues and gotchas
 
-## Blocked BUs
-None
+- Real-hardware paths (mic/system devices, global hotkey, GPU, packaged build) are not covered by tests;
+  they need the owner's machine.
+- Live capture: PySide6 `QMetaObject.invokeMethod`/`Q_ARG` drops arguments beyond 3; use Qt signals
+  with `Qt.QueuedConnection` to hop to the UI thread.
+- One shared Parakeet model (`get_shared_engine`, idle-unloaded after 5 min); never load a second copy.
+- `chronicle.db` uses per-thread connections + WAL and a `SCHEMA_VERSION` migration with automatic backup.
+- Validation renders go to `docs/validation/` (BU243–245 tests write there).
+- Docs are a merge hotspot when two agents work at once: pull right before editing, push right after.
 
-## Known Issues
-- The UI does not yet exist for most features. The backend functionality is largely in place, but there is no way for a user to interact with it.
+## Desktop test baseline (BU277)
 
-## Working Memory
-- Fresh repository
-- Requirements.txt contains PySide6==6.6.0, mss==10.0.0, parakeet-ctc==0.0.3, requests>=2.31.0, soundcard>=0.12.0, soundfile>=0.12.0, coqui-stt (conditional), openai-whisper
-  - Note: openai-whisper requires PyTorch; install a compatible torch wheel before installing requirements.txt
-- AudioRecorder class implemented and functional
-- Microphone recording working with system default device
-- Audio device selection issue resolved (was using non-existent device 7)
-- Removed Windows-specific WASAPI code for Linux compatibility
-- Audio file creation verified
-- System audio capture using PulseAudio monitor sources
-- Added get_start_time() and get_elapsed_time() methods for timestamp synchronization
-- ScreenshotCapture class implemented with full screen and region capture
-- SnippingOverlay widget for interactive region selection
-- Screenshots saved as PNG with timestamp metadata
-- Screenshot metadata stored in database screenshots table
-- Keyboard shortcuts registered via QShortcut (Ctrl+Shift+S, Ctrl+Shift+R)
-- ParakeetV3 transcription engine integrated - now raises error if model unavailable
-- TranscriptionProcessor class for batch processing
-- Transcript storage methods added to database
-- Session class for meeting lifecycle management
-- SessionManager class for session coordination and component wiring
-- Timeline class for timestamp synchronization across components
-- SummaryGenerator class with OpenRouter API integration
-- Summary templates (key_points, action_items, decisions, full)
-- Summaries stored in database summaries table
-- Supports Gemini Flash and DeepSeek models
-- AudioRecorder now accepts source parameter (mic or system)
-- Audio files save to session_path/audio/<source>/ subdirectories
-- Session creates audio/mic/ and audio/system/ directories on init
-- Architecture ready for independent system audio recorder
-- ChunkedAudioRecorder class with 10-second WAV chunk recording
-- AudioChunk class for metadata (source, chunk_id, timestamps, file_path)
-- DualSourceChunkedRecorder for simultaneous mic/system capture
-- Metadata saved as JSON alongside each audio chunk
-- SystemAudioRecorder class using soundcard loopback for system audio capture
-- TranscriptionProcessor scans audio/mic/ and audio/system/ directories independently
-- Chunk tracking to avoid re-transcription of processed chunks
-- get_new_chunks() method returns only unprocessed audio chunks
-- process_new_chunks() processes chunks incrementally
-- Polling support for continuous transcription during recording
-- start_polling() / stop_polling() for real-time chunk processing
-- Transcribe now raises ModelLoadError instead of fallback to mock
-- coqui-stt dependency added to requirements.txt
-- Implemented status callback system in SessionManager for real-time UI updates
-- Added _on_status_update in MainWindow to display status and errors
-- Centralized all status updates through the callback system
-- Session list UI added to MainWindow - displays past sessions with name, date, and status
-- Added transcription_status and summary_status columns to sessions table
-- UI now displays transcription and summarization status for each session
-- Status is updated in database after transcription/summary generation
-- Session list refreshes after processing to show updated status
-- Added Transcribe button to Actions column for untranscribed sessions
-- Button shows "Transcribing..." during processing and "Done" when complete
-- Summary display via context menu or Actions dropdown when session has summary
+On `parakeet-migration` at `b27c501`, two clean-state Linux offscreen runs
+each collected **2,005 tests** with **1,926 passed, 65 failed, 14 skipped and
+0 errors**. Both runs had the same failed and skipped IDs. The runner denied
+socket access, accounting for six IPC and OAuth loopback failures. See
+[BU277](build_plan/BU277.md) for every affected node and
+[setup](setup.md#reproduce-the-linux-offscreen-desktop-test-baseline) for the
+command, environment and manual audio checks. Compare future runs against
+these exact IDs in the same environment.
