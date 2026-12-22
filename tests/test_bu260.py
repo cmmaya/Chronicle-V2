@@ -99,7 +99,7 @@ def test_unknown_and_custom_mode_fall_back():
     assert all("[Transcript: Meeting Name]" in agent["system_instruction"] for agent in registry.values())
 
 
-def test_streaming_entry_keeps_screenshot_and_evidence_links(app):
+def test_streaming_entry_keeps_screenshot_and_evidence_links():
     entry = ChatEntry("<img src='not-a-file'>")
     entry.presentation = modes.TRANSCRIPT_EVIDENCE
     entry.append("> [Transcript: Session] 00:0")
@@ -127,7 +127,7 @@ def test_dispatch_carries_builtin_provenance_for_streaming_modes():
     assert overridden.presentation is None
 
 
-def test_legacy_companion_linking_skips_inline_and_fenced_code(app):
+def test_legacy_companion_linking_skips_inline_and_fenced_code():
     entry = ChatEntry("Question")
     entry.append("At 10:20. Use `00:04:12` as the sample.\n```text\n20:20\n```")
     assert 'href="t:10:20"' in entry.answer_label.text()
