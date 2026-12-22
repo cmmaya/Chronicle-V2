@@ -8,12 +8,13 @@ from src.assistant.service import AssistantAnswerService
 from src.assistant.session_resolver import ResolutionResult, ScopeResolution
 from src.storage.database import Database, SCHEMA_VERSION
 from src.app.pixel_widgets import bubble_of_row
-from test_bu260 import app, base_app, host, EXAMPLE, gui_for_inline_pills
+from test_bu224 import app, host
+from test_bu260 import EXAMPLE
 
 
 @pytest.mark.parametrize('asynchronous', [False, True])
 @pytest.mark.parametrize('builtin', [False, True])
-def test_dispatch_persists_style_and_reloads(host, app, monkeypatch, asynchronous, builtin):
+def test_dispatch_persists_style_and_reloads(host, monkeypatch, asynchronous, builtin):
     db = host.session_manager.db
     service = AssistantAnswerService(db)
     registry = agent_registry({})
