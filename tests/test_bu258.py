@@ -1,5 +1,7 @@
 """Waveform navigation and continuous reading in both saved Transcript views."""
 import os
+import subprocess
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -190,8 +192,20 @@ def themed_host(request, app, appearance):
 
 
 @pytest.mark.parametrize("appearance", ["light", "dark"])
-def test_native_transcript_renders(themed_host, app, monkeypatch, tmp_path, appearance):
-    host = themed_host
+def test_native_transcript_renders(request, app, monkeypatch, tmp_path, appearance):
+    # The global stylesheet repolishes every widget in QApplication, including
+    # windows left by earlier tests. Exercise it in a fresh Qt process.
+    if os.environ.get("CHRONICLE_BU258_RENDER_CHILD") != "1":
+        env = dict(os.environ, CHRONICLE_BU258_RENDER_CHILD="1", QT_QPA_PLATFORM="offscreen")
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+             "--basetemp", str(tmp_path / "render"), request.node.nodeid],
+            env=env, capture_output=True, text=True, timeout=60,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return
+
+    host = request.getfixturevalue("themed_host")
     overview, path = setup_overview(host, app, monkeypatch, tmp_path)
     fixture_transcript(overview, path, 38)
     for docked in (False, True):
