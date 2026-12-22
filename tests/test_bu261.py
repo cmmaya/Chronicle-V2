@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QLineEdit
 from src.app import theme
 from src.app.chat_presentation import chat_font_css
 from src.app.ui_kit.editorial import editorial_font
+from tests.theme_harness import ran_in_fresh_qt
 
 
 @pytest.fixture
@@ -17,7 +18,10 @@ def app():
 
 
 @pytest.mark.parametrize('mode', ['light', 'dark', theme.BORING_CORPORATE])
-def test_controls_and_chat_share_family(app, mode):
+def test_controls_and_chat_share_family(request, tmp_path, mode):
+    if ran_in_fresh_qt(request.node.nodeid, tmp_path / "render"):
+        return
+    app = request.getfixturevalue("app")
     theme.activate(mode)
     app.setStyleSheet(theme.app_wide_qss())
     expected = theme.font_family()
@@ -36,7 +40,10 @@ def test_controls_and_chat_share_family(app, mode):
     assert expected in theme.restyle("font-family: 'Courier New';")
 
 
-def test_fallback_and_pixel_preservation(app, monkeypatch):
+def test_fallback_and_pixel_preservation(request, tmp_path, monkeypatch):
+    if ran_in_fresh_qt(request.node.nodeid, tmp_path / "render"):
+        return
+    request.getfixturevalue("app")
     theme.activate('light')
     monkeypatch.setattr(QFontDatabase, 'families', staticmethod(lambda: ['Georgia']))
     assert theme.font_family() == 'Georgia'

@@ -35,3 +35,17 @@ def run_in_theme(name: str, code: str) -> str:
                             text=True, timeout=180, cwd=str(ROOT), env=env)
     assert result.returncode == 0, result.stderr[-4000:]
     return result.stdout
+
+
+def ran_in_fresh_qt(nodeid: str, temp_dir: Path) -> bool:
+    """Run a pytest case in fresh Qt if it repolishes the whole application."""
+    if os.environ.get("CHRONICLE_TEST_QT_CHILD") == nodeid:
+        return False
+    env = dict(os.environ, CHRONICLE_TEST_QT_CHILD=nodeid, QT_QPA_PLATFORM="offscreen")
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+         "--basetemp", str(temp_dir), nodeid],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return True

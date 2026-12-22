@@ -8,6 +8,7 @@ from PySide6.QtTest import QTest
 from src.app import theme
 from src.app.pixel_widgets import bubble_of_row
 from test_bu224 import app as base_app, host
+from tests.theme_harness import ran_in_fresh_qt
 
 
 @pytest.fixture
@@ -24,7 +25,11 @@ def app(base_app, request):
 
 
 @pytest.mark.parametrize('mode', ['light', 'dark'])
-def test_compact_questions_wrap_and_resize(host, app, mode):
+def test_compact_questions_wrap_and_resize(request, tmp_path, mode):
+    if ran_in_fresh_qt(request.node.nodeid, tmp_path / "render"):
+        return
+    app = request.getfixturevalue("app")
+    host = request.getfixturevalue("host")
     host.show()
     host.setWindowState(Qt.WindowNoState)
     host.resize(1200, 850)
@@ -51,7 +56,11 @@ def test_compact_questions_wrap_and_resize(host, app, mode):
         host.grab().save(f'/tmp/BU259-{mode}.png')
 
 
-def test_sent_time_and_reopened_history(host, app):
+def test_sent_time_and_reopened_history(request, tmp_path):
+    if ran_in_fresh_qt(request.node.nodeid, tmp_path / "render"):
+        return
+    request.getfixturevalue("app")
+    host = request.getfixturevalue("host")
     theme.activate('light')
     db = host.session_manager.db
     stamp = int(datetime(2024, 6, 15, 9, 32, 17).timestamp())
