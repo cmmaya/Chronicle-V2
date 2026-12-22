@@ -62,6 +62,7 @@ None of these change behaviour. **BU269 fixes a rare risk of losing user setting
 - [BU273](BU273.md) — Split window.py part 2 + Settings cards (Lane B, 🟢, **Solo on both files**). Requires BU272.
 - [BU274](BU274.md) — One styling system (Lane B, 🟡). Requires BU273. **Done (owner check pending).**
 - [BU275](BU275.md) — Docs diet and code map (either lane, 🟢). Best after BU273. **Done (2026-12-20).**
+- [BU276](BU276.md) — Repeatable verification for Builder Units (Lane B, 🟢). **Done (2026-12-21).**
 
 ## Phase P — PRIORITY: Companion window and new UI (owner decision, 2026-12-07)
 

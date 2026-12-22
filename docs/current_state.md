@@ -28,6 +28,10 @@ Short working memory: keep it under 2 pages (`tests/test_bu275.py` fails above 1
   elsewhere fails `tests/test_bu274.py`. Light/dark come from `REMAP`.
 - **Errors (BU271):** no bare/silent `except`; use `except Exception` + `logger.debug(..., exc_info=True)`.
 
+- **BU276 verification:** Use `verify-bu` for BU acceptance checks and pre-review. The summary
+  test now collects without a session database or provider. See the BU276 spec for full-suite
+  and client invocation limits.
+
 ## Known issues and gotchas
 
 - Real-hardware paths (mic/system devices, global hotkey, GPU, packaged build) are not covered by tests;

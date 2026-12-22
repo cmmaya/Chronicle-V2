@@ -716,3 +716,16 @@ main class/function → tests, 28 rows, read from `src/`). AGENTS.md: code map i
 "After a BU" rule to update it and keep current_state short, new "Working outside a BU".
 `tests/test_bu275.py` checks every backticked path in the code map exists and the size limits.
 Full suite (offscreen, `test_summary.py` ignored, as BU274): 59 failed, same set as the baseline.
+
+## 2026-12-21 — BU276: repeatable BU verification
+
+- Added the project-local `verify-bu` skill and Claude Code link. A fresh clone resolves both
+  paths to the same file. Codex lists the skill. Full invocation remains unverified due to network
+  access in Codex and login in Claude Code.
+- Replaced the import-time summary script with an isolated persistence test. Collection succeeds
+  with database and network connects blocked. Summary, BU265 and BU269 focused tests passed
+  (12 passed); the BU265 startup and responsive-card tests in local commit `3e2142f` passed
+  separately (2 passed, 4 deselected). BU265 owner checks remain pending.
+- Full offscreen pytest timed out. A diagnostic collected 2,007 tests with one SoundCard
+  import error in `tests/test_system_audio.py`. The retry without that file also timed out at
+  collection. See BU276 for commands and remaining verification steps.

@@ -317,4 +317,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU273](BU273.md) | Split window.py, part 2, and settings_dialog.py into cards | Done | BU272 | None |
 | [BU274](BU274.md) | One styling system | Done (owner check pending) | BU273 | None |
 | [BU275](BU275.md) | Docs diet and code map | Done | None | None |
-| [BU276](BU276.md) | Repeatable verification for Builder Units | In Progress (Lane B) | BU275 | None |
+| [BU276](BU276.md) | Repeatable verification for Builder Units | Done | BU275 | None |
