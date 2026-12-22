@@ -318,4 +318,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU274](BU274.md) | One styling system | Done (owner check deferred until BU277) | BU273 | None |
 | [BU275](BU275.md) | Docs diet and code map | Done | None | BU277 |
 | [BU276](BU276.md) | Repeatable verification for Builder Units | Done | BU275 | BU277 |
-| [BU277](BU277.md) | Reproducible desktop test-suite baseline | Pending | BU275, BU276 | BU266, BU274 owner check |
+| [BU277](BU277.md) | Reproducible desktop test-suite baseline | In Progress (Lane A) | BU275, BU276 | BU266, BU274 owner check |
