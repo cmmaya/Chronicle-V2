@@ -307,7 +307,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 
 | [BU264](BU264.md) | Preserve answer presentation on chat reload | Done (owner check pending) | BU260 | None |
 | [BU265](BU265.md) | Agenda event cards under the Chat composer | Done (owner check pending) | BU247, BU201 | None |
-| [BU266](BU266.md) | Auto-folder meetings and the "Last meetings" summary | Pending (after BU277) | BU247, BU246, BU231, BU234, BU190, BU277 | None |
+| [BU266](BU266.md) | Auto-folder meetings and the "Last meetings" summary | Pending | BU247, BU246, BU231, BU234, BU190, BU277 | None |
 | [BU267](BU267.md) | Folders become Projects: documents, calendar assignment, overview | Pending (initial idea, re-plan at kickoff) | BU190, BU253, BU265, BU246 | None |
 | [BU268](BU268.md) | Faster, steerable auto-answer with concise answers | Pending | BU225, BU237, BU228, BU260 | None |
 | [BU269](BU269.md) | One preferences module with safe, atomic writes | Done | None | None |
@@ -315,7 +315,7 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU271](BU271.md) | Repo hygiene, dead code and silent errors | Done | None | None |
 | [BU272](BU272.md) | Split window.py, part 1: helper classes and mixins | Done | BU269 | None |
 | [BU273](BU273.md) | Split window.py, part 2, and settings_dialog.py into cards | Done | BU272 | None |
-| [BU274](BU274.md) | One styling system | Done (owner check deferred until BU277) | BU273 | None |
+| [BU274](BU274.md) | One styling system | Done (owner check pending) | BU273 | None |
 | [BU275](BU275.md) | Docs diet and code map | Done | None | BU277 |
 | [BU276](BU276.md) | Repeatable verification for Builder Units | Done | BU275 | BU277 |
-| [BU277](BU277.md) | Reproducible desktop test-suite baseline | In Progress (Lane A) | BU275, BU276 | BU266, BU274 owner check |
+| [BU277](BU277.md) | Reproducible desktop test-suite baseline | Done | BU275, BU276 | BU266, BU274 owner check |

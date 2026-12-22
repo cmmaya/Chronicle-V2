@@ -43,13 +43,13 @@ Short working memory: keep it under 2 pages (`tests/test_bu275.py` fails above 1
 - Validation renders go to `docs/validation/` (BU243–245 tests write there).
 - Docs are a merge hotspot when two agents work at once: pull right before editing, push right after.
 
-## Pre-existing test failures (baseline)
+## Desktop test baseline (BU277)
 
-Run tests with `.venv312/bin/python -m pytest`. Baseline after BU274 (2026-12-20): **59 failed,
-1933 passed, 12 skipped**. The failures are known and unrelated to recent work (mostly Qt/UI layout
-and environment tests). Files with failures: `test_ai_job_models`, `test_bu128`, `test_bu131`,
-`test_bu138`, `test_bu150`, `test_bu153`, `test_bu156`, `test_bu158`, `test_bu159`, `test_bu167`,
-`test_bu168`, `test_bu171`, `test_bu172`, `test_bu174`, `test_bu175`, `test_bu176`, `test_bu186`,
-`test_bu188`, `test_bu190`, `test_bu223`, `test_bu224`, `test_bu225`, `test_bu233`, `test_bu237`,
-`test_bu238`, `test_bu241`, `test_bu242`, `test_bu244`, `test_bu250`, `test_bu257`.
-Report only failures outside this list (or a higher count).
+On `parakeet-migration` at `b27c501`, two clean-state Linux offscreen runs
+each collected **2,005 tests** with **1,926 passed, 65 failed, 14 skipped and
+0 errors**. Both runs had the same failed and skipped IDs. The runner denied
+socket access, accounting for six IPC and OAuth loopback failures. See
+[BU277](build_plan/BU277.md) for every affected node and
+[setup](setup.md#reproduce-the-linux-offscreen-desktop-test-baseline) for the
+command, environment and manual audio checks. Compare future runs against
+these exact IDs in the same environment.

@@ -138,6 +138,58 @@ There is no Whisper, faster-whisper or PyTorch dependency.
    - The refresh token is stored in Windows Credential Manager (service
      `Chronicle`, user `google_calendar_refresh_token`), never in a file.
 
+## Reproduce the Linux offscreen desktop test baseline
+
+Run from the root of a separate clean checkout of the revision in
+[BU277](build_plan/BU277.md), using the documented Python 3.12 environment.
+The reference run used CachyOS Linux x86_64. Use the package versions listed in
+BU277 when comparing exact results. No Chronicle session data, model cache,
+provider credentials, desktop audio server, or physical device is required.
+The reference runner also denied socket access, including loopback. This
+accounts for the socket-dependent failures listed in BU277.
+
+Set `test_python` to the absolute path of your Python 3.12 environment's
+executable. Each invocation below creates a fresh home, cache, Chronicle
+data directory and pytest workspace. The ALSA file gives PortAudio a null
+output and avoids physical device discovery on headless Linux.
+
+```bash
+test_python=/absolute/path/to/.venv312/bin/python
+run_offscreen() {
+    local run_dir
+    run_dir=$(mktemp -d /tmp/chronicle-tests.XXXXXX) || return
+    mkdir -m 700 "$run_dir"/{home,data,runtime,cache,config} || return
+    cat > "$run_dir/alsa.conf" <<'ALSA'
+pcm.!default { type null }
+ctl.!default { type hw card 999 }
+ALSA
+    time env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$run_dir/home" \
+        XDG_RUNTIME_DIR="$run_dir/runtime" XDG_CACHE_HOME="$run_dir/cache" \
+        XDG_CONFIG_HOME="$run_dir/config" CHRONICLE_DATA_DIR="$run_dir/data" \
+        ALSA_CONFIG_PATH="$run_dir/alsa.conf" QT_QPA_PLATFORM=offscreen \
+        HF_HUB_OFFLINE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONUNBUFFERED=1 \
+        timeout 300s "$test_python" -m pytest -o cache_dir="$run_dir/cache/pytest" \
+        --basetemp="$run_dir/pytest" "$@"
+}
+run_offscreen --collect-only -q
+run_offscreen -vv -ra -o faulthandler_timeout=15 --junitxml=/tmp/chronicle-run-1.xml
+run_offscreen -vv -ra -o faulthandler_timeout=15 --junitxml=/tmp/chronicle-run-2.xml
+```
+
+The baseline suite exits with status 1 for the recorded test failures. Compare
+the exact failed and skipped test IDs, as well as the totals. Status 124 means
+the time limit expired before pytest could complete.
+
+To verify physical loopback capture, run `python tests/test_system_audio.py`
+in a native desktop session with a working default speaker. Play audio during
+the ten-second capture and listen to `system_audio.wav` in the working
+directory. The script overwrites that file, so run it from a scratch directory
+using the absolute script path if you need to keep an existing recording.
+
+For the physical microphone check, run `python tests/test_recording.py` with
+a working default input device. Speak when prompted and check the reported
+input level and stability. The script writes `/tmp/test_recording.wav`.
+
 ## Optional: transcribe on the graphics card (BU183)
 
 The default install is CPU-only. On a machine with an NVIDIA card (driver with

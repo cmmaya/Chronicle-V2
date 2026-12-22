@@ -729,3 +729,18 @@ Full suite (offscreen, `test_summary.py` ignored, as BU274): 59 failed, same set
 - Full offscreen pytest timed out. A diagnostic collected 2,007 tests with one SoundCard
   import error in `tests/test_system_audio.py`. The retry without that file also timed out at
   collection. See BU276 for commands and remaining verification steps.
+
+## 2026-12-21 — BU277 reproducible desktop test-suite baseline
+
+- Claimed Lane A in a separate clone at `422a484` and reused the documented
+  Python 3.12 environment.
+- Moved SoundCard initialization and microphone recording behind manual script
+  entry points. Used null ALSA for the headless PortAudio probe and ran
+  application-wide Qt stylesheet checks in fresh Qt processes.
+- Verified revision `b27c501` with two full offscreen runs from fresh test
+  state (140.24 s and 134.83 s). Both collected 2,005 tests,
+  with 1,926 passed, 65 failed, 14 skipped and 0 errors. The exact failure and
+  skip IDs matched. Six failures require sockets denied by the reference runner.
+- Recorded the environment, reproduction commands, exact outcomes and reasons
+  in BU277 and setup. Marked BU277 Done. BU266 and the BU274 visual owner check
+  are available for separate follow-up.
