@@ -514,13 +514,10 @@ class ReminderBanner(QFrame):
         self.open_button = QPushButton('Prepare')
         self.open_button.clicked.connect(self._open)
         row.addWidget(self.open_button)
-        # BU201: jump to the most recent related session from the brief.
-        self.last_button = QPushButton('Open last session')
-        self.last_button.setToolTip('Open what happened last time with these people or in this folder.')
-        self.last_button.clicked.connect(self._open_last)
-        self.last_button.hide()
-        row.addWidget(self.last_button)
-        self.brief = None
+        self.undo_button = QPushButton('Undo')
+        self.undo_button.clicked.connect(self._undo)
+        self.undo_button.hide()
+        row.addWidget(self.undo_button)
         self.dismiss_button = QPushButton('Dismiss')
         self.dismiss_button.clicked.connect(self.dismiss)
         row.addWidget(self.dismiss_button)
@@ -530,37 +527,64 @@ class ReminderBanner(QFrame):
         if not items:
             return
         self.item = items[0]
-        self.brief = brief
+        self.move = None
+        self.open_button.show()
+        self.undo_button.hide()
+        self.suggestion = None
         minutes = max(1, round((self.item.event.start - now).total_seconds() / 60))
         text = (f"“{self.item.event.title}” starts in {minutes} min "
                 f"({_clock(self.item.event.start, now.tzinfo)}).")
         if len(items) > 1:
             text += f" {len(items) - 1} more event(s) start soon."
-        if brief is not None:
-            text += '\nLast time:\n' + '\n'.join(brief.lines())
+        from .folder_suggest import suggest_calendar_folder
+
+        db = self.host.session_manager.db
+        if self.host._read_preferences().get('suggest_calendar_folder', True):
+            self.suggestion = suggest_calendar_folder(db, occurrence_for(self.item), self.item.event.start)
+        if self.suggestion is not None:
+            text += f" Folder: {self.suggestion['name']} (suggested)"
         self.message.setText(text)
-        self.last_button.setVisible(brief is not None)
         self.show()
 
     def _open(self):
         if self.item is None:
             return
+        from .calendar_session import prepare_occurrence
+
         occurrence = occurrence_for(self.item)
+        folder = self.suggestion
         try:
-            session_id = self.host.session_manager.db.prepare_calendar_session(
-                *occurrence.identity, occurrence.name, occurrence.description)
+            session_id, moved = prepare_occurrence(
+                self.host.session_manager.db, occurrence, folder['id'] if folder else None,
+            )
             self.host._open_session_overview(session_id)
         except Exception as error:  # noqa: BLE001
             self.host._on_status_update(f'Could not open the calendar session: {error}', is_error=True)
-        self.dismiss()
+            return
+        if moved:
+            self.move = session_id, folder['id']
+            self.message.setText(f"Moved to {folder['name']}")
+            self.open_button.hide()
+            self.undo_button.show()
+        else:
+            self.dismiss()
 
-    def _open_last(self):
-        if self.brief is not None:
-            self.host._open_session_overview(self.brief.last_session_id)
+    def _undo(self):
+        if self.move is None:
+            return
+        session_id, folder_id = self.move
+        try:
+            undone = self.host.session_manager.db.undo_suggested_folder(session_id, folder_id)
+        except Exception as error:  # noqa: BLE001
+            self.host._on_status_update(f'Could not undo folder move: {error}', is_error=True)
+            return
+        if undone:
+            self.host._open_session_overview(session_id)
         self.dismiss()
 
     def dismiss(self):
         self.item = None
-        self.brief = None
+        self.suggestion = None
+        self.move = None
         self.hide()
         self.dismissed.emit()

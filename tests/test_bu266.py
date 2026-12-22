@@ -100,3 +100,38 @@ def test_prepare_folder_and_safe_undo(tmp_path):
         assert db.get_session(session_id)["folder_id"] == chosen
     finally:
         db.disconnect()
+
+
+def test_reminder_suggests_then_files_and_undoes():
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+    from src.app.workspace.agenda import ReminderBanner
+    from src.calendar_sync.agenda import AgendaItem
+    from src.calendar_sync.events import CalendarEvent
+    from src.storage.database import Database
+
+    app = QApplication.instance() or QApplication([])
+    db = Database(":memory:")
+    db.connect()
+    folder = db.create_folder("Algorithms")
+    opened = []
+    host = SimpleNamespace(session_manager=SimpleNamespace(db=db),
+                           _read_preferences=lambda: {}, _open_session_overview=opened.append)
+    banner = ReminderBanner(host)
+    event = CalendarEvent("lectures_20261221T150000Z", "class", "Algorithms · Lecture 12",
+                          START, START + timedelta(hours=1))
+    item = AgendaItem(event, "google", "student", "upcoming")
+    try:
+        banner.show_items([item], START - timedelta(minutes=5))
+        assert "Folder: Algorithms (suggested)" in banner.message.text()
+        assert db.get_calendar_session("google", "student", item.occurrence_id) is None
+        banner.open_button.click()
+        assert db.get_session(opened[-1])["folder_id"] == folder
+        assert "Moved to Algorithms" == banner.message.text()
+        banner.undo_button.click()
+        assert db.get_session(opened[-1])["folder_id"] is None
+    finally:
+        banner.close()
+        db.disconnect()
+        app.processEvents()
