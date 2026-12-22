@@ -22,6 +22,17 @@ class CalendarOccurrence:
         return self.provider, self.account, self.occurrence_id
 
 
+def prepare_occurrence(db, occurrence, suggested_folder_id=None):
+    """Prepare the calendar session and report whether it was newly filed."""
+    session_id = db.prepare_calendar_session(
+        *occurrence.identity, occurrence.name, occurrence.description,
+    )
+    moved = suggested_folder_id is not None and db.apply_suggested_folder(
+        session_id, suggested_folder_id,
+    )
+    return session_id, moved
+
+
 class CalendarSessionActions(QWidget):
     """Row for Chat agenda consumers. Rendering and refresh only read SQLite."""
 

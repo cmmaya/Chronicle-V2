@@ -1643,6 +1643,25 @@ class Database:
         with self.connection as conn:
             conn.execute('UPDATE sessions SET folder_id = ? WHERE id = ?', (folder_id, session_id))
 
+    def apply_suggested_folder(self, session_id: int, folder_id: int) -> bool:
+        """File a prepared session only while it is still unfiled."""
+        with self.connection as conn:
+            result = conn.execute(
+                "UPDATE sessions SET folder_id = ? WHERE id = ? AND status = 'prepared' "
+                "AND folder_id IS NULL AND EXISTS (SELECT 1 FROM folders WHERE id = ?)",
+                (folder_id, session_id, folder_id),
+            )
+            return bool(result.rowcount)
+
+    def undo_suggested_folder(self, session_id: int, folder_id: int) -> bool:
+        """Undo the suggestion without overwriting a subsequent folder move."""
+        with self.connection as conn:
+            result = conn.execute(
+                "UPDATE sessions SET folder_id = NULL WHERE id = ? AND folder_id = ?",
+                (session_id, folder_id),
+            )
+            return bool(result.rowcount)
+
     def create_tag(self, name: str) -> int:
         with self.connection as conn:
             return conn.execute('INSERT INTO tags (name) VALUES (?)', (name.strip(),)).lastrowid

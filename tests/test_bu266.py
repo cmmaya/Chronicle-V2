@@ -35,3 +35,68 @@ def test_ties_and_prepared_history_do_not_suggest():
     assert suggest_folder("Review", START, FOLDERS, history) is None
     history[0]["status"] = "prepared"
     assert suggest_folder("Review", START, FOLDERS, history) == 2
+
+
+def test_recap_reads_latest_eligible_folder_meetings(tmp_path, monkeypatch):
+    import json
+
+    from src.storage.database import Database
+    from src.summarization import last_meetings
+
+    db = Database(str(tmp_path / "chronicle.db"))
+    db.connect()
+    try:
+        folder = db.create_folder("Team")
+        current = db.create_session("Weekly sync", START, status="prepared")
+        db.set_session_folder(current, folder)
+        previous = []
+        for days in range(1, 6):
+            when = START - timedelta(days=days)
+            session_id = db.create_session(f"Earlier meeting {days}", when, status="completed")
+            db.set_session_folder(session_id, folder)
+            if days != 1:
+                db.add_transcript(session_id, when, f"Transcript {days}", "mic")
+                previous.append(session_id)
+        db.add_summary(previous[0], "full", "Saved summary", "fake")
+        meetings = last_meetings.earlier_meetings(db, db.get_session(current))
+        assert [meeting["id"] for meeting in meetings] == previous[:3]
+        assert [meeting["source"] for meeting in meetings] == [
+            "Saved summary", "Transcript 3", "Transcript 4",
+        ]
+
+        def complete(messages):
+            supplied = json.loads(messages[1]["content"])
+            return json.dumps([
+                {"id": item["id"], "bullets": ["Decision", "Open item", "Next step"]}
+                for item in reversed(supplied)
+            ])
+
+        monkeypatch.setattr(last_meetings.llm, "complete", complete)
+        recap = last_meetings.generate_recap(meetings)
+        assert [section["session_id"] for section in recap] == previous[:3]
+        assert all(len(section["bullets"]) == 3 for section in recap)
+    finally:
+        db.disconnect()
+
+
+def test_prepare_folder_and_safe_undo(tmp_path):
+    from src.app.workspace.calendar_session import CalendarOccurrence, prepare_occurrence
+    from src.storage.database import Database
+
+    db = Database(str(tmp_path / "chronicle.db"))
+    db.connect()
+    try:
+        suggested = db.create_folder("Suggested")
+        chosen = db.create_folder("Chosen")
+        event = CalendarOccurrence("google", "owner", "event-123", "Weekly sync")
+        session_id, moved = prepare_occurrence(db, event, suggested)
+        assert moved and db.get_session(session_id)["folder_id"] == suggested
+        assert prepare_occurrence(db, event, chosen) == (session_id, False)
+        assert db.undo_suggested_folder(session_id, suggested)
+        assert db.get_session(session_id)["folder_id"] is None
+        assert prepare_occurrence(db, event, suggested) == (session_id, True)
+        db.set_session_folder(session_id, chosen)
+        assert not db.undo_suggested_folder(session_id, suggested)
+        assert db.get_session(session_id)["folder_id"] == chosen
+    finally:
+        db.disconnect()
