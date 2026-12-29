@@ -96,6 +96,21 @@ class PixelToggle(QWidget):
         """Boring Corporate: white track and black knob when on, grey track
         and light knob when off; no ON/OFF text."""
         on = self._checked
+        if theme.active() in theme.SEMANTIC:
+            # BU278: Apple-style switch - teal track when on, soft grey when off,
+            # a light knob with a hairline so it reads on any card.
+            t = theme.semantic
+            track = QColor(t('workspace_primary') if on else t('pressed'))
+            knob = QColor(t('workspace_on_primary') if on else t('canvas'))
+            p.setPen(QPen(QColor(t('focus')), 2) if self.hasFocus() else Qt.NoPen)
+            p.setBrush(track)
+            p.drawPath(theme.rounded_rect_path(0, 0, self.W - 1, self.H - 1, self.H / 2))
+            inset = (self.H - self.KNOB) / 2
+            x = inset + (self.W - self.KNOB - 2 * inset) * self._pos
+            p.setPen(QPen(QColor(t('control_border')), 1) if not on else Qt.NoPen)
+            p.setBrush(knob)
+            p.drawEllipse(QRectF(x, inset, self.KNOB, self.KNOB))
+            return
         track = QColor(_C.GREY_000) if on else QColor(_C.GREY_750)
         knob = QColor(_C.GREY_950) if on else QColor(_C.GREY_150)
         p.setPen(QPen(QColor(_C.GREY_450), 1) if self.hasFocus() else Qt.NoPen)
@@ -230,13 +245,13 @@ class _SettingCard(PixelPanel):
     def __init__(self, title: str, description: str = "", control: QWidget = None, *, essential=False):
         super().__init__(inner=True)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(16, 12, 16, 12)
+        outer.setContentsMargins(16, theme.px('md', 12), 16, theme.px('md', 12))
         outer.setSpacing(8)
 
         row = QHBoxLayout()
-        row.setSpacing(14)
+        row.setSpacing(theme.px('md', 14))
         text = QVBoxLayout()
-        text.setSpacing(3)
+        text.setSpacing(theme.px('xs', 3))
         text.addWidget(_label(title, CREAM, 11.5, bold=True, wrap=True))
         if description:
             detail = _label(description, MUTED, 9.5, wrap=True)
@@ -264,7 +279,7 @@ class _SettingCard(PixelPanel):
         outer.addLayout(row)
 
         self.body = QVBoxLayout()
-        self.body.setSpacing(6)
+        self.body.setSpacing(theme.px('sm', 6))
         outer.addLayout(self.body)
 
 

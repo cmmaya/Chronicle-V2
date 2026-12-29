@@ -35,11 +35,11 @@ def overview_surface(role):
     frame.setObjectName('OverviewCard')
     frame.setStyleSheet(
         f'QFrame#OverviewCard {{ background: {theme.semantic("overview_" + role)};'
-        ' border: none; border-radius: 18px; }'
+        f' border: none; border-radius: {theme.RADIUS["sheet"]}px; }}'
     )
     layout = QVBoxLayout(frame)
-    layout.setContentsMargins(24, 20, 24, 22)
-    layout.setSpacing(9)
+    layout.setContentsMargins(24, theme.px('lg', 20), 24, theme.px('lg', 22))
+    layout.setSpacing(theme.px('sm', 9))
     return frame, layout
 
 
@@ -68,7 +68,7 @@ class HistoryDialog(QDialog):
                           min(max(220, available), 140 + max(1, min(len(rows), 7)) * 80))
         self.setStyleSheet(theme.NATIVE_QSS + f'QDialog {{ background: {theme.semantic("canvas")}; color: {theme.semantic("text")}; border: 1px solid {theme.semantic("border")}; }}')
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 16)
+        layout.setContentsMargins(theme.px('lg', 20), theme.px('lg', 20), theme.px('lg', 20), 16)
         layout.addWidget(label('Previous conversations', f'font-size: 20px; font-weight: 700; padding: 8px; background: {theme.semantic("beige")};'))
         self.rows = QListWidget()
         self.rows.setAccessibleName('Saved session conversations; Enter to resume')
@@ -146,7 +146,7 @@ class SessionOverview(QWidget):
         self.setAttribute(Qt.WA_StyledBackground)
         self.setStyleSheet(f"QWidget#SessionOverview {{ background: {theme.semantic('canvas')}; }}")
         root = QVBoxLayout(self)
-        root.setContentsMargins(36, 7, 24, 35)
+        root.setContentsMargins(theme.px('xl', 36), theme.px('sm', 7), 24, theme.px('lg', 35))
         self.pages = QStackedWidget()
         root.addWidget(self.pages)
         self.overview = QWidget()
@@ -175,7 +175,7 @@ class SessionOverview(QWidget):
         top.addWidget(library)
         layout.addLayout(top)
         record_row = QHBoxLayout()
-        record_row.setContentsMargins(0, 10, 0, 0)
+        record_row.setContentsMargins(0, theme.px('sm', 10), 0, 0)
         record_row.addStretch(1)
         record_row.addWidget(self.record_button)
         layout.addLayout(record_row)
@@ -186,8 +186,8 @@ class SessionOverview(QWidget):
         self.scroll.setFrameShape(QFrame.NoFrame)
         content = QWidget()
         grid = QGridLayout(content)
-        grid.setContentsMargins(0, 28, 6, 12)
-        grid.setSpacing(18)
+        grid.setContentsMargins(0, theme.px('lg', 28), theme.px('sm', 6), theme.px('md', 12))
+        grid.setSpacing(theme.px('md', 18))
         grid.setRowStretch(3, 1)
         grid.setColumnStretch(0, 8)
         grid.setColumnStretch(1, 5)
@@ -196,19 +196,19 @@ class SessionOverview(QWidget):
         grid.addWidget(summary, 0, 0, 1, 2 if host.width() < 1000 else 1)
         notes_transcript = QWidget()
         nt = QHBoxLayout(notes_transcript); nt.setContentsMargins(0, 0, 0, 0)
-        nt.setSpacing(18)
+        nt.setSpacing(theme.px('md', 18))
         nt.addWidget(self.card('Notes'), 1)
         nt.addWidget(self.card('Transcript'), 1)
         grid.addWidget(notes_transcript, 1, 0)
         rail = QWidget()
         rail_layout = QVBoxLayout(rail); rail_layout.setContentsMargins(0, 0, 0, 0)
-        rail_layout.setSpacing(18)
+        rail_layout.setSpacing(theme.px('md', 18))
         properties, pl = overview_surface('details')
         pl.addWidget(heading('Session details'))
         self.session_details = label('', 'font-size: 12pt;')
-        pl.addSpacing(7)
-        pl.setSpacing(12)
-        pl.setContentsMargins(24, 20, 24, 33)
+        pl.addSpacing(theme.px('sm', 7))
+        pl.setSpacing(theme.px('md', 12))
+        pl.setContentsMargins(24, theme.px('lg', 20), 24, theme.px('lg', 33))
         pl.addWidget(self.session_details)
         rail_layout.addWidget(properties)
         rail_layout.addWidget(self.card('Documents'))
@@ -304,10 +304,10 @@ class SessionOverview(QWidget):
             self.document_icon = QLabel()
             self.document_icon.setPixmap(outline_icon('document', 16).pixmap(QSize(16, 16)))
             row.addWidget(self.document_icon, 0, Qt.AlignTop)
-            row.setSpacing(12)
+            row.setSpacing(theme.px('md', 12))
             row.addWidget(preview, 1)
             layout.addLayout(row)
-            layout.addSpacing(11)
+            layout.addSpacing(theme.px('sm', 11))
         else:
             layout.addWidget(preview, 1)
         if self.row['status'] == 'completed' and name in ('Summary', 'Notes', 'Transcript'):
@@ -317,7 +317,7 @@ class SessionOverview(QWidget):
             if len(self.preview_text(name)) > 95:
                 preview.setMinimumHeight(limit * preview.fontMetrics().lineSpacing())
         if name == 'Summary':
-            layout.addSpacing(12)
+            layout.addSpacing(theme.px('md', 12))
             self.summary_button = self._make_summary_action()
             layout.addWidget(self.summary_button, 0, Qt.AlignRight)
         return frame

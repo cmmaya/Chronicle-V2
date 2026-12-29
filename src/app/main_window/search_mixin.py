@@ -378,8 +378,8 @@ class SearchMixin:
         dialog.resize(getattr(self, '_search_window_size', None) or QSize(780, 620))
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(theme.px('lg', 20), 16, theme.px('lg', 20), 16)
+        layout.setSpacing(theme.px('md', 12))
 
         count_label = QLabel()
         count_label.setObjectName("SearchMuted")

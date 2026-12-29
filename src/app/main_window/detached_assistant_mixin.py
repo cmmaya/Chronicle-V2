@@ -1,4 +1,5 @@
 """MainWindow detached assistant window methods, moved verbatim from src/app/window.py (BU273)."""
+from .. import theme
 from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QListWidget, QGroupBox, QComboBox, QScrollArea, QTextEdit, QFrame, QAbstractItemView,
@@ -36,7 +37,7 @@ class DetachedAssistantMixin:
         
         # Set layout for the bubble
         bubble_layout = QVBoxLayout(bubble_frame)
-        bubble_layout.setContentsMargins(10, 8, 10, 8)
+        bubble_layout.setContentsMargins(theme.px('sm', 10), 8, theme.px('sm', 10), 8)
         bubble_layout.setSpacing(4)
         
         # Header with role label
@@ -120,8 +121,8 @@ class DetachedAssistantMixin:
             f"QFrame {{ background-color: {_C.SKY_050}; border-radius: 10px; border: 1px solid {_C.SKY_250_A}; }}"
         )
         v = QVBoxLayout(frame)
-        v.setContentsMargins(10, 8, 10, 8)
-        v.setSpacing(6)
+        v.setContentsMargins(theme.px('sm', 10), 8, theme.px('sm', 10), 8)
+        v.setSpacing(theme.px('sm', 6))
 
         label = QLabel(prompt_text)
         label.setWordWrap(True)
@@ -266,8 +267,8 @@ class DetachedAssistantMixin:
         # Container for conversation messages
         self._detached_answer_container = QWidget()
         self._detached_answer_layout = QVBoxLayout(self._detached_answer_container)
-        self._detached_answer_layout.setSpacing(10)
-        self._detached_answer_layout.setContentsMargins(5, 5, 5, 5)
+        self._detached_answer_layout.setSpacing(theme.px('sm', 10))
+        self._detached_answer_layout.setContentsMargins(theme.px('xs', 5), theme.px('xs', 5), theme.px('xs', 5), theme.px('xs', 5))
         self._detached_answer_layout.addStretch()  # Push content to top
         
         self._detached_answer_scroll.setWidget(self._detached_answer_container)

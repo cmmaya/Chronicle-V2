@@ -107,12 +107,12 @@ class AnswerDeck(QFrame):
         self.on_link: Optional[Callable[[str], None]] = None
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 6, 10, 8)
+        layout.setContentsMargins(theme.px('sm', 10), theme.px('sm', 6), theme.px('sm', 10), 8)
         layout.setSpacing(4)
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
+        row.setSpacing(theme.px('sm', 6))
         self.auto_switch = QPushButton("Auto-answer")
         self.auto_switch.setObjectName("CompanionAutoSwitch")
         self.auto_switch.setCheckable(True)

@@ -114,23 +114,23 @@ class SettingsDialog(AboutPageMixin, PrivacyPageMixin, IntegrationsPageMixin, Au
         self.setObjectName("SettingsDialog")
         self.setWindowTitle(interface_text("Settings"))
         root = QVBoxLayout(self.surface)
-        root.setContentsMargins(14, 12, 14, 14)
-        root.setSpacing(12)
+        root.setContentsMargins(theme.px('md', 14), theme.px('md', 12), theme.px('md', 14), theme.px('md', 14))
+        root.setSpacing(theme.px('md', 12))
 
         body = QHBoxLayout()
-        body.setSpacing(12)
+        body.setSpacing(theme.px('md', 12))
         root.addLayout(body, 1)
 
         # Left rail: a game-menu list with a ▶ cursor on the open page.
         rail = PixelPanel(inner=True)
         rail.setMinimumWidth(148)
         rail_layout = QVBoxLayout(rail)
-        rail_layout.setContentsMargins(10, 14, 10, 12)
+        rail_layout.setContentsMargins(theme.px('sm', 10), theme.px('md', 14), theme.px('sm', 10), theme.px('md', 12))
         rail_layout.setSpacing(4)
         if not theme.is_pixel():
             rail.set_flat(True)  # BU159: the nav sits flush, like the sidebar
             rail_layout.setContentsMargins(4, 8, 4, 4)
-            rail_layout.setSpacing(2)
+            rail_layout.setSpacing(theme.px('xs', 2))
         rail_layout.addWidget(_label(interface_text("Settings"), CREAM, 15, bold=True))
         rail_layout.addSpacing(8)
 
@@ -175,7 +175,7 @@ class SettingsDialog(AboutPageMixin, PrivacyPageMixin, IntegrationsPageMixin, Au
 
         # Footer.
         footer = QHBoxLayout()
-        footer.setSpacing(10)
+        footer.setSpacing(theme.px('sm', 10))
         self.save_error = _label("", MUTED, 9.5, wrap=True)
         self.save_error.setAccessibleName("Save error")
         self.save_error.hide()
@@ -217,8 +217,8 @@ class SettingsDialog(AboutPageMixin, PrivacyPageMixin, IntegrationsPageMixin, Au
     def _page(self, name: str, build) -> QWidget:
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(6, 4, 10, 4)
-        layout.setSpacing(10)
+        layout.setContentsMargins(theme.px('sm', 6), 4, theme.px('sm', 10), 4)
+        layout.setSpacing(theme.px('sm', 10))
         layout.addWidget(_label(interface_text(self.PAGE_LABELS.get(name, name)), CREAM, 17, bold=True))
         subtitle = _label("", MUTED, 9.5, wrap=True)
         layout.addWidget(subtitle)

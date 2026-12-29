@@ -181,19 +181,19 @@ def _with_disabled(pixmap: QPixmap) -> QIcon:
     return icon
 
 
-def companion_icon(name: str, color: Optional[str] = None) -> QIcon:
+def companion_icon(name: str, color: Optional[str] = None, *, fill: Optional[str] = None) -> QIcon:
     """The companion's icon ``name`` in the active theme.
 
     ``color`` (a classic palette colour such as ``"PALETTE.RED_300"``) repaints the
     icon gold. Unknown names give an empty icon.
     """
-    key = (name, color, theme.active())
+    key = (name, color, fill, theme.active())
     if key in _ICON_CACHE:
         return _ICON_CACHE[key]
     if name in _SOLID_ICONS and not theme.is_pixel():
         body = _SOLID_ICONS[name].replace("BACKGROUND", theme.semantic("canvas"))
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="'
-               + (theme.hex(color) if color else theme.semantic("text")) + '">' + body + '</svg>')
+               + (fill or (theme.hex(color) if color else theme.semantic("text"))) + '">' + body + '</svg>')
         pixmap = _svg_pixmap(svg, f"solid_{name}.svg")
     elif name in _FILE_ICONS and color is None:
         pixmap = QIcon(asset_path(_FILE_ICONS[name])).pixmap(64, 64)

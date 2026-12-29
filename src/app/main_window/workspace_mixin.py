@@ -1,13 +1,13 @@
 """MainWindow layout and workspace building methods, moved verbatim from src/app/window.py (BU273)."""
 from ..theme import PALETTE as _C
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QStatusBar, QListWidget, QComboBox, QScrollArea, QGridLayout, QFrame, QAbstractItemView, QLineEdit, QCompleter, QToolButton, QBoxLayout, QSizePolicy, QStackedWidget, QGraphicsDropShadowEffect,
+    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QStatusBar, QListWidget, QComboBox, QScrollArea, QGridLayout, QFrame, QAbstractItemView, QLineEdit, QCompleter, QToolButton, QBoxLayout, QSizePolicy, QStackedWidget,
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, QModelIndex,
 )
 from PySide6.QtGui import (
-    QIcon, QShortcut, QKeySequence, QFont, QStandardItemModel, QColor,
+    QIcon, QShortcut, QKeySequence, QFont, QStandardItemModel,
 )
 from ..pixel_theme import app_qss, asset_path
 from .. import theme
@@ -112,9 +112,9 @@ class WorkspaceMixin:
         if not theme.is_pixel():
             workspace_page.setStyleSheet(theme.NATIVE_QSS + f"""
                 QFrame#TealWorkspace {{ background: {theme.semantic('canvas')};
-                    border: 1px solid {theme.semantic('workspace_edge')}; border-radius: 20px; }}
+                    border: 1px solid {theme.semantic('workspace_edge')}; border-radius: {theme.RADIUS['sheet']}px; }}
             """)
-            workspace_layout.setContentsMargins(10, 10, 10, 10)
+            workspace_layout.setContentsMargins(theme.px('sm', 10), theme.px('sm', 10), theme.px('sm', 10), theme.px('sm', 10))
             workspace_layout.setSpacing(8)
             self._sidebar_divider.hide()
         workspace_layout.addWidget(self.workspace_header)
@@ -196,14 +196,14 @@ class WorkspaceMixin:
         self.sidebar_header_layout = header
         layout.addLayout(header)
         if corporate:
-            layout.addSpacing(14)
+            layout.addSpacing(theme.px('md', 14))
 
         track = QFrame()
         track.setObjectName("WorkspaceSwitch")
         track.setStyleSheet(f"QFrame#WorkspaceSwitch {{ background: {theme.semantic('hover')}; border-radius: 15px; }}")
         switch = QHBoxLayout(track)
-        switch.setContentsMargins(3, 3, 3, 3)
-        switch.setSpacing(2)
+        switch.setContentsMargins(theme.px('xs', 3), theme.px('xs', 3), theme.px('xs', 3), theme.px('xs', 3))
+        switch.setSpacing(theme.px('xs', 2))
         self.chat_workspace_button = QPushButton("Chat")
         self.sessions_workspace_button = QPushButton("Sessions")
         for button, name in ((self.chat_workspace_button, "chat"),
@@ -230,7 +230,7 @@ class WorkspaceMixin:
         self.recording_indicator.setAccessibleName("Recording status")
         layout.addWidget(self.recording_indicator)
         if corporate:
-            layout.addSpacing(12)
+            layout.addSpacing(theme.px('md', 12))
         self._recording_status_timer = QTimer(self)
         self._recording_status_timer.timeout.connect(self._refresh_recording_indicator)
         self._recording_status_timer.start(1000)
@@ -272,13 +272,13 @@ class WorkspaceMixin:
         history_panel = self.sidebar_history_panel
         history_layout = QVBoxLayout(history_panel)
         history_layout.setContentsMargins(8, 8, 8, 8)
-        history_layout.setSpacing(6)
+        history_layout.setSpacing(theme.px('sm', 6))
         if corporate:
             # Flush on the sidebar under a small grey "Chats" label.
             history_panel.set_flat(True)
-            history_layout.setContentsMargins(0, 18, 0, 0)
-            history_layout.setSpacing(2)
-            layout.addSpacing(6)
+            history_layout.setContentsMargins(0, theme.px('md', 18), 0, 0)
+            history_layout.setSpacing(theme.px('xs', 2))
+            layout.addSpacing(theme.px('sm', 6))
         history_label = QLabel("Conversations")
         history_label.setStyleSheet(f"font-size: {15 if corporate else 12}px; font-weight: 600;")
         history_layout.addWidget(history_label)
@@ -310,7 +310,7 @@ class WorkspaceMixin:
             rule.setFixedHeight(1)
             rule.setAttribute(Qt.WA_StyledBackground, True)
             rule.setStyleSheet(theme.NATIVE_QSS + f"QWidget {{ background: {_C.GREY_850_A}; }}")
-            layout.addSpacing(6)
+            layout.addSpacing(theme.px('sm', 6))
             layout.addWidget(rule)
             layout.addSpacing(4)
 
@@ -410,7 +410,7 @@ class WorkspaceMixin:
                 button.setMaximumSize(rail, rail)
                 self.sidebar_controls_layout.setAlignment(button, Qt.AlignHCenter)
 
-            self._answer_layout.setContentsMargins(32, 18, 32, 18)
+            self._answer_layout.setContentsMargins(theme.px('lg', 32), theme.px('md', 18), theme.px('lg', 32), theme.px('md', 18))
         else:
             self.left_shell.setMinimumWidth(self._sidebar_expanded_min_width)
             self.left_shell.setMaximumWidth(self._sidebar_expanded_max_width)
@@ -445,7 +445,7 @@ class WorkspaceMixin:
                     button.setMaximumSize(self._rail_button_size, self._rail_button_size)
                 self.sidebar_controls_layout.setAlignment(button, Qt.Alignment())
 
-            self._answer_layout.setContentsMargins(42, 18, 42, 18)
+            self._answer_layout.setContentsMargins(theme.px('xl', 42), theme.px('md', 18), theme.px('xl', 42), theme.px('md', 18))
 
         self.left_shell.updateGeometry()
         self.center_shell.updateGeometry()
@@ -457,8 +457,8 @@ class WorkspaceMixin:
         panel.set_backdrop(theme.background_image())  # None in the classic theme
         panel.setMinimumWidth(0)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(12, 4, 12, 10)
-        layout.setSpacing(10)
+        layout.setContentsMargins(theme.px('md', 12), 4, theme.px('md', 12), theme.px('sm', 10))
+        layout.setSpacing(theme.px('sm', 10))
 
         # Unified top selector/search bar: visually one cream control like the mockup,
         # while preserving the existing combo, search input and button attributes.
@@ -468,7 +468,7 @@ class WorkspaceMixin:
         top_bar_frame.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         top_bar_frame.setMinimumHeight(54)
         top_bar = QHBoxLayout(top_bar_frame)
-        top_bar.setContentsMargins(12, 4, 8, 4)
+        top_bar.setContentsMargins(theme.px('md', 12), 4, 8, 4)
         top_bar.setSpacing(8)
         if not theme.is_pixel():
             top_bar_frame.setMinimumHeight(48)
@@ -498,7 +498,7 @@ class WorkspaceMixin:
                 QLabel {{ font-size: 14px; }}
             """)
             scope_layout = QHBoxLayout(scope_control)
-            scope_layout.setContentsMargins(10, 0, 3, 0)
+            scope_layout.setContentsMargins(theme.px('sm', 10), 0, theme.px('xs', 3), 0)
             scope_layout.setSpacing(8)
             scope_label = QLabel("Scope")
             scope_label.setBuddy(self.scope_combo)
@@ -530,8 +530,8 @@ class WorkspaceMixin:
                     background: {theme.semantic('canvas')}; border-radius: 12px; }}
             """)
             search_row_layout = QHBoxLayout(search_field)
-            search_row_layout.setContentsMargins(10, 1, 3, 1)
-            search_row_layout.setSpacing(6)
+            search_row_layout.setContentsMargins(theme.px('sm', 10), theme.px('none', 1), theme.px('xs', 3), theme.px('none', 1))
+            search_row_layout.setSpacing(theme.px('sm', 6))
             from ..workspace import semantic_icon
             magnifier = QLabel()
             magnifier.setPixmap(semantic_icon("icon_search_dark.svg", "workspace_accent").pixmap(16, 16))
@@ -689,8 +689,8 @@ class WorkspaceMixin:
         self._answer_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._answer_container = QWidget()
         self._answer_layout = QVBoxLayout(self._answer_container)
-        self._answer_layout.setSpacing(20)
-        self._answer_layout.setContentsMargins(38, 16, 38, 16)
+        self._answer_layout.setSpacing(theme.px('lg', 20))
+        self._answer_layout.setContentsMargins(theme.px('xl', 38), 16, theme.px('xl', 38), 16)
         self._answer_layout.addStretch()
         self._answer_scroll_area.setWidget(self._answer_container)
         if not theme.is_pixel():
@@ -715,22 +715,20 @@ class WorkspaceMixin:
         input_bar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         input_bar.setMinimumHeight(64)
         input_layout = QHBoxLayout(input_bar)
-        input_layout.setContentsMargins(16, 7, 12, 7)
+        input_layout.setContentsMargins(16, theme.px('sm', 7), theme.px('md', 12), theme.px('sm', 7))
         input_layout.setSpacing(8)
         if not theme.is_pixel():
             # A 60px pill: radius 30 in the theme QSS needs this exact height.
             input_bar.setFixedHeight(60)
             input_bar.setStyleSheet(theme.NATIVE_QSS + f"""
                 QFrame#ChatInputBar {{ background: {theme.semantic('canvas')};
-                    border: 1px solid {theme.semantic('control_border')}; border-radius: 14px; }}
+                    border: 1px solid {theme.semantic('control_border')};
+                    border-radius: {theme.RADIUS['sheet']}px; }}
             """)
-            shadow = QGraphicsDropShadowEffect(input_bar)
-            shadow.setBlurRadius(18)
-            shadow.setOffset(0, 3)
-            shadow.setColor(QColor(0, 0, 0, 32))
-            input_bar.setGraphicsEffect(shadow)
-            input_layout.setContentsMargins(7, 6, 6, 6)
-            input_layout.setSpacing(6)
+            from ..ui_kit import apply_shadow
+            apply_shadow(input_bar)  # BU278: floating composer, soft token shadow
+            input_layout.setContentsMargins(theme.px('sm', 7), theme.px('sm', 6), theme.px('sm', 6), theme.px('sm', 6))
+            input_layout.setSpacing(theme.px('sm', 6))
 
         self.question_input = PixelChatInput()
         self.question_input.setObjectName("QuestionInput")
@@ -848,7 +846,7 @@ class WorkspaceMixin:
 
         self.candidate_group = PixelPanel(inner=True)
         candidate_layout = QVBoxLayout(self.candidate_group)
-        candidate_layout.setContentsMargins(10, 10, 10, 10)
+        candidate_layout.setContentsMargins(theme.px('sm', 10), theme.px('sm', 10), theme.px('sm', 10), theme.px('sm', 10))
         self._candidate_title = PixelSectionTitle("SELECT A SESSION")
         candidate_layout.addWidget(self._candidate_title)
         self._candidate_list_widget = QListWidget()

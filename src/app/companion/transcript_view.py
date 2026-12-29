@@ -148,7 +148,7 @@ class TranscriptView(CompanionView):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(theme.px('sm', 6))
         self.ai_hint = QLabel(f'<a href="settings" style="color:{theme.semantic('focus')}">{NO_KEY_HINT}</a>')
         self.ai_hint.setObjectName("CompanionAiHint")
         self.ai_hint.setWordWrap(True)
@@ -302,10 +302,10 @@ class TranscriptView(CompanionView):
         frame.setObjectName("CompanionBubble")
         frame.setProperty("source", record.source)
         body = QVBoxLayout(frame)
-        body.setContentsMargins(10, 6, 10, 8)
-        body.setSpacing(2)
+        body.setContentsMargins(theme.px('sm', 10), theme.px('sm', 6), theme.px('sm', 10), 8)
+        body.setSpacing(theme.px('xs', 2))
         header_row = QHBoxLayout()
-        header_row.setSpacing(6)
+        header_row.setSpacing(theme.px('sm', 6))
         when = record.start_dt.strftime("%H:%M") if record.start_dt else ""
         header = QLabel(f"{speaker_label(record)}  {when}".strip())
         header.setObjectName("CompanionBubbleHeader")

@@ -102,7 +102,7 @@ class CalendarPageMixin:
         self.google_source_hint = _label("", MUTED, 9.5, wrap=True)
         card.body.addWidget(self.google_source_hint)
         custom_row = QHBoxLayout()
-        custom_row.setSpacing(10)
+        custom_row.setSpacing(theme.px('sm', 10))
         self.google_import_button = _centered_button("Import client_secret.json...", 260)
         custom_row.addWidget(self.google_import_button)
         self.google_client_label = _label("", MUTED, 9.5, wrap=True)
@@ -165,7 +165,7 @@ class CalendarPageMixin:
         self.calendar_list_button.clicked.connect(self._on_load_calendars)
         card.body.addWidget(self.calendar_list_button)
         self.calendar_list_box = QVBoxLayout()
-        self.calendar_list_box.setSpacing(6)
+        self.calendar_list_box.setSpacing(theme.px('sm', 6))
         card.body.addLayout(self.calendar_list_box)
         self.calendar_list_label = _label(
             "Reading: " + ", ".join("Primary calendar" if c == "primary" else c

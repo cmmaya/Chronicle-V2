@@ -36,7 +36,7 @@ class SessionList(QListWidget):
         self.setResizeMode(QListWidget.Adjust)
         self.setMovement(QListWidget.Static)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setSpacing(6)
+        self.setSpacing(theme.px('sm', 6))
         self.setStyleSheet('QListWidget { border: none; background: transparent; } QListWidget::item { border: none; background: transparent; padding: 0px; margin: 0px; } QListWidget::item:selected { background: transparent; border: none; }')
         self.setAccessibleName('Sessions')
 
@@ -102,7 +102,7 @@ class SessionTile(QWidget):
         layout = outer if cards else QVBoxLayout()
         if not cards:
             outer.addLayout(layout, 1)
-        layout.setSpacing(5)
+        layout.setSpacing(theme.px('xs', 5))
         self.title = QLabel(session.get('name') or 'Unnamed session')
         self.title.setWordWrap(cards)
         self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -261,7 +261,7 @@ class SessionsExplorer(QWidget):
         """)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 24, 24, 16)
-        outer.setSpacing(12)
+        outer.setSpacing(theme.px('md', 12))
         title_row = QHBoxLayout()
         title = QLabel('Sessions')
         title.setStyleSheet('font-size: 21px; font-weight: 600;')

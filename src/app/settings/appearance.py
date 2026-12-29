@@ -145,8 +145,8 @@ class _ThemeOption(QWidget):
         self.setMinimumWidth(140)
         label, description = theme.THEMES[name]
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(6)
+        layout.setContentsMargins(theme.px('md', 12), theme.px('md', 12), theme.px('md', 12), theme.px('md', 12))
+        layout.setSpacing(theme.px('sm', 6))
         layout.addWidget(_ThemePreview(name))
         self.title = _label(label, CREAM, 11.5, bold=True, wrap=True)
         self.description = _label(description, MUTED, 9, wrap=True)

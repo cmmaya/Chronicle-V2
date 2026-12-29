@@ -11,6 +11,7 @@ idle -> prompted -> started / ignored -> ended. ``MeetingPrompt`` is the
 nonblocking banner, and ``MeetingWatcher`` ties both to a QTimer.
 """
 from __future__ import annotations
+from . import theme
 
 import os
 import sys
@@ -18,8 +19,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Set
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout)
 
 PREF_ENABLED = 'meeting_detection_enabled'
@@ -243,16 +243,13 @@ class MeetingPrompt(QFrame):
         self.setFixedWidth(self.WIDTH)
         self.setStyleSheet(
             f"QFrame#MeetingPrompt {{ background: {theme.semantic('surface')};"
-            f" border: 1px solid {theme.semantic('workspace_edge')}; border-radius: 12px; }}"
+            f" border: 1px solid {theme.semantic('workspace_edge')}; border-radius: {theme.RADIUS['card']}px; }}"
             f" QLabel {{ background: transparent; border: none; color: {theme.semantic('text')}; }}")
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(24)
-        shadow.setOffset(0, 4)
-        shadow.setColor(QColor(0, 0, 0, 60))
-        self.setGraphicsEffect(shadow)
+        from .ui_kit import apply_shadow
+        apply_shadow(self)  # BU278: floating card, soft token shadow
         box = QVBoxLayout(self)
-        box.setContentsMargins(16, 14, 16, 14)
-        box.setSpacing(10)
+        box.setContentsMargins(16, theme.px('md', 14), 16, theme.px('md', 14))
+        box.setSpacing(theme.px('sm', 10))
         self.title = QLabel()
         self.title.setTextFormat(Qt.PlainText)
         title_font = self.title.font()
@@ -328,8 +325,12 @@ class MeetingPrompt(QFrame):
         self.start_button.setVisible(start)
         self.never_button.setVisible(start)
         self.stop_button.setVisible(not start)
+        appearing = self.isHidden()
         self.show()
         self._place()
+        if appearing:
+            from .ui_kit import fade_in
+            fade_in(self)  # 200 ms slide-up; nothing under reduced motion
 
 
 class MeetingWatcher(QObject):

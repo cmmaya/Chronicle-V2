@@ -1,5 +1,6 @@
 """Settings controls and editor for session summary templates."""
 
+from . import theme
 from .theme import PALETTE as _C
 import logging
 from pathlib import Path
@@ -106,7 +107,7 @@ class SectionRow(QWidget):
         self.kind = section.kind
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 4)
-        outer.setSpacing(2)
+        outer.setSpacing(theme.px('xs', 2))
         layout = QHBoxLayout()
         outer.addLayout(layout)
         self.title = QLineEdit(section.title)
@@ -196,7 +197,7 @@ class TemplateEditor(WorkspaceModal):
         self.setWindowTitle("Built-in template" if self.readonly
                             else "Edit template" if record.get("id") else "New template")
         layout = QVBoxLayout(self.surface)
-        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setContentsMargins(16, theme.px('md', 14), 16, theme.px('md', 14))
         self.heading = QLabel(self.windowTitle())
         self.heading.setStyleSheet("font-size: 18px; font-weight: 600;")
         layout.addWidget(self.heading)
@@ -502,7 +503,7 @@ class TemplatesPage(QWidget):
         self.db = window.session_manager.db
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(theme.px('sm', 10))
 
         self.auto_summary = None
         action = getattr(window, "auto_summary_action", None)

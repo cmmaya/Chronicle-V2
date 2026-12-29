@@ -1,5 +1,6 @@
 """Settings > Privacy page, moved verbatim from settings_dialog.py (BU273)."""
 from __future__ import annotations
+from .. import theme
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QVBoxLayout
 from .common import (
     MUTED, CREAM, PixelToggle, _label, _centered_button, _SettingCard,
@@ -45,7 +46,7 @@ class PrivacyPageMixin:
         self.forget_all_voices_button.clicked.connect(self._forget_all_voices)
         self.voices_card.body.addWidget(self.forget_all_voices_button)
         self.voices_rows = QVBoxLayout()
-        self.voices_rows.setSpacing(6)
+        self.voices_rows.setSpacing(theme.px('sm', 6))
         self.voices_card.body.addLayout(self.voices_rows)
         layout.addWidget(self.voices_card)
         self._refresh_voices()

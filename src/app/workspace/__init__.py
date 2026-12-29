@@ -425,7 +425,7 @@ class WorkspaceNavigation:
         if role == 'user':
             bubble.variant = 'plain'
             bubble.setObjectName('WorkspaceQuestion')
-            bubble.layout().setContentsMargins(16, 9, 16, 9)
+            bubble.layout().setContentsMargins(16, theme.px('sm', 9), 16, theme.px('sm', 9))
             bubble.setAttribute(Qt.WA_StyledBackground, True)
             bubble.setStyleSheet(f"QWidget#WorkspaceQuestion {{ background: {theme.semantic('surface')}; border: none; border-radius: 18px; }}")
         aligned_row = bubble.parentWidget()

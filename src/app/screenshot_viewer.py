@@ -321,7 +321,7 @@ class _FullscreenImage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 8)
-        layout.setSpacing(6)
+        layout.setSpacing(theme.px('sm', 6))
         self.stage = _ImageStage()
         self.stage.setBackgroundBrush(QBrush(theme.qcolor(_C.BLUE_900)))
         self.stage.setStyleSheet(f"QGraphicsView {{ border: none; background: {_C.BLUE_900}; }}")
@@ -421,8 +421,8 @@ class ScreenshotViewer(QDialog):
         outer.addWidget(panel)
 
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(16, theme.px('md', 14), 16, theme.px('md', 14))
+        layout.setSpacing(theme.px('sm', 10))
 
         # Title row: heading, zoom controls, position counter.
         title_row = QHBoxLayout()
@@ -453,7 +453,7 @@ class ScreenshotViewer(QDialog):
         layout.addWidget(self.name_label)
 
         meta_row = QHBoxLayout()
-        meta_row.setSpacing(10)
+        meta_row.setSpacing(theme.px('sm', 10))
         self.meta_label = QLabel("")
         self.meta_label.setStyleSheet(_qss(_C.BLUE_300, 10))
         self.id_badge = QLabel("")
@@ -588,7 +588,7 @@ class ScreenshotViewer(QDialog):
     def _build_search_hint(self) -> QWidget:
         self.search_hint = QWidget()
         hint_layout = QHBoxLayout(self.search_hint)
-        hint_layout.setContentsMargins(2, 0, 0, 0)
+        hint_layout.setContentsMargins(theme.px('xs', 2), 0, 0, 0)
         hint_layout.setSpacing(8)
         self.search_hint_label = QLabel("")
         self.search_hint_label.setStyleSheet(_qss(_C.BLUE_300, 9))
@@ -610,8 +610,8 @@ class ScreenshotViewer(QDialog):
         scroll.setMinimumWidth(260)
         container = QWidget()
         column = QVBoxLayout(container)
-        column.setContentsMargins(0, 0, 6, 0)
-        column.setSpacing(10)
+        column.setContentsMargins(0, 0, theme.px('sm', 6), 0)
+        column.setSpacing(theme.px('sm', 10))
 
         self._sections: Dict[str, PixelCollapsibleSection] = {}
         for title, _body in detail_sections({}):
@@ -631,7 +631,7 @@ class ScreenshotViewer(QDialog):
         box = QWidget()
         box_layout = QVBoxLayout(box)
         box_layout.setContentsMargins(0, 0, 0, 0)
-        box_layout.setSpacing(6)
+        box_layout.setSpacing(theme.px('sm', 6))
 
         self.description_editor = QPlainTextEdit()
         self.description_editor.setPlaceholderText("Describe this screenshot…")
@@ -645,7 +645,7 @@ class ScreenshotViewer(QDialog):
         box_layout.addWidget(self.description_editor)
 
         row = QHBoxLayout()
-        row.setSpacing(6)
+        row.setSpacing(theme.px('sm', 6))
         self.edit_description_button = pixel_mini_button("Edit", "Edit the description", width=64)
         self.save_description_button = pixel_mini_button("Save", "Save the description", width=64)
         self.cancel_description_button = pixel_mini_button("Cancel", "Discard changes", width=76)
@@ -1208,8 +1208,8 @@ class ScreenshotViewer(QDialog):
         panel = PixelPanel()
         outer.addWidget(panel)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(16, theme.px('md', 14), 16, theme.px('md', 14))
+        layout.setSpacing(theme.px('sm', 10))
 
         layout.addWidget(PixelSectionTitle("HOW TO USE THIS WINDOW"))
         intro = QLabel("Click a section title to open or close it.")
@@ -1222,8 +1222,8 @@ class ScreenshotViewer(QDialog):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         container = QWidget()
         column = QVBoxLayout(container)
-        column.setContentsMargins(0, 0, 6, 0)
-        column.setSpacing(10)
+        column.setContentsMargins(0, 0, theme.px('sm', 6), 0)
+        column.setSpacing(theme.px('sm', 10))
         for title, body in help_sections(SCREENSHOT.get("global_hotkey", "")):
             section = PixelCollapsibleSection(title, body)
             section.set_scale(0.95)

@@ -132,8 +132,8 @@ class _StagedRow(QWidget):
         self.setFixedHeight(34)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 2, 4, 2)
-        layout.setSpacing(7)
+        layout.setContentsMargins(8, theme.px('xs', 2), 4, theme.px('xs', 2))
+        layout.setSpacing(theme.px('sm', 7))
         layout.addWidget(attachment_icon(item.is_image))
 
         self.name_label = PixelElidedLabel(item.name)
@@ -179,7 +179,7 @@ class _Card(QWidget):
         w = self.width() - SHADOW - 3
         h = self.height() - SHADOW - TAIL_H - 3
         if not theme.is_pixel():
-            return theme.rounded_rect_path(2 + dx, 2 + dy, w, h, 16)
+            return theme.rounded_rect_path(2 + dx, 2 + dy, w, h, theme.RADIUS['sheet'])
         body = pixel_round_rect_path(2 + dx, 2 + dy, w, h, 8)
         tx, by = self.tail_x + dx, 2 + dy + h
         # Drawn without antialiasing, so its edges step like the pixel corners.
@@ -195,9 +195,13 @@ class _Card(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, theme.antialias())
         if not theme.is_pixel():
-            # A flat popover: menu grey with a hairline (BU159).
+            # A floating popover: soft layered shadow (BU278), canvas fill and
+            # a hairline (BU159). Painted here so the open snapshot includes it.
+            dark = theme.active() == theme.DARK
+            for dy, alpha in ((4, 6), (3, 8), (2, 10), (1, 12)):
+                p.fillPath(self._outline(0, dy), QColor(0, 0, 0, alpha * (4 if dark else 1)))
             path = self._outline()
-            p.fillPath(path, QColor(theme.semantic("surface")))
+            p.fillPath(path, QColor(theme.semantic("canvas")))
             p.setPen(QPen(QColor(theme.semantic("border")), 1))
             p.drawPath(path)
             return
@@ -294,11 +298,11 @@ class StartSessionPopover(QWidget):
 
     def _build(self, card: QWidget):
         root = QVBoxLayout(card)
-        root.setContentsMargins(16, 13, 16 + SHADOW, 15 + TAIL_H + SHADOW)
-        root.setSpacing(9)
+        root.setContentsMargins(16, theme.px('md', 13), 16 + SHADOW, 15 + TAIL_H + SHADOW)
+        root.setSpacing(theme.px('sm', 9))
 
         header = QHBoxLayout()
-        header.setSpacing(6)
+        header.setSpacing(theme.px('sm', 6))
         dot = QLabel()
         dot.setFixedSize(8, 8)
         dot.setStyleSheet(f"background: {ERROR}; border: none;")
@@ -336,7 +340,7 @@ class StartSessionPopover(QWidget):
         root.addLayout(language_row)
 
         context = QHBoxLayout()
-        context.setContentsMargins(0, 3, 0, 0)
+        context.setContentsMargins(0, theme.px('xs', 3), 0, 0)
         context.addWidget(pixel_caption(interface_text("CONTEXT"), MUTED, 8.5, True, 2))
         context.addStretch(1)
         self.count_label = pixel_caption(interface_text("optional"), MUTED, 8)
@@ -351,7 +355,7 @@ class StartSessionPopover(QWidget):
         root.addWidget(self.drop_zone)
 
         self.rows_layout = QVBoxLayout()
-        self.rows_layout.setSpacing(5)
+        self.rows_layout.setSpacing(theme.px('xs', 5))
         root.addLayout(self.rows_layout)
 
         self.status_label = pixel_caption("", ERROR, 8.5)
@@ -359,7 +363,7 @@ class StartSessionPopover(QWidget):
         self.status_label.hide()
         root.addWidget(self.status_label)
 
-        root.addSpacing(2)
+        root.addSpacing(theme.px('xs', 2))
         self.start_button = QPushButton()
         self.start_button.setObjectName("PrimaryButton")
         self.start_button.setCursor(Qt.PointingHandCursor)
@@ -374,7 +378,11 @@ class StartSessionPopover(QWidget):
             for control in card.findChildren(QWidget):
                 control.setStyleSheet("")
             self.start_button.setStyleSheet(theme.NATIVE_QSS + "/* semantic */" +
-                f"QPushButton {{ background: {theme.semantic('action')}; color: {theme.semantic('on_action')}; padding: 8px 16px; border: none; border-radius: 8px; }}")
+                f"QPushButton {{ background: {theme.semantic('workspace_primary')};"
+                f" color: {theme.semantic('workspace_on_primary')}; padding: 8px 16px; border: none;"
+                f" border-radius: {theme.MIN_TARGET['desktop'] // 2}px; min-height: 16px; font-weight: 600; }}"
+                f"QPushButton:hover {{ background: {theme.semantic('workspace_accent')}; }}"
+                f"QPushButton:focus {{ border: 2px solid {theme.semantic('focus')}; }}")
         card.setFixedWidth(CARD_WIDTH)
         self._refresh()
 
@@ -539,12 +547,12 @@ class StartSessionPopover(QWidget):
     def _build_mode_row(self, root: QVBoxLayout):
         """Live / Light / Live (cloud), with the chosen one explained below (BU180)."""
         header = QHBoxLayout()
-        header.setContentsMargins(0, 3, 0, 0)
+        header.setContentsMargins(0, theme.px('xs', 3), 0, 0)
         header.addWidget(pixel_caption(interface_text("MODE"), MUTED, 8.5, True, 2))
         header.addStretch(1)
         root.addLayout(header)
         row = QHBoxLayout()
-        row.setSpacing(5)
+        row.setSpacing(theme.px('xs', 5))
         self.mode_group = QButtonGroup(self)
         self.mode_buttons: Dict[str, QPushButton] = {}
         for mode, (label, explanation) in PROCESSING_MODES.items():
@@ -615,7 +623,12 @@ class StartSessionPopover(QWidget):
         self.raise_()
         self._snapshot = self._card.grab()
         self._card.hide()
-        self._animate(0.0, 1.0, self.OPEN_MS, QEasingCurve.OutBack)
+        if theme.is_pixel():
+            self._animate(0.0, 1.0, self.OPEN_MS, QEasingCurve.OutBack)
+        else:
+            # BU278: calm ease-out, no overshoot; instant under reduced motion.
+            ms = 0 if theme.reduced_motion() else theme.MOTION_MS["base"]
+            self._animate(0.0, 1.0, ms, QEasingCurve.OutCubic)
 
     def dismiss(self):
         """Close without starting."""
@@ -628,7 +641,10 @@ class StartSessionPopover(QWidget):
         self._dot_timer.stop()
         self._snapshot = self._card.grab()
         self._card.hide()
-        self._animate(self._progress or 1.0, 0.0, self.CLOSE_MS, QEasingCurve.InCubic)
+        ms = self.CLOSE_MS
+        if not theme.is_pixel() and theme.reduced_motion():
+            ms = 0
+        self._animate(self._progress or 1.0, 0.0, ms, QEasingCurve.InCubic)
 
     def _animate(self, start: float, end: float, ms: int, curve):
         self._anim.stop()
@@ -662,6 +678,12 @@ class StartSessionPopover(QWidget):
         tint = (3, 10, 32) if theme.is_pixel() else (0, 0, 0)
         p.fillRect(self.rect(), QColor(*tint, int(60 * t)))
         if self._snapshot is None:
+            return
+        if not theme.is_pixel():
+            # BU278: fade in and slide up 8 px; no scaling pop.
+            p.setOpacity(t)
+            p.drawPixmap(self._card.pos() + QPoint(0, round(theme.MOTION_SLIDE_PX * (1 - t))),
+                         self._snapshot)
             return
         # Scale the card out of the tail's tip, so it pops from the button.
         tip = self._anchor_tip()

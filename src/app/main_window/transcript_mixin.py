@@ -206,8 +206,8 @@ class TranscriptMixin:
         panel.setMinimumWidth(300)
         panel.setMaximumWidth(16777215)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(10)
+        layout.setContentsMargins(theme.px('sm', 10), theme.px('sm', 10), theme.px('sm', 10), theme.px('sm', 10))
+        layout.setSpacing(theme.px('sm', 10))
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
@@ -321,7 +321,7 @@ class TranscriptMixin:
         # Keep the scroll area inside PixelPanel's painted border (drawn at
         # rect.adjusted(2, 2, -3, -3) with a 2px pen); with zero margins a
         # bubble scrolled past the top/bottom was drawn over the frame.
-        wrapper_layout.setContentsMargins(4, 4, 5, 5)
+        wrapper_layout.setContentsMargins(4, 4, theme.px('xs', 5), theme.px('xs', 5))
         wrapper_layout.setSpacing(0)
 
         self._transcription_filter_combo = QComboBox()
@@ -349,8 +349,8 @@ class TranscriptMixin:
         self._transcription_scroll_area.setWidget(self._transcription_container)
 
         self._transcription_layout = QVBoxLayout(self._transcription_container)
-        self._transcription_layout.setSpacing(18)
-        self._transcription_layout.setContentsMargins(12, 14, 12, 14)
+        self._transcription_layout.setSpacing(theme.px('md', 18))
+        self._transcription_layout.setContentsMargins(theme.px('md', 12), theme.px('md', 14), theme.px('md', 12), theme.px('md', 14))
         self._transcription_layout.addStretch()
 
         if not theme.is_pixel():

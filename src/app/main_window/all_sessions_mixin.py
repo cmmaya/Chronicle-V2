@@ -237,8 +237,8 @@ class AllSessionsMixin:
         outer.addWidget(panel)
 
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(18, 16, 18, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(theme.px('md', 18), 16, theme.px('md', 18), theme.px('md', 14))
+        layout.setSpacing(theme.px('sm', 10))
 
         # Title row: heading on the left, counts on the right.
         title_row = QHBoxLayout()
@@ -297,9 +297,9 @@ class AllSessionsMixin:
         scroll.setWidget(container)
         # BU190: folder sidebar to the left of the cards.
         body_row = QHBoxLayout()
-        body_row.setSpacing(10)
+        body_row.setSpacing(theme.px('sm', 10))
         folder_column = QVBoxLayout()
-        folder_column.setSpacing(6)
+        folder_column.setSpacing(theme.px('sm', 6))
         folder_sidebar = FolderSidebar()
         folder_sidebar.setFixedWidth(190)
         folder_column.addWidget(folder_sidebar, 1)

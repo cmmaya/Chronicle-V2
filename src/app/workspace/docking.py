@@ -192,7 +192,7 @@ class DockWorkspace(QWidget):
                     tabs.set_strip(strip)
                     self.panes[pane].setStyleSheet(theme.NATIVE_QSS + f"""
                         QWidget#WorkspaceReadingPane {{ background: {theme.semantic('canvas')};
-                            border: 1px solid {theme.semantic('workspace_edge')}; border-radius: 16px; }}
+                            border: 1px solid {theme.semantic('workspace_edge')}; border-radius: {theme.RADIUS['card']}px; }}
                     """)
             tabs.blockSignals(False)
 

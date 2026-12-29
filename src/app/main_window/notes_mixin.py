@@ -495,7 +495,7 @@ class NotesMixin:
             row = QWidget()
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(6)
+            row_layout.setSpacing(theme.px('sm', 6))
             for screenshot_id in ids:
                 button = pixel_mini_button(
                     f"View screenshot #{screenshot_id}",

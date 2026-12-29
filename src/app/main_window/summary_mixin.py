@@ -278,8 +278,8 @@ class SummaryMixin:
             outer.addWidget(panel)
 
             layout = QVBoxLayout(panel)
-            layout.setContentsMargins(16, 14, 16, 14)
-            layout.setSpacing(10)
+            layout.setContentsMargins(16, theme.px('md', 14), 16, theme.px('md', 14))
+            layout.setSpacing(theme.px('sm', 10))
 
             # Title row: heading on the left, text-scale stepper on the right.
             title_row = QHBoxLayout()
@@ -320,8 +320,8 @@ class SummaryMixin:
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             container = QWidget()
             container_layout = QVBoxLayout(container)
-            container_layout.setContentsMargins(0, 0, 6, 0)
-            container_layout.setSpacing(12)
+            container_layout.setContentsMargins(0, 0, theme.px('sm', 6), 0)
+            container_layout.setSpacing(theme.px('md', 12))
 
             def link_for(fingerprint):
                 try:

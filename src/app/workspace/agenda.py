@@ -177,14 +177,14 @@ class AgendaEvent(QFrame):
 
     def _card_layout(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 14, 16, 14)
-        layout.setSpacing(6)
+        layout.setContentsMargins(theme.px('md', 18), theme.px('md', 14), 16, theme.px('md', 14))
+        layout.setSpacing(theme.px('sm', 6))
         # Time on its own line, title on up to two, state and Start at the bottom.
         layout.addWidget(self.when_label)
         layout.addWidget(self.title_label)
         layout.addStretch()
         bottom = QHBoxLayout()
-        bottom.setContentsMargins(0, 2, 0, 0)
+        bottom.setContentsMargins(0, theme.px('xs', 2), 0, 0)
         bottom.setSpacing(8)
         bottom.addWidget(self.mark_label)
         bottom.addWidget(self.start_button)
@@ -196,8 +196,8 @@ class AgendaEvent(QFrame):
 
     def _row_layout(self):
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 6, 8, 6)
-        layout.setSpacing(10)
+        layout.setContentsMargins(theme.px('sm', 10), theme.px('sm', 6), 8, theme.px('sm', 6))
+        layout.setSpacing(theme.px('sm', 10))
         self.setMinimumHeight(max(34, self.title_label.fontMetrics().lineSpacing() + 14))
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.when_label.setFixedWidth(96)
@@ -213,7 +213,7 @@ class AgendaEvent(QFrame):
     def _style(self):
         tok = theme.semantic
         name = self.objectName()
-        radius = 16 if self.card else 8
+        radius = theme.RADIUS['sheet'] if self.card else theme.RADIUS['button']
         muted = tok('secondary')
         if self.card:
             fill, accent = card_color(self.index)
@@ -331,7 +331,7 @@ class AgendaPanel(QWidget):
         # Always as tall as its content: the open list must never be squeezed.
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(12, 6, 12, 4)
+        outer.setContentsMargins(theme.px('md', 12), theme.px('sm', 6), theme.px('md', 12), 4)
         outer.addStretch()
         self.body = QWidget()
         # Wider than the composer so the cards have room to breathe.
@@ -340,13 +340,13 @@ class AgendaPanel(QWidget):
         outer.addStretch()
         layout = QVBoxLayout(self.body)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(theme.px('sm', 6))
         self.caption = QLabel('UP NEXT')
         layout.addWidget(self.caption)
         cards_row = QHBoxLayout()
         cards_row.setSpacing(16)
         self.cards = QHBoxLayout()
-        self.cards.setContentsMargins(4, 6, 4, 18)  # room for the shadows
+        self.cards.setContentsMargins(4, theme.px('sm', 6), 4, theme.px('md', 18))  # room for the shadows
         self.cards.setSpacing(16)
         cards_row.addLayout(self.cards, 1)
         self.toggle_button = QToolButton()
@@ -365,7 +365,7 @@ class AgendaPanel(QWidget):
         self.list_box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.rows = QVBoxLayout(self.list_box)
         self.rows.setContentsMargins(0, 4, 0, 0)
-        self.rows.setSpacing(1)
+        self.rows.setSpacing(theme.px('none', 1))
         layout.addWidget(self.list_box)
         self.list_box.hide()
         self._restyle()
@@ -467,7 +467,7 @@ class AgendaPanel(QWidget):
             header.setStyleSheet(theme.NATIVE_QSS + f'color: {theme.semantic("text")}; font-weight: 600;'
                                  ' font-size: 14px; letter-spacing: 0px;'
                                  ' background: transparent;')
-            header.setContentsMargins(0, 12, 0, 2)
+            header.setContentsMargins(0, theme.px('md', 12), 0, theme.px('xs', 2))
             header.ensurePolished()  # measure with the styled font
             # A firm height: without it a tight parent squeezes the headers into the rows.
             header.setFixedHeight(header.fontMetrics().lineSpacing() + 18)
@@ -508,7 +508,7 @@ class ReminderBanner(QFrame):
         self.setObjectName('CalendarReminder')
         self.setStyleSheet(f'QFrame#CalendarReminder {{ border: 1px solid {_C.AMBER_550}; border-radius: 8px; }}')
         row = QHBoxLayout(self)
-        row.setContentsMargins(10, 4, 6, 4)
+        row.setContentsMargins(theme.px('sm', 10), 4, theme.px('sm', 6), 4)
         self.message = QLabel()
         self.message.setTextFormat(Qt.PlainText)
         self.message.setWordWrap(True)

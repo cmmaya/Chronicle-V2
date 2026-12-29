@@ -84,7 +84,7 @@ class AssistantMixin:
             self._answer_container = QWidget()
             self._answer_layout = QVBoxLayout(self._answer_container)
             self._answer_layout.setSpacing(16)
-            self._answer_layout.setContentsMargins(42, 18, 42, 18)
+            self._answer_layout.setContentsMargins(theme.px('xl', 42), theme.px('md', 18), theme.px('xl', 42), theme.px('md', 18))
             self._answer_layout.addStretch()
             # A reloaded conversation never re-creates the transient scope prompt (BU093)
             self._pending_scope_prompt = None

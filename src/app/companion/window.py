@@ -219,8 +219,8 @@ class _Chip(QFrame):
         super().__init__(parent)
         self.setObjectName("CompanionChip")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 2, 8, 2)
-        layout.setSpacing(5)
+        layout.setContentsMargins(theme.px('sm', 6), theme.px('xs', 2), 8, theme.px('xs', 2))
+        layout.setSpacing(theme.px('xs', 5))
         self.icon = QLabel()
         self.icon.setPixmap(companion_icon(icon).pixmap(14, 14))
         self.icon.setStyleSheet("background: transparent; border: none;")
@@ -472,20 +472,20 @@ class CompanionWindow(QWidget):
         grip = PixelResizeFrame.GRIP
         self._backdrop_layout = QVBoxLayout(self.backdrop)
         self._backdrop_layout.setContentsMargins(grip, 0, grip, grip)
-        self._backdrop_layout.setSpacing(2)
+        self._backdrop_layout.setSpacing(theme.px('xs', 2))
 
         self._backdrop_layout.addWidget(self._build_top_bar())
 
         panel = QFrame()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setContentsMargins(theme.px('md', 18), 16, theme.px('md', 18), 16)
         layout.setSpacing(0)
         self.body = QStackedWidget()
         self.body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         self.body.addWidget(self._build_idle_page())
         self._build_views()
         layout.addLayout(self._build_switcher())
-        layout.addSpacing(14)
+        layout.addSpacing(theme.px('md', 14))
         self.title = _Title()
         self.title.rename_requested.connect(self.bridge.rename_session)
         layout.addWidget(self.title)
@@ -494,7 +494,7 @@ class CompanionWindow(QWidget):
         self.date_label.setObjectName("CompanionDate")
         self.date_label.setToolTip("When this session started")
         layout.addWidget(self.date_label)
-        layout.addSpacing(10)
+        layout.addSpacing(theme.px('sm', 10))
         layout.addLayout(self._build_chips())
         layout.addSpacing(16)
         self.content_toolbar = SemanticToolbar("Notes")
@@ -507,7 +507,7 @@ class CompanionWindow(QWidget):
         toolbar_layout.addWidget(self.session_status, 1, Qt.AlignRight)
         layout.addWidget(self.content_toolbar)
         layout.addWidget(self.body, 1)
-        layout.addSpacing(14)
+        layout.addSpacing(theme.px('md', 14))
         layout.addLayout(self._build_bottom_bar())
         self._backdrop_layout.addWidget(panel, 1)
 
@@ -536,7 +536,7 @@ class CompanionWindow(QWidget):
         self._sync_pin_tooltip()
 
         row.insertWidget(0, self.start_button, 0, Qt.AlignVCenter)
-        row.insertSpacing(1, 6)
+        row.insertSpacing(1, theme.px('sm', 6))
         row.insertWidget(2, self.home_button, 0, Qt.AlignVCenter)
         # [start, spacing, home, (hidden title), stretch, min, max, close]
         row.insertWidget(row.indexOf(bar.min_button), self.pin_button, 0, Qt.AlignVCenter)
@@ -557,7 +557,7 @@ class CompanionWindow(QWidget):
 
     def _build_chips(self):
         row = QHBoxLayout()
-        row.setSpacing(6)
+        row.setSpacing(theme.px('sm', 6))
         self.folder_chip = _Chip("folder")
         self.folder_chip.setToolTip("Folder of this session (change it in All Sessions)")
         self.folder_chip.hide()
@@ -569,7 +569,7 @@ class CompanionWindow(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(theme.px('sm', 10))
         hint = QLabel(IDLE_HINT)
         hint.setObjectName("CompanionIdleHint")
         hint.setWordWrap(True)
@@ -602,8 +602,8 @@ class CompanionWindow(QWidget):
         switcher.setObjectName("CompanionSwitcher")
         switcher.setFixedSize(110, 38)
         buttons = QHBoxLayout(switcher)
-        buttons.setContentsMargins(2, 2, 2, 2)
-        buttons.setSpacing(2)
+        buttons.setContentsMargins(theme.px('xs', 2), theme.px('xs', 2), theme.px('xs', 2), theme.px('xs', 2))
+        buttons.setSpacing(theme.px('xs', 2))
         for name, view in self.views.items():
             button = QToolButton()
             button.setObjectName("CompanionViewButton")
@@ -638,8 +638,8 @@ class CompanionWindow(QWidget):
         ask_bar.setMinimumHeight(56)
         ask_bar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         ask_layout = QHBoxLayout(ask_bar)
-        ask_layout.setContentsMargins(4, 6, 8, 6)
-        ask_layout.setSpacing(2)
+        ask_layout.setContentsMargins(4, theme.px('sm', 6), 8, theme.px('sm', 6))
+        ask_layout.setSpacing(theme.px('xs', 2))
         self.add_document_button = QToolButton()
         self.add_document_button.setText("+")
         self.add_document_button.setObjectName("CompanionAddDocument")
@@ -731,7 +731,9 @@ class CompanionWindow(QWidget):
             button.setAccessibleName("Stop recording")
             button.setToolTip("Stop recording")
         else:
-            button.setIcon(companion_icon("play"))
+            # BU278: Start is the companion's one primary action (teal pill).
+            button.setIcon(companion_icon("play") if theme.is_pixel() else
+                           companion_icon("play", fill=theme.semantic("workspace_on_primary")))
             button.setText("Start")
             button.setAccessibleName("Start recording")
             button.setToolTip("Start recording this meeting now")

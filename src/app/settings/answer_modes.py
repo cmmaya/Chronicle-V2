@@ -1,5 +1,6 @@
 """Settings > Companion answer modes card, moved verbatim from settings_dialog.py (BU273)."""
 from __future__ import annotations
+from .. import theme
 from dataclasses import replace
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
@@ -42,7 +43,7 @@ class _AnswerModesCard(_SettingCard):
         self.body.addWidget(self.list)
 
         buttons = QHBoxLayout()
-        buttons.setSpacing(6)
+        buttons.setSpacing(theme.px('sm', 6))
         self.add_button = _centered_button("Add", 70)
         self.duplicate_button = _centered_button("Duplicate", 110)
         self.delete_button = _centered_button("Delete", 90)

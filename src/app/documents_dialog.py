@@ -114,7 +114,7 @@ class _DocRow(QWidget):
             self.setCursor(Qt.PointingHandCursor)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 2, 6, 2)
+        layout.setContentsMargins(theme.px('sm', 10), theme.px('xs', 2), theme.px('sm', 6), theme.px('xs', 2))
         layout.setSpacing(8)
         layout.addWidget(attachment_icon(is_image))
         self.name_label = _NameLabel(name)
@@ -194,13 +194,13 @@ class SessionDocumentsDialog(QDialog):
         self.setMinimumSize(440, 500)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(22, 18, 22, 18)
+        root.setContentsMargins(theme.px('lg', 22), theme.px('md', 18), theme.px('lg', 22), theme.px('md', 18))
         root.setSpacing(0)
 
         # Header: caption over the session's name, count on the right.
         header = QHBoxLayout()
         title = QVBoxLayout()
-        title.setSpacing(3)
+        title.setSpacing(theme.px('xs', 3))
         title.addWidget(pixel_caption("DOCUMENTS", theme.role("section_title"), 9, True, 2.5))
         self.session_label = _NameLabel(session_name)
         self.session_label.setStyleSheet(_label_qss(CREAM, 13, bold=True))
@@ -227,7 +227,7 @@ class SessionDocumentsDialog(QDialog):
         self.status_label.setWordWrap(True)
         self.status_label.hide()
         root.addWidget(self.status_label)
-        root.addSpacing(6)
+        root.addSpacing(theme.px('sm', 6))
 
         # List.
         self.empty_label = pixel_caption(EMPTY_TEXT, MUTED, 9)
@@ -235,7 +235,7 @@ class SessionDocumentsDialog(QDialog):
         self.empty_label.setAlignment(Qt.AlignCenter)
         root.addWidget(self.empty_label)
         self.list_layout = QVBoxLayout()
-        self.list_layout.setSpacing(6)
+        self.list_layout.setSpacing(theme.px('sm', 6))
         root.addLayout(self.list_layout)
         root.addSpacing(16)
 
@@ -248,7 +248,7 @@ class SessionDocumentsDialog(QDialog):
         preview_header.addWidget(self.preview_meta)
         self.preview_header = QWidget()
         self.preview_header.setLayout(preview_header)
-        preview_header.setContentsMargins(0, 0, 0, 6)
+        preview_header.setContentsMargins(0, 0, 0, theme.px('sm', 6))
         root.addWidget(self.preview_header)
         self.preview = QTextEdit()
         self.preview.setReadOnly(True)
@@ -258,11 +258,11 @@ class SessionDocumentsDialog(QDialog):
         root.addWidget(self.preview, 1)
         self.preview_spacer = QWidget()
         root.addWidget(self.preview_spacer, 1)
-        root.addSpacing(14)
+        root.addSpacing(theme.px('md', 14))
 
         # Footer.
         footer = QHBoxLayout()
-        footer.setSpacing(12)
+        footer.setSpacing(theme.px('md', 12))
         scope = pixel_caption(SCOPE_TEXT, MUTED, 8)
         scope.setWordWrap(True)
         footer.addWidget(scope, 1)

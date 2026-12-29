@@ -1,5 +1,6 @@
 """Settings > AI page, moved verbatim from settings_dialog.py (BU273)."""
 from __future__ import annotations
+from .. import theme
 import os
 from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget,
@@ -98,7 +99,7 @@ class AiPageMixin:
         for task, title, detail in AI_FEATURES:
             line = QHBoxLayout()
             text = QVBoxLayout()
-            text.setSpacing(2)
+            text.setSpacing(theme.px('xs', 2))
             text.addWidget(_label(title, CREAM, 10))
             text.addWidget(_label(detail, MUTED, 9, wrap=True))
             line.addLayout(text, 1)
@@ -123,7 +124,7 @@ class AiPageMixin:
         self.ai_advanced = QWidget()
         advanced = QVBoxLayout(self.ai_advanced)
         advanced.setContentsMargins(0, 0, 0, 0)
-        advanced.setSpacing(10)
+        advanced.setSpacing(theme.px('sm', 10))
         self.ai_temperature_combo = self._combo(200)
         for value, text in AI_TEMPERATURES:
             self.ai_temperature_combo.addItem(text, value)
