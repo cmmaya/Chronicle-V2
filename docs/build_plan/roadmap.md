@@ -64,7 +64,7 @@ BU277 is complete. BU266 can resume and the BU274 visual owner check is ready.
 - [BU275](BU275.md) — Docs diet and code map (either lane, 🟢). Best after BU273. **Done (2026-12-20).** Its code map and working-memory docs carry forward into BU277.
 - [BU276](BU276.md) — Repeatable verification for Builder Units (Lane B, 🟢). **Done (2026-12-21).**
 - [BU277](BU277.md) — Reproducible desktop test-suite baseline (Lane A, 🟢). **Done (2026-12-21).** Requires BU275 and BU276.
-- [BU278](BU278.md) — Apple-inspired visual polish (🟡 desktop check). Requires BU274. Keeps teal; replaces the clean look.
+- [BU278](BU278.md) — Apple-inspired visual polish (🟡 desktop check). Requires BU274. Keeps teal; replaces the clean look. **Done (owner check pending) (2026-12-29).**
 
 ## Phase P — PRIORITY: Companion window and new UI (owner decision, 2026-12-07)
 

@@ -60,7 +60,7 @@ def test_corporate_restyle_rewrites_shape_and_type(active):
     out = theme.restyle(SAMPLE_QSS)
     assert 'font-family: "Segoe UI"' in out
     assert "Courier" not in out
-    assert "font-weight: 600" in out
+    assert f"font-weight: {theme.strong_weight()}" in out
     assert "letter-spacing: 0px" in out
     assert "border: 1px solid #254D9C" in out
     assert "border-left: 2px solid" in out  # selection edges stay a touch heavier
@@ -73,7 +73,8 @@ def test_native_marker_keeps_the_rest_as_written(active):
     native = theme.NATIVE_QSS + "QLabel { border: 2px solid #111111; font-size: 18px; }"
     out = theme.restyle(SAMPLE_QSS + native)
     assert out.endswith(native)
-    assert "font-weight: 600" in out  # the part before the marker is restyled
+    # the part before the marker is restyled (BU278: semibold, or medium without one)
+    assert f"font-weight: {theme.strong_weight()}" in out
 
 
 def test_remap_restyles_only_in_corporate(active):

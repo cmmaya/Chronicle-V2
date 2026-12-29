@@ -774,3 +774,23 @@ Full suite (offscreen, `test_summary.py` ignored, as BU274): 59 failed, same set
 - Recorded the environment, reproduction commands, exact outcomes and reasons
   in BU277 and setup. Marked BU277 Done. BU266 and the BU274 visual owner check
   are available for separate follow-up.
+
+## 2026-12-29 — BU278: Apple-inspired visual polish (Lane A)
+
+- Synced first: rebased the owner's unpushed Dec 21 refinements (Search dialog, Delete-conversation
+  dialog, mute toggles in the tab strip, composer shadow, resume from All Sessions, plain message
+  boxes) onto the BU272/273 split modules; BU243's layout test now follows the shared-arrangement
+  owner correction. The local Apple spec was renumbered BU277 → BU278 (origin already had BU277).
+- Kickoff (owner): keep teal accent, replace the clean look (no toggle), companion first.
+- Tokens: `theme.SPACE`/`RADIUS`/`FONT_SIZE`/`SHADOW`/`MOTION_MS` (+ `px()`, `strong_weight()`), Apple
+  neutrals in both token files, system sans font. `ui_kit/polish.py` helpers.
+- Surfaces: 264 off-scale layout values in 30 files moved to the SPACE scale (pixel themes keep theirs
+  through `theme.px`); 12/14 px radii; token shadows; meeting-card slide-in and popover fade/slide,
+  both off under Reduce motion; teal pill primaries; Apple-style Settings switch.
+- Tests: `tests/test_bu278.py` (spacing guard, contrast ≥ 4.5:1 for all text pairs in Light and Dark,
+  reduced motion, helpers, offscreen renders). Updated weight/family expectations in
+  `tests/test_bu153.py` and `tests/test_bu261.py`.
+- Full offscreen suite (BU277 environment): BU278 62 failed / 1953 passed / 15 skipped vs. 61 / 1941 / 14
+  on the pre-BU278 commit `e2ef1f9`; the one extra (`test_bu153::test_native_marker...`, weight 600 vs
+  500 on fonts without semibold) is fixed, so the failure set equals the baseline.
+- Before/after renders (light/dark) in `docs/validation/bu278-renders/` (gitignored PNGs). Owner check pending.

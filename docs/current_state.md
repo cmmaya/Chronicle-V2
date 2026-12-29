@@ -27,6 +27,10 @@ Short working memory: keep it under 2 pages (`tests/test_bu275.py` fails above 1
   `src/app/main_window/`; new window feature code goes in the matching mixin. `window.py` re-exports
   moved names; `PaneFocusController`/`FindController` stay in `window.py` (BU098/BU099 tests parse it).
 - **Settings (BU273):** one file per card/page in `src/app/settings/`; `settings_dialog.py` is the shell.
+- **Look (BU278):** clean themes use `theme.SPACE`/`RADIUS`/`FONT_SIZE`/`SHADOW`/`MOTION_MS`; write layout
+  values as SPACE numbers or `theme.px('md', legacy)` (pixel keeps `legacy`); `tests/test_bu278.py` fails on
+  off-scale literals in polished files. Helpers in `src/app/ui_kit/polish.py`; rules in
+  `.claude/skills/qt-apple-polish/SKILL.md`. Owner visual check pending.
 - **Colours (BU274):** every colour is a token in `theme.PALETTE` (`src/app/theme.py`); a new hex literal
   elsewhere fails `tests/test_bu274.py`. Light/dark come from `REMAP`.
 - **Errors (BU271):** no bare/silent `except`; use `except Exception` + `logger.debug(..., exc_info=True)`.

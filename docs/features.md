@@ -291,7 +291,8 @@ screenshot assets. Plain text includes screenshot captions.
 | Feature | Status | Notes / Settings |
 |---|---|---|
 | Light, Dark and Follow system | Available (BU241; desktop check pending) | Settings → General → Colour mode; restart to apply. Legacy themes map without rewriting user data. |
-| Reduce motion | Available (BU241) | Settings → General; immediate controls and progress, no temporary companion flashes. |
+| Reduce motion | Available (BU241) | Settings → General; immediate controls and progress, no temporary companion flashes. Also turns off BU278's popover and meeting-card fade/slide. |
+| Apple-inspired clean look | Available (BU278; desktop check pending) | Light and Dark: Apple greys, even 4/8/16/24/48 px spacing, 12–14 px card corners, the system font (SF Pro, Segoe UI, Noto Sans/Inter on Linux), soft shadows only on floating surfaces, 150–250 ms ease-out motion. Chronicle's teal stays the accent. The retro pixel theme is unchanged. |
 | Semantic companion styling | Available (BU241; desktop check pending) | Neutral reading, view-coloured toolbar, 110 px keyboard switch, F2 title rename and retained stopped content. |
 | First-run setup wizard, model download and verification | Available | |
 | Log file, crash dialog, single instance | Available | Settings → Maintenance → Log folder |
@@ -396,9 +397,11 @@ the corresponding moment in the transcript.
 
 BU260 timestamp tags have rounded pill backgrounds with centered text and balanced padding.
 
-### Shared desktop typography (BU261)
-Light and Dark use the same editorial serif family for chat responses, navigation,
-controls, headings, transcripts and notes, with installed-font fallbacks. Chat
+### Shared desktop typography (BU261, BU278)
+Light and Dark use one family for chat responses, navigation, controls, headings,
+transcripts and notes: since BU278 it is the system font (SF Pro on macOS, Segoe UI on
+Windows, Inter, Noto Sans or Cantarell on Linux) instead of the editorial serif. Bold text
+uses the face's real semibold, or medium where the font has no semibold. Chat
 retains its larger reading size; Notes keeps its existing text-size setting.
 Choose the theme in Settings → General and restart to apply it.
 
@@ -418,3 +421,14 @@ Single/split panes and divider sizes follow the latest choice rather than a save
 conversation layout. Escape still clears scope and opens Chat home; reopening a
 session chat restores the shared arrangement, including an explicitly single Chat
 pane. Draft and reading position remain per conversation. Owner check pending.
+
+### Apple-inspired visual polish (BU278)
+Same features and layout, calmer look in Light and Dark. Neutral Apple greys
+(white / #F5F5F7 surfaces, #1D1D1F text; black / #1D1D1F in Dark) with Chronicle's teal
+accent. Each surface has one teal pill primary action: Start in the companion,
+"Start recording" on the meeting card and Start in the start-session popover. Secondary
+actions are quiet text buttons. Settings switches are teal when on and grey when off.
+Floating surfaces (meeting card, start popover, chat composer) have a soft shadow. The
+meeting card slides up 8 px as it appears, and the popover fades in without the bounce.
+Settings → General → Reduce motion turns both animations off. No new setting: this
+replaces the previous clean look.

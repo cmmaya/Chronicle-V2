@@ -277,6 +277,15 @@ class MeetingPrompt(QFrame):
         self.never_button.setToolTip('Stop offering to record calls from this app. '
                                      'Undo in Settings → Calendar → Meeting detection.')
         self.never_button.clicked.connect(self._emit(self.never_clicked))
+        # BU278: one primary action (teal pill); "Not now" is a quiet ghost button.
+        from .ui_kit import ghost_button_qss, primary_button_qss
+        for button in (self.start_button, self.stop_button):
+            button.setObjectName('PrimaryButton')
+            button.setCursor(Qt.PointingHandCursor)
+            button.setStyleSheet(primary_button_qss())
+        self.not_now_button.setObjectName('GhostButton')
+        self.not_now_button.setCursor(Qt.PointingHandCursor)
+        self.not_now_button.setStyleSheet(ghost_button_qss())
         for button in (self.start_button, self.stop_button, self.not_now_button):
             row.addWidget(button)
         row.addStretch(1)

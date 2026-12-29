@@ -319,4 +319,4 @@ User-facing descriptions of every feature live in `docs/features.md`.
 | [BU275](BU275.md) | Docs diet and code map | Done | None | BU277 |
 | [BU276](BU276.md) | Repeatable verification for Builder Units | Done | BU275 | BU277 |
 | [BU277](BU277.md) | Reproducible desktop test-suite baseline | Done | BU275, BU276 | BU266, BU274 owner check |
-| [BU278](BU278.md) | Apple-inspired visual polish | In Progress (Lane A) | BU274 | None |
+| [BU278](BU278.md) | Apple-inspired visual polish | Done (owner check pending) | BU274 | None |

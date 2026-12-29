@@ -602,7 +602,8 @@ class CompanionWindow(QWidget):
         switcher.setObjectName("CompanionSwitcher")
         switcher.setFixedSize(110, 38)
         buttons = QHBoxLayout(switcher)
-        buttons.setContentsMargins(theme.px('xs', 2), theme.px('xs', 2), theme.px('xs', 2), theme.px('xs', 2))
+        # 3 x 34 px buttons + 2 gaps = the fixed 110 px switch (BU241).
+        buttons.setContentsMargins(theme.px('none', 2), theme.px('none', 2), theme.px('none', 2), theme.px('none', 2))
         buttons.setSpacing(theme.px('xs', 2))
         for name, view in self.views.items():
             button = QToolButton()
