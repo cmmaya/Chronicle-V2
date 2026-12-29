@@ -1075,6 +1075,71 @@ _FONT_SIZE_PX_RE = re.compile(r"(font-size\s*:\s*)(\d+)px")
 
 
 EDITORIAL_FAMILIES = ("Charter", "Cambria", "Noto Serif", "Georgia", "DejaVu Serif")
+# BU278: the clean themes use the platform's system face (SF Pro on macOS,
+# Segoe UI on Windows, Inter/Cantarell on Linux); the editorial serif above
+# stays available for callers that ask for it explicitly.
+UI_FAMILIES = (".AppleSystemUIFont", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+               "Inter", "Noto Sans", "Cantarell", "DejaVu Sans")
+_STRONG_WEIGHTS = {}
+
+# =========================
+# Apple-inspired design tokens (BU278)
+# =========================
+# Every layout margin/spacing in polished modules comes from SPACE; no stray
+# 5, 6, 10 or 12 px values (tests/test_bu278.py guards the touched files).
+SPACE = {"none": 0, "xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 48}
+SPACE_SCALE = frozenset(SPACE.values())
+# Cards 12-14 px (18 is too round at desktop density), inputs 8 px, primary
+# buttons pill-shaped (radius = half their height).
+RADIUS = {"input": 8, "button": 8, "card": 12, "sheet": 14, "pill": 999}
+# Desktop type scale in px: title 22/600, section 17/600, body 13-14/400,
+# caption 11-12/400.
+FONT_SIZE = {"title": 22, "section": 17, "body": 14, "body_small": 13, "caption": 12, "caption_small": 11}
+FONT_WEIGHT = {"title": 600, "section": 600, "body": 400, "caption": 400}
+# Soft depth, only on floating surfaces (popovers, meeting card, ask bar).
+SHADOW = {"blur": 24, "offset": (0, 4), "alpha": 0.06, "alpha_dark": 0.5}
+# 150-250 ms ease-out; every animation is skipped under reduced motion.
+MOTION_MS = {"fast": 150, "base": 200, "slow": 250}
+MOTION_SLIDE_PX = 8
+# Click targets: 32 px on desktop, 44 px for touch-like controls.
+MIN_TARGET = {"desktop": 32, "touch": 44}
+# Readable line length for transcript and chat text.
+READING_MAX_WIDTH = 680
+
+
+def space(name: str) -> int:
+    return SPACE[name]
+
+
+def px(name: str, legacy: Optional[int] = None) -> int:
+    """A SPACE value for the clean themes; ``legacy`` keeps the pixel themes'
+    original measurement so BU278 never moves the retro layout."""
+    if legacy is not None and STYLE.get(_active, {}).get("pixel"):
+        return legacy
+    return SPACE[name]
+
+
+def shadow_alpha() -> int:
+    """Shadow opacity 0-255: barely there on light, deeper on dark backgrounds."""
+    dark = _active == DARK
+    return round(255 * (SHADOW["alpha_dark"] if dark else SHADOW["alpha"]))
+
+
+def strong_weight(family: Optional[str] = None) -> int:
+    """The weight "bold" means in the clean themes: a real semibold (600) when
+    the system face has one (SF Pro, Segoe UI, Inter), else medium (500) -
+    a synthetic 600 rounds up to a heavy bold, which reads as shouting."""
+    family = family or font_family()
+    if family in _STRONG_WEIGHTS:
+        return _STRONG_WEIGHTS[family]
+    from PySide6.QtGui import QFontDatabase, QGuiApplication
+
+    if QGuiApplication.instance() is None or is_pixel():
+        return 600
+    styles = " ".join(QFontDatabase.styles(family)).lower().replace(" ", "")
+    weight = 600 if ("semibold" in styles or "demibold" in styles) else 500 if "medium" in styles else 600
+    _STRONG_WEIGHTS[family] = weight
+    return weight
 
 
 def font_family() -> str:
@@ -1084,9 +1149,9 @@ def font_family() -> str:
     from PySide6.QtGui import QFontDatabase, QGuiApplication
 
     if QGuiApplication.instance() is None:
-        return "serif"
+        return "sans-serif"
     available = set(QFontDatabase.families())
-    return next((name for name in EDITORIAL_FAMILIES if name in available), "serif")
+    return next((name for name in UI_FAMILIES if name in available), "sans-serif")
 
 
 def display_font_family() -> str:
@@ -1119,7 +1184,8 @@ def _font_size(match) -> str:
 def _restyle(text: str) -> str:
     family = font_family()
     text = _FONT_FAMILY_RE.sub(lambda m: f'{m.group(1)}"{family}"', text)
-    text = _FONT_WEIGHT_RE.sub(lambda m: f"{m.group(1)}600", text)
+    strong = strong_weight()
+    text = _FONT_WEIGHT_RE.sub(lambda m: f"{m.group(1)}{strong}", text)
     text = _LETTER_SPACING_RE.sub(lambda m: f"{m.group(1)}0px", text)
     text = _BORDER_WIDTH_RE.sub(_border_width, text)
     text = _RADIUS_RE.sub(lambda m: f"{m.group(1)}{_radius(int(m.group(2)))}px", text)
@@ -1190,10 +1256,14 @@ def _font_class(base, family):
     def themed_family(name):
         return (family() if callable(family) else family) if isinstance(name, str) and name.lower() == "courier new" else name
 
+    def strong():
+        name = family() if callable(family) else family
+        return base.Weight.DemiBold if strong_weight(name) >= 600 else base.Weight.Medium
+
     def themed_weight(weight):
         value = getattr(weight, "value", weight)
         if isinstance(value, int) and value > 600:
-            return base.Weight.DemiBold
+            return strong()
         return weight
 
     class ThemedFont(base):
@@ -1210,7 +1280,7 @@ def _font_class(base, family):
             super().setFamily(themed_family(name))
 
         def setBold(self, enable):  # noqa: N802
-            super().setWeight(base.Weight.DemiBold if enable else base.Weight.Normal)
+            super().setWeight(strong() if enable else base.Weight.Normal)
 
         def setWeight(self, weight):  # noqa: N802
             super().setWeight(themed_weight(weight))

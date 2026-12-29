@@ -4,11 +4,14 @@ from .. import theme
 
 def desktop_qss():
     t = theme.semantic
+    r, sp = theme.RADIUS, theme.SPACE
     return theme.NATIVE_QSS + "/* semantic */" + f'''
     QWidget {{ color: {t('text')}; font-family: "{theme.font_family()}"; }}
-    QMenu, QToolTip {{ background: {t('surface')}; color: {t('text')};
-        border: 1px solid {t('control_border')}; padding: 6px; }}
+    QMenu, QToolTip {{ background: {t('canvas')}; color: {t('text')};
+        border: 1px solid {t('border')}; border-radius: {r['button']}px; padding: {sp['xs']}px; }}
+    QMenu::item {{ padding: 6px {sp['md']}px; border-radius: 6px; }}
     QMenu::item:selected {{ background: {t('hover')}; }}
+    QMenu::separator {{ height: 1px; background: {t('border')}; margin: {sp['xs']}px {sp['sm']}px; }}
     QLineEdit, QComboBox, QPlainTextEdit, QTextEdit {{
         color: {t('text')}; background: {t('canvas')};
         selection-background-color: {t('blue')}; selection-color: {t('text')};
@@ -16,20 +19,25 @@ def desktop_qss():
     QComboBox#AgentCombo:enabled:hover,
     QComboBox#AgentCombo:enabled:on {{ color: {t('focus')}; }}
     QPushButton, QToolButton {{ color: {t('text')}; background: {t('surface')};
-        border: 1px solid {t('control_border')}; border-radius: 8px; min-height: 30px; padding: 5px 12px; }}
+        border: 1px solid {t('control_border')}; border-radius: {r['button']}px; min-height: 30px; padding: 5px 12px; }}
     QPushButton:checked, QToolButton:checked {{ background: {t('pressed')}; font-weight: 600; }}
     QLineEdit#SessionSearchInput {{ color: {t('text')}; background: {t('canvas')};
         placeholder-text-color: {t('muted')}; selection-color: {t('on_action')};
         selection-background-color: {t('action')}; }}
     QAbstractItemView {{ color: {t('text')}; background: {t('surface')};
         selection-background-color: {t('pressed')}; selection-color: {t('text')}; }}
+    QAbstractItemView::item:hover {{ background: {t('hover')}; }}
+    QAbstractItemView::item:selected {{ background: {t('pressed')}; color: {t('text')}; }}
     QPushButton:hover, QToolButton:hover {{ background: {t('hover')}; }}
     QPushButton:pressed, QToolButton:pressed {{ background: {t('pressed')}; }}
     QPushButton:focus, QToolButton:focus, QLineEdit:focus, QComboBox:focus,
     QTextEdit:focus, QPlainTextEdit:focus {{ border: 2px solid {t('focus')}; }}
     QWidget:disabled {{ color: {t('disabled_text')}; }}
-    QScrollBar:vertical {{ background: {t('canvas')}; width: 8px; }}
-    QScrollBar::handle:vertical {{ background: {t('control_border')}; min-height: 28px; }}
+    QScrollBar:vertical {{ background: transparent; width: 8px; }}
+    QScrollBar::handle:vertical {{ background: {t('control_border')}; min-height: 28px;
+        border-radius: 4px; }}
+    QScrollBar::handle:vertical:hover {{ background: {t('secondary')}; }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
     '''
 
 
@@ -123,13 +131,19 @@ def companion_qss():
     QLabel#CompanionToolbarTitle {{ color: {t('text')}; font-weight: 600; font-size: 13px; }}
     QLabel#CompanionStatus {{ color: {t('secondary')}; font-size: 12px; }}
     QFrame#CompanionAskBar, QFrame#CompanionAskBar[idle="true"] {{
-        background: {t('surface')}; border: 1px solid {t('control_border')}; border-radius: 8px; }}
+        background: {t('surface')}; border: 1px solid {t('border')};
+        border-radius: {theme.RADIUS['sheet']}px; }}
     QPlainTextEdit#CompanionAsk {{ color: {t('text')}; background: transparent; border: none; }}
     QPlainTextEdit#CompanionAsk:focus {{ border-bottom: 2px solid {t('focus')}; }}
     QToolButton#CompanionAnswerType {{ background: transparent; border: none; }}
-    QPushButton#CompanionStart {{ background: {t('surface')}; color: {t('text')}; }}
+    QPushButton#CompanionStart {{ background: {t('workspace_primary')}; color: {t('workspace_on_primary')};
+        border: 1px solid {t('workspace_primary')}; border-radius: {theme.MIN_TARGET['desktop'] // 2}px;
+        font-weight: 600; padding: 0 {theme.SPACE['md']}px; }}
+    QPushButton#CompanionStart:hover {{ background: {t('workspace_accent')}; border-color: {t('focus')}; }}
+    QPushButton#CompanionStart:focus {{ border: 2px solid {t('focus')}; }}
     QPushButton#CompanionStart[live="true"] {{ background: {t('surface')}; color: {t('text')};
-        border: 1px solid {t('control_border')}; }}
+        border: 1px solid {t('control_border')}; font-weight: 400; }}
+    QPushButton#CompanionStart[live="true"]:hover {{ background: {t('hover')}; }}
     QLabel#CompanionBadge {{ color: {t('on_action')}; background: {t('action')}; }}
     '''
 
@@ -144,7 +158,8 @@ class SemanticToolbar(QFrame):
         super().__init__(parent)
         self.setObjectName("CompanionToolbar")
         row = QHBoxLayout(self)
-        row.setContentsMargins(10, 4, 10, 4)
+        pad = theme.SPACE
+        row.setContentsMargins(pad['md'], pad['xs'], pad['md'], pad['xs'])
         self.heading = QLabel(title)
         self.heading.setObjectName("CompanionToolbarTitle")
         row.addWidget(self.heading)
@@ -160,3 +175,9 @@ class IconButton(QToolButton):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMinimumSize(32, 32)
         self.setCursor(Qt.PointingHandCursor)
+
+
+from .polish import (  # noqa: E402  (re-exported BU278 helpers)
+    apply_shadow, caption_qss, card, card_qss, fade_in, ghost_button, ghost_button_qss,
+    primary_button, primary_button_qss,
+)

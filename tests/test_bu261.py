@@ -34,7 +34,8 @@ def test_controls_and_chat_share_family(request, tmp_path, mode):
     heading = QLabel('Sessions')
     editorial_font(heading)
     assert expected in heading.styleSheet()
-    assert 'font-weight: 600' in heading.styleSheet()
+    # BU278: bold is the system face's real semibold, or medium where it has none.
+    assert f'font-weight: {theme.strong_weight()}' in heading.styleSheet()
     assert '18px' in chat_font_css()
     assert 'monospace' in theme.restyle('font-family: monospace;')
     assert expected in theme.restyle("font-family: 'Courier New';")
@@ -45,10 +46,11 @@ def test_fallback_and_pixel_preservation(request, tmp_path, monkeypatch):
         return
     request.getfixturevalue("app")
     theme.activate('light')
-    monkeypatch.setattr(QFontDatabase, 'families', staticmethod(lambda: ['Georgia']))
-    assert theme.font_family() == 'Georgia'
+    # BU278: the clean themes use the system sans face, with a generic fallback.
+    monkeypatch.setattr(QFontDatabase, 'families', staticmethod(lambda: ['Georgia', 'Inter']))
+    assert theme.font_family() == 'Inter'
     monkeypatch.setattr(QFontDatabase, 'families', staticmethod(lambda: []))
-    assert theme.font_family() == 'serif'
+    assert theme.font_family() == 'sans-serif'
     monkeypatch.setattr(theme, '_active', theme.CLASSIC)
     assert theme.font_family() == theme.STYLE[theme.CLASSIC]['font']
     assert chat_font_css() == ''
