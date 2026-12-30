@@ -541,7 +541,7 @@ class ReminderBanner(QFrame):
         from .folder_suggest import suggest_calendar_folder
 
         db = self.host.session_manager.db
-        if self.host._read_preferences().get('suggest_calendar_folder', True):
+        if self.host._read_preferences().get(model.PREF_SUGGEST_FOLDER, True):
             self.suggestion = suggest_calendar_folder(db, occurrence_for(self.item), self.item.event.start)
         if self.suggestion is not None:
             text += f" Folder: {self.suggestion['name']} (suggested)"

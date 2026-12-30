@@ -794,3 +794,11 @@ Full suite (offscreen, `test_summary.py` ignored, as BU274): 59 failed, same set
   on the pre-BU278 commit `e2ef1f9`; the one extra (`test_bu153::test_native_marker...`, weight 600 vs
   500 on fonts without semibold) is fixed, so the failure set equals the baseline.
 - Before/after renders (light/dark) in `docs/validation/bu278-renders/` (gitignored PNGs). Owner check pending.
+
+## 2026-12-30 — BU266: Settings checkbox for folder suggestion (Lane B, BU still In Progress)
+
+- The reminder's folder suggestion could only be turned off through the `suggest_calendar_folder` pref.
+  Settings → Calendar → "Prepare sessions from your calendar" now ends with **Suggest a folder in the
+  event reminder** (default on, tooltip explains the clues and Undo). Shared constant
+  `PREF_SUGGEST_FOLDER` in `src/calendar_sync/agenda.py` (stored key unchanged), used by the banner and
+  the card. Tests in `tests/test_bu266.py`; the two known `test_bu201` `last_button` failures remain.

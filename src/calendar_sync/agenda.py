@@ -25,6 +25,9 @@ STATE_OFF = "off"                  # reading turned off in Settings → Calendar
 STATE_DISCONNECTED = "disconnected"
 STATE_CONNECTED = "connected"
 
+# BU266: suggest a folder in the event reminder (Settings → Calendar). Default on.
+PREF_SUGGEST_FOLDER = "suggest_calendar_folder"
+
 # Item states.
 PAST = "past"
 NOW = "now"

@@ -184,6 +184,18 @@ class CalendarPageMixin:
                 calendar_events.PREF_RULES,
                 calendar_events.parse_rules(self.calendar_rules_input.toPlainText())))
         card.body.addWidget(self.calendar_rules_input)
+        from ...calendar_sync.agenda import PREF_SUGGEST_FOLDER
+
+        self.calendar_suggest_folder_check = QCheckBox("Suggest a folder in the event reminder")
+        self.calendar_suggest_folder_check.setToolTip(
+            "Picks the folder from the event title, its repeating series, past sessions at the "
+            "same weekday and hour, and the same calendar. Only suggested when one folder clearly "
+            "wins; Undo puts the session back.")
+        suggest = self.draft._get_preference(PREF_SUGGEST_FOLDER)
+        self.calendar_suggest_folder_check.setChecked(True if suggest is None else bool(suggest))
+        self.calendar_suggest_folder_check.toggled.connect(
+            lambda on: self.draft._set_preference(PREF_SUGGEST_FOLDER, bool(on)))
+        card.body.addWidget(self.calendar_suggest_folder_check)
         layout.addWidget(card)
 
     def _build_calendar_brief(self, layout):

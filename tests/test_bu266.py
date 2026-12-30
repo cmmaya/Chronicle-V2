@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 from src.app.workspace.folder_suggest import suggest_folder
+from test_bu224 import app, host  # noqa: F401
 
 
 START = datetime(2026, 12, 21, 15, tzinfo=timezone.utc)
@@ -135,3 +136,52 @@ def test_reminder_suggests_then_files_and_undoes():
         banner.close()
         db.disconnect()
         app.processEvents()
+
+
+def test_reminder_respects_folder_suggestion_setting():
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+    from src.app.workspace.agenda import ReminderBanner
+    from src.calendar_sync.agenda import PREF_SUGGEST_FOLDER, AgendaItem
+    from src.calendar_sync.events import CalendarEvent
+    from src.storage.database import Database
+
+    assert PREF_SUGGEST_FOLDER == "suggest_calendar_folder"  # stored key must not change
+    app = QApplication.instance() or QApplication([])
+    db = Database(":memory:")
+    db.connect()
+    db.create_folder("Algorithms")
+    host = SimpleNamespace(session_manager=SimpleNamespace(db=db),
+                           _read_preferences=lambda: {PREF_SUGGEST_FOLDER: False},
+                           _open_session_overview=lambda _sid: None)
+    banner = ReminderBanner(host)
+    event = CalendarEvent("lectures_20261221T150000Z", "class", "Algorithms · Lecture 12",
+                          START, START + timedelta(hours=1))
+    try:
+        banner.show_items([AgendaItem(event, "google", "student", "upcoming")],
+                          START - timedelta(minutes=5))
+        assert banner.suggestion is None
+        assert "Folder:" not in banner.message.text()
+    finally:
+        banner.close()
+        db.disconnect()
+        app.processEvents()
+
+
+def test_settings_checkbox_for_folder_suggestion(host):
+    from src.app import settings_dialog as sd
+    from src.calendar_sync.agenda import PREF_SUGGEST_FOLDER
+
+    dialog = sd.SettingsDialog(host)
+    try:
+        dialog.select_page('Calendar')
+        check = dialog.calendar_suggest_folder_check
+        assert check.isChecked()
+        assert check.toolTip()
+        check.setChecked(False)
+        assert dialog.draft._get_preference(PREF_SUGGEST_FOLDER) is False
+        check.setChecked(True)
+        assert dialog.draft._get_preference(PREF_SUGGEST_FOLDER) is True
+    finally:
+        dialog.close()
