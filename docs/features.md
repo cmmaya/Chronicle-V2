@@ -81,9 +81,12 @@ named after it (while something is recording it says **Already recording**).
 On a narrow window the row shows 3, then 2 cards. The round arrow at the end of
 the row opens the full list of the next 7 days, grouped by day with only days
 that have events; all-day events say "All day"; click a row to prepare or open
-it. Five minutes before each event a banner at the top of the window says
-"“Title” starts in 5 min" with **Prepare** and **Dismiss**; it appears once per
-event. Works offline from the saved calendar cache; cancelled copies
+it. Five minutes before each event a desktop notification from your system says
+"“Title” starts in 5 min"; click it to prepare the session (a moved folder can be
+undone from the banner that then appears). It appears once per event. Turn off
+Settings → Calendar → **Show event reminders as desktop notifications**, or use a
+system without a tray, and it shows as a banner at the top of the window with
+**Prepare** and **Dismiss** instead. Works offline from the saved calendar cache; cancelled copies
 ("Canceled: …") are hidden. Uses the calendars chosen in Settings → Calendar;
 turning off "Read my calendar" hides it. Outlook is not available yet.
 

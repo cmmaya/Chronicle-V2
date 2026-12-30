@@ -420,8 +420,31 @@ class PreferencesMixin:
         tray.setContextMenu(menu)
         tray.activated.connect(
             lambda reason: self._raise_main_window() if reason == QSystemTrayIcon.Trigger else None)
+        tray.messageClicked.connect(self._on_desktop_notification_clicked)
         tray.show()
         return tray
+
+    def _show_desktop_notification(self, title: str, message: str, on_click=None,
+                                   timeout_ms: int = 10_000) -> bool:
+        """Show an OS notification through the tray icon. Clicking it raises
+        Chronicle and runs ``on_click``. Returns False when the system has no
+        tray, so callers can fall back to an in-window message."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        tray = self._init_chronicle_tray()
+        if tray is None or not tray.supportsMessages():
+            return False
+        self._desktop_notification_action = on_click
+        QApplication.alert(self)
+        tray.showMessage(title, message, QSystemTrayIcon.Information, timeout_ms)
+        return True
+
+    def _on_desktop_notification_clicked(self):
+        action = getattr(self, '_desktop_notification_action', None)
+        self._desktop_notification_action = None
+        self._raise_main_window()
+        if action is not None:
+            action()
 
     def _on_companion_closed(self):
         tray = getattr(self, '_notification_tray', None)

@@ -913,16 +913,13 @@ class TranscriptMixin:
 
     def _notify_transcript_ready(self, session_id: int):
         """Desktop notification once a Light session is transcribed (BU180)."""
-        from PySide6.QtWidgets import QSystemTrayIcon
         try:
             row = self.session_manager.db.get_session(session_id) or {}
         except Exception:  # noqa: BLE001
             row = {}
         message = f"The transcript of '{row.get('name') or f'session {session_id}'}' is ready."
-        QApplication.alert(self)
-        tray = self._init_chronicle_tray()
-        if tray is not None:
-            tray.showMessage('Transcript ready', message, QSystemTrayIcon.Information, 8000)
+        if not self._show_desktop_notification('Transcript ready', message, timeout_ms=8000):
+            QApplication.alert(self)
 
     def _on_live_transcription(self, result: dict):
         """Handle live transcription results from the session manager.

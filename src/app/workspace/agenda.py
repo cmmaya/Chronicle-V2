@@ -546,7 +546,19 @@ class ReminderBanner(QFrame):
         if self.suggestion is not None:
             text += f" Folder: {self.suggestion['name']} (suggested)"
         self.message.setText(text)
-        self.show()
+        if self._notify_desktop(text):
+            self.hide()  # the OS notification is the reminder; a click runs Prepare
+        else:
+            self.show()
+
+    def _notify_desktop(self, text: str) -> bool:
+        """Show the reminder as an OS notification when Settings allow it and
+        the system has a tray; otherwise the banner in the window is used."""
+        notify = getattr(self.host, '_show_desktop_notification', None)
+        if notify is None or not self.host._read_preferences().get(model.PREF_REMINDER_NOTIFY, True):
+            return False
+        return bool(notify('Upcoming event', f'{text}\nClick to prepare the session.',
+                           on_click=self._open))
 
     def _open(self):
         if self.item is None:
@@ -568,6 +580,7 @@ class ReminderBanner(QFrame):
             self.message.setText(f"Moved to {folder['name']}")
             self.open_button.hide()
             self.undo_button.show()
+            self.show()  # opened from a desktop notification, the banner was hidden
         else:
             self.dismiss()
 

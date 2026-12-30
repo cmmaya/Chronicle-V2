@@ -794,3 +794,10 @@ Full suite (offscreen, `test_summary.py` ignored, as BU274): 59 failed, same set
   on the pre-BU278 commit `e2ef1f9`; the one extra (`test_bu153::test_native_marker...`, weight 600 vs
   500 on fonts without semibold) is fixed, so the failure set equals the baseline.
 - Before/after renders (light/dark) in `docs/validation/bu278-renders/` (gitignored PNGs). Owner check pending.
+
+## 2026-12-30 — Calendar reminder as a desktop notification (outside a BU)
+- Owner request: pop-ups should be system pop-ups. The event reminder now uses an OS notification
+  (`ReminderBanner._notify_desktop` → `MainWindow._show_desktop_notification`, tray `messageClicked`
+  runs Prepare); the in-window banner stays as the fallback and for folder-move Undo. New setting
+  `calendar_reminder_notifications` (default on) in Settings → Calendar. Transcript-ready uses the same
+  helper. Tests: `tests/test_desktop_notifications.py`. Full offscreen suite: 61 failed, same IDs as HEAD.

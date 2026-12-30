@@ -18,6 +18,8 @@ from src.calendar_sync import events as calendar_events
 from src.calendar_sync.events import CalendarEvent
 
 REMINDER_LEAD = timedelta(minutes=5)
+# Preference: show the reminder as an OS notification (on) or only in the window.
+PREF_REMINDER_NOTIFY = "calendar_reminder_notifications"
 WEEK_DAYS = 7
 
 # Provider states shown by the agenda.

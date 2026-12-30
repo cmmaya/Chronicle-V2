@@ -156,6 +156,16 @@ class CalendarPageMixin:
         self.calendar_autofill_check.toggled.connect(
             lambda on: self.draft._set_preference(calendar_events.PREF_AUTOFILL, bool(on)))
         card.body.addWidget(self.calendar_autofill_check)
+        from ...calendar_sync.agenda import PREF_REMINDER_NOTIFY
+        notify = self.draft._get_preference(PREF_REMINDER_NOTIFY)
+        self.calendar_notify_check = QCheckBox("Show event reminders as desktop notifications")
+        self.calendar_notify_check.setToolTip(
+            "The reminder before an event pops up from your system; click it to prepare "
+            "the session. Off: it shows as a banner inside Chronicle.")
+        self.calendar_notify_check.setChecked(True if notify is None else bool(notify))
+        self.calendar_notify_check.toggled.connect(
+            lambda on: self.draft._set_preference(PREF_REMINDER_NOTIFY, bool(on)))
+        card.body.addWidget(self.calendar_notify_check)
         self.calendar_access_label = _label("", GOLD, 9.5, wrap=True)
         card.body.addWidget(self.calendar_access_label)
 
