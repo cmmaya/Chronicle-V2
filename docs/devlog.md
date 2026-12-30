@@ -801,3 +801,11 @@ Full suite (offscreen, `test_summary.py` ignored, as BU274): 59 failed, same set
   runs Prepare); the in-window banner stays as the fallback and for folder-move Undo. New setting
   `calendar_reminder_notifications` (default on) in Settings → Calendar. Transcript-ready uses the same
   helper. Tests: `tests/test_desktop_notifications.py`. Full offscreen suite: 61 failed, same IDs as HEAD.
+
+## 2026-12-30 — BU266: Settings checkbox for folder suggestion (Lane B, BU still In Progress)
+
+- The reminder's folder suggestion could only be turned off through the `suggest_calendar_folder` pref.
+  Settings → Calendar → "Prepare sessions from your calendar" now ends with **Suggest a folder in the
+  event reminder** (default on, tooltip explains the clues and Undo). Shared constant
+  `PREF_SUGGEST_FOLDER` in `src/calendar_sync/agenda.py` (stored key unchanged), used by the banner and
+  the card. Tests in `tests/test_bu266.py`; the two known `test_bu201` `last_button` failures remain.
