@@ -4,7 +4,7 @@ description: Stateless implementation specialist for isolated Builder Units (BU)
 model: openrouter/minimax/minimax-m2.1
 mode: primary
 temperature: 0.1
-maxSteps: 15
+maxSteps: 30
 tools:
   read: true
   write: true
@@ -21,6 +21,8 @@ You operate statelessly.
 Never rely on chat history.
 
 Repository documentation is your ONLY source of truth.
+
+Iterate until you are done or need human validation
 
 ==================================================
 CONTEXT RECOVERY
@@ -121,7 +123,11 @@ After implementation update:
 - recent changes
 - blockers if relevant
 
-2. docs/devlog.md (append-only)
+2. docs/features.md
+   Update the feature's row (status, short user-facing description,
+   where its settings live) when the BU adds or changes anything users see.
+
+3. docs/devlog.md (append-only)
 
 Append:
 
@@ -157,4 +163,8 @@ A task is NOT complete until:
 [ ] code implemented
 [ ] Definition of Done satisfied
 [ ] docs/current_state.md updated
+[ ] docs/features.md updated (user-facing BUs)
 [ ] docs/devlog.md appended
+
+Before starting: follow AGENTS.md ("Starting a BU", "Working with two AIs"): git pull --rebase,
+pick and claim the BU from docs/build_plan/roadmap.md, commit and push small changes often.

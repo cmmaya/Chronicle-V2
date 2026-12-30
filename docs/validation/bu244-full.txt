@@ -1,0 +1,469 @@
+........................................................................ [  4%]
+........................................................................ [  8%]
+........................................................................ [ 12%]
+.......................................................................................................................................... [ 20%]
+........................................................................ [ 24%]
+............................................................. [ 27%]
+.............................................F...F............ [ 31%]
+............FFFFF....................................................... [ 35%]
+........................................................................ [ 39%]
+........................................................................ [ 43%]
+...........................F........F..............FF....FFFF........... [ 47%]
+................................................................FF...... [ 51%]
+F....................................................................... [ 55%]
+..................s..................................................... [ 60%]
+........................................................................ [ 64%]
+........................................................................ [ 68%]
+........................................................................ [ 72%]
+........................................................................ [ 76%]
+........................................................................ [ 80%]
+......s.........s...........s........................................... [ 84%]
+..................................................s..... [ 87%]
+.........................s.............................................. [ 91%]
+.............................................s.s........................ [ 96%]
+.....................................................................    [100%]
+==================================== ERRORS ====================================
+____________________ ERROR collecting tests/test_summary.py ____________________
+tests/test_summary.py:14: in <module>
+    cursor.execute('SELECT id, name FROM sessions WHERE id = 23')
+E   sqlite3.OperationalError: no such table: sessions
+_________________ ERROR collecting tests/test_system_audio.py __________________
+tests/test_system_audio.py:1: in <module>
+    import soundcard as sc
+/home/moncho/work/app-projects/chronicle/.venv312/lib/python3.12/site-packages/soundcard/__init__.py:4: in <module>
+    from soundcard.pulseaudio import *
+/home/moncho/work/app-projects/chronicle/.venv312/lib/python3.12/site-packages/soundcard/pulseaudio.py:290: in <module>
+    _pulse = _PulseAudio()
+             ^^^^^^^^^^^^^
+/home/moncho/work/app-projects/chronicle/.venv312/lib/python3.12/site-packages/soundcard/pulseaudio.py:101: in __init__
+    assert self._pa_context_get_state(self.context)==_pa.PA_CONTEXT_READY
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError
+=================================== FAILURES ===================================
+__________ SingleInstanceTest.test_second_instance_signals_the_first ___________
+
+self = <test_bu125.SingleInstanceTest testMethod=test_second_instance_signals_the_first>
+
+    def test_second_instance_signals_the_first(self):
+        name = f"chronicle-test-{uuid.uuid4().hex}"
+        activated = []
+        server = app_main.start_instance_server(name, lambda: activated.append(True))
+        # The second launch runs in its own process, as it does for real: a
+        # same-thread client blocks in its waits and the pipe never delivers.
+        client = QProcess()
+        client.setWorkingDirectory(str(Path(__file__).resolve().parent.parent))
+        client.start(sys.executable, ["-c", (
+            "from PySide6.QtCore import QCoreApplication; app = QCoreApplication([]); "
+            "from src import main; "
+            f"print(main.notify_running_instance({name!r}, timeout_ms=3000))")])
+        try:
+>           self.assertTrue(server.isListening())
+E           AssertionError: False is not true
+
+tests/test_bu125.py:84: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  src.main:main.py:205 Single-instance server unavailable: QLocalServer::listen: Unknown error 1
+___________ SettingsPopupTests.test_opens_on_general_with_all_pages ____________
+
+self = <test_bu128.SettingsPopupTests testMethod=test_opens_on_general_with_all_pages>
+
+    def test_opens_on_general_with_all_pages(self):
+        self.assertEqual(self.dialog.current_page(), "General")
+        self.assertEqual(self.dialog.stack.count(), len(sd.SettingsDialog.PAGES))
+        self.dialog.select_page("AI")
+        self.assertEqual(self.dialog.current_page(), "AI")
+        model_index = sd.SettingsDialog.PAGES.index("AI")
+>       self.assertTrue(self.dialog.nav_buttons[model_index].text().startswith("▶"))
+E       AssertionError: False is not true
+
+tests/test_bu128.py:71: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  src.secrets:secrets.py:99 Could not read the Google token from the credential store: NoKeyringError
+WARNING  src.secrets:secrets.py:99 Could not read the Google token from the credential store: NoKeyringError
+_________ FlowTests.test_access_denied_through_browser_stores_nothing __________
+
+self = <test_bu130.FlowTests testMethod=test_access_denied_through_browser_stores_nothing>
+
+    def test_access_denied_through_browser_stores_nothing(self):
+        flow = ga.SignInFlow(self.client, open_browser=self._browser(
+            lambda s: {"state": s, "error": "access_denied"}))
+        with mock.patch.object(ga.requests, "post") as post:
+            with self.assertRaises(ga.SignInCancelled):
+>               flow.run()
+
+tests/test_bu130.py:191: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/calendar_sync/google_auth.py:410: in run
+    code = self.check_callback(self._wait_for_callback())
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/calendar_sync/google_auth.py:390: in _wait_for_callback
+    server = HTTPServer(("127.0.0.1", 0), self._make_handler())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py:453: in __init__
+    self.socket = socket.socket(self.address_family,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def __init__(self, family=-1, type=-1, proto=-1, fileno=None):
+        # For user code address family and type values are IntEnum members, but
+        # for the underlying _socket.socket they're just integers. The
+        # constructor of _socket.socket converts the given argument to an
+        # integer automatically.
+        if fileno is None:
+            if family == -1:
+                family = AF_INET
+            if type == -1:
+                type = SOCK_STREAM
+            if proto == -1:
+                proto = 0
+>       _socket.socket.__init__(self, family, type, proto, fileno)
+E       PermissionError: [Errno 1] Operation not permitted
+
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socket.py:233: PermissionError
+_____________________ FlowTests.test_cancel_stops_waiting ______________________
+
+self = <test_bu130.FlowTests testMethod=test_cancel_stops_waiting>
+
+    def test_cancel_stops_waiting(self):
+        flow = ga.SignInFlow(self.client, open_browser=lambda url: True)
+        threading.Timer(0.3, flow.cancel).start()
+        with self.assertRaises(ga.SignInCancelled):
+>           flow.run()
+
+tests/test_bu130.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/calendar_sync/google_auth.py:410: in run
+    code = self.check_callback(self._wait_for_callback())
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/calendar_sync/google_auth.py:390: in _wait_for_callback
+    server = HTTPServer(("127.0.0.1", 0), self._make_handler())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py:453: in __init__
+    self.socket = socket.socket(self.address_family,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def __init__(self, family=-1, type=-1, proto=-1, fileno=None):
+        # For user code address family and type values are IntEnum members, but
+        # for the underlying _socket.socket they're just integers. The
+        # constructor of _socket.socket converts the given argument to an
+        # integer automatically.
+        if fileno is None:
+            if family == -1:
+                family = AF_INET
+            if type == -1:
+                type = SOCK_STREAM
+            if proto == -1:
+                proto = 0
+>       _socket.socket.__init__(self, family, type, proto, fileno)
+E       PermissionError: [Errno 1] Operation not permitted
+
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socket.py:233: PermissionError
+__________ FlowTests.test_full_sign_in_stores_refresh_token_and_email __________
+
+self = <test_bu130.FlowTests testMethod=test_full_sign_in_stores_refresh_token_and_email>
+
+    def test_full_sign_in_stores_refresh_token_and_email(self):
+        flow = ga.SignInFlow(self.client, open_browser=self._browser(lambda s: {"state": s, "code": "abc"}))
+        reply = self._token_reply("openid email " + ga.CALENDAR_SCOPE)
+        with mock.patch.object(ga.requests, "post", return_value=reply) as post:
+>           self.assertEqual(flow.run(), "me@example.com")
+                             ^^^^^^^^^^
+
+tests/test_bu130.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/calendar_sync/google_auth.py:410: in run
+    code = self.check_callback(self._wait_for_callback())
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/calendar_sync/google_auth.py:390: in _wait_for_callback
+    server = HTTPServer(("127.0.0.1", 0), self._make_handler())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py:453: in __init__
+    self.socket = socket.socket(self.address_family,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <socket.socket fd=-1, family=0, type=0, proto=0>
+family = <AddressFamily.AF_INET: 2>, type = <SocketKind.SOCK_STREAM: 1>
+proto = 0, fileno = None
+
+    def __init__(self, family=-1, type=-1, proto=-1, fileno=None):
+        # For user code address family and type values are IntEnum members, but
+        # for the underlying _socket.socket they're just integers. The
+        # constructor of _socket.socket converts the given argument to an
+        # integer automatically.
+        if fileno is None:
+            if family == -1:
+                family = AF_INET
+            if type == -1:
+                type = SOCK_STREAM
+            if proto == -1:
+                proto = 0
+>       _socket.socket.__init__(self, family, type, proto, fileno)
+E       PermissionError: [Errno 1] Operation not permitted
+
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socket.py:233: PermissionError
+________ FlowTests.test_missing_calendar_scope_fails_and_stores_nothing ________
+
+self = <test_bu130.FlowTests testMethod=test_missing_calendar_scope_fails_and_stores_nothing>
+
+    def test_missing_calendar_scope_fails_and_stores_nothing(self):
+        flow = ga.SignInFlow(self.client, open_browser=self._browser(lambda s: {"state": s, "code": "abc"}))
+        with mock.patch.object(ga.requests, "post", return_value=self._token_reply("openid email")):
+            with self.assertRaisesRegex(ga.GoogleAuthError, "Calendar permission was not granted"):
+>               flow.run()
+
+tests/test_bu130.py:199: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/calendar_sync/google_auth.py:410: in run
+    code = self.check_callback(self._wait_for_callback())
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/calendar_sync/google_auth.py:390: in _wait_for_callback
+    server = HTTPServer(("127.0.0.1", 0), self._make_handler())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py:453: in __init__
+    self.socket = socket.socket(self.address_family,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def __init__(self, family=-1, type=-1, proto=-1, fileno=None):
+        # For user code address family and type values are IntEnum members, but
+        # for the underlying _socket.socket they're just integers. The
+        # constructor of _socket.socket converts the given argument to an
+        # integer automatically.
+        if fileno is None:
+            if family == -1:
+                family = AF_INET
+            if type == -1:
+                type = SOCK_STREAM
+            if proto == -1:
+                proto = 0
+>       _socket.socket.__init__(self, family, type, proto, fileno)
+E       PermissionError: [Errno 1] Operation not permitted
+
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socket.py:233: PermissionError
+____________________________ FlowTests.test_timeout ____________________________
+
+self = <test_bu130.FlowTests testMethod=test_timeout>
+
+    def test_timeout(self):
+        flow = ga.SignInFlow(self.client, timeout=0.3, open_browser=lambda url: True)
+        with self.assertRaisesRegex(ga.GoogleAuthError, "timed out"):
+>           flow.run()
+
+tests/test_bu130.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/calendar_sync/google_auth.py:410: in run
+    code = self.check_callback(self._wait_for_callback())
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/calendar_sync/google_auth.py:390: in _wait_for_callback
+    server = HTTPServer(("127.0.0.1", 0), self._make_handler())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socketserver.py:453: in __init__
+    self.socket = socket.socket(self.address_family,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def __init__(self, family=-1, type=-1, proto=-1, fileno=None):
+        # For user code address family and type values are IntEnum members, but
+        # for the underlying _socket.socket they're just integers. The
+        # constructor of _socket.socket converts the given argument to an
+        # integer automatically.
+        if fileno is None:
+            if family == -1:
+                family = AF_INET
+            if type == -1:
+                type = SOCK_STREAM
+            if proto == -1:
+                proto = 0
+>       _socket.socket.__init__(self, family, type, proto, fileno)
+E       PermissionError: [Errno 1] Operation not permitted
+
+/home/moncho/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/socket.py:233: PermissionError
+___________________ test_boring_corporate_is_a_listed_theme ____________________
+
+    def test_boring_corporate_is_a_listed_theme():
+        assert theme.BORING_CORPORATE == "boring_corporate"
+>       assert list(theme.THEMES)[-1] == theme.BORING_CORPORATE
+E       AssertionError: assert 'system' == 'boring_corporate'
+E         
+E         - boring_corporate
+E         + system
+
+tests/test_bu153.py:42: AssertionError
+___________ test_activate_installs_the_font_class_only_for_corporate ___________
+
+    def test_activate_installs_the_font_class_only_for_corporate():
+        out = run_in_theme(theme.BORING_CORPORATE, """
+            from PySide6.QtGui import QFont
+            print(QFont("Courier New").family())
+            print(bool(theme.is_corporate()), bool(theme.is_pixel()))
+        """)
+>       assert out.split("\n")[:2] == ["Segoe UI", "True False"]
+E       AssertionError: assert ['sans-serif', 'True False'] == ['Segoe UI', 'True False']
+E         
+E         At index 0 diff: 'sans-serif' != 'Segoe UI'
+E         Use -v to get more diff
+
+tests/test_bu153.py:122: AssertionError
+____________________________ test_corporate_widgets ____________________________
+
+    def test_corporate_widgets():
+        got = _probe(theme.BORING_CORPORATE)
+        assert got["title"] == "Transcripts window"
+        assert got["plain_variant"] == "plain"
+        assert got["tail"] == 0 and got["user_tail"] == 0
+        assert got["icon"] == [20, 20]
+        assert got["nav_flat"] is True
+        assert got["pill_radius"] is True
+        assert got["curved"] is True
+>       assert got["find"] == [theme.ROLES[theme.BORING_CORPORATE]["find_fill"],
+                               theme.ROLES[theme.BORING_CORPORATE]["find_text"]]
+E       AssertionError: assert ['#F2F0E9', '#F2F0E9'] == ['#E8E8E8', '#0D0D0D']
+E         
+E         At index 0 diff: '#F2F0E9' != '#E8E8E8'
+E         Use -v to get more diff
+
+tests/test_bu156.py:69: AssertionError
+________________________ test_classic_widgets_unchanged ________________________
+
+    def test_classic_widgets_unchanged():
+        got = _probe(theme.CLASSIC)
+>       assert got["title"] == "TRANSCRIPTS WINDOW"
+E       AssertionError: assert 'Transcripts window' == 'TRANSCRIPTS WINDOW'
+E         
+E         - TRANSCRIPTS WINDOW
+E         + Transcripts window
+
+tests/test_bu156.py:75: AssertionError
+_______________________ test_corporate_secondary_widgets _______________________
+
+    def test_corporate_secondary_widgets():
+        got = _probe(theme.BORING_CORPORATE)
+        assert got["header"][0] == "Yesterday"
+        assert got["group_label"] == "Detect"
+        assert got["caption"] == "New session"
+>       assert got["open_primary"] and got["actions_ghost"]
+E       assert (False)
+
+tests/test_bu158.py:45: AssertionError
+___________________ test_classic_secondary_widgets_unchanged ___________________
+
+    def test_classic_secondary_widgets_unchanged():
+        got = _probe(theme.CLASSIC)
+>       assert got["header"][0] == "YESTERDAY"
+E       AssertionError: assert 'Yesterday' == 'YESTERDAY'
+E         
+E         - YESTERDAY
+E         + Yesterday
+
+tests/test_bu158.py:51: AssertionError
+_________________________ test_corporate_dialog_styles _________________________
+
+    def test_corporate_dialog_styles():
+        got = _probe(theme.BORING_CORPORATE)
+        assert got["toggle"] == [40, 22]
+>       assert got["slider_native"] and got["nav_checked"]
+E       assert (True and False)
+
+tests/test_bu159.py:39: AssertionError
+_____________________ test_classic_dialog_styles_unchanged _____________________
+
+    def test_classic_dialog_styles_unchanged():
+        got = _probe(theme.CLASSIC)
+>       assert got["toggle"] == [60, 28]
+E       assert [40, 22] == [60, 28]
+E         
+E         At index 0 diff: 40 != 60
+E         Use -v to get more diff
+
+tests/test_bu159.py:48: AssertionError
+_______________ test_corporate_strip_sentence_case_rounded_track _______________
+
+    def test_corporate_strip_sentence_case_rounded_track():
+        got = _probe(theme.BORING_CORPORATE)
+>       assert got == {"text": "Finding speakers…", "track_height": 4, "chunk": "#F9F9F9"}
+E       AssertionError: assert {'text': 'Fin...k': '#999F91'} == {'text': 'Fin...k': '#F9F9F9'}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'chunk': '#999F91'} != {'chunk': '#F9F9F9'}
+E         Use -v to get more diff
+
+tests/test_bu167.py:135: AssertionError
+________________________ test_classic_strip_pixel_track ________________________
+
+    def test_classic_strip_pixel_track():
+        got = _probe(theme.CLASSIC)
+>       assert got == {"text": "FINDING SPEAKERS…", "track_height": 6, "chunk": "#E37C25"}
+E       AssertionError: assert {'text': 'Fin...k': '#777168'} == {'text': 'FIN...k': '#E37C25'}
+E         
+E         Differing items:
+E         {'track_height': 4} != {'track_height': 6}
+E         {'chunk': '#777168'} != {'chunk': '#E37C25'}
+E         {'text': 'Finding speakers…'} != {'text': 'FINDING SPEAKERS…'}
+E         Use -v to get more diff
+
+tests/test_bu167.py:140: AssertionError
+__________________ test_corporate_speaker_tags_use_its_tokens __________________
+
+    def test_corporate_speaker_tags_use_its_tokens():
+        got = json.loads(run_in_theme(theme.BORING_CORPORATE, PROBE).strip().splitlines()[-1])
+>       assert got["colors"] == [list(c) for c in theme.SPEAKER_COLORS[theme.BORING_CORPORATE]]
+E       AssertionError: assert [['#D1CEC4', ...', '#D1CEC4']] == [['#ECECEC', ...', '#C8C8C8']]
+E         
+E         At index 0 diff: ['#D1CEC4', '#D1CEC4'] != ['#ECECEC', '#ECECEC']
+E         Use -v to get more diff
+
+tests/test_bu168.py:135: AssertionError
+=============================== warnings summary ===============================
+tests/test_recording.py::test_basic_recording
+  /home/moncho/work/app-projects/chronicle/.venv312/lib/python3.12/site-packages/numpy/core/_methods.py:118: RuntimeWarning: overflow encountered in reduce
+    ret = umr_sum(arr, axis, dtype, out, keepdims, where=where)
+
+tests/test_recording.py::test_basic_recording
+  /home/moncho/work/app-projects/chronicle/.venv312/lib/python3.12/site-packages/numpy/core/_methods.py:118: RuntimeWarning: invalid value encountered in reduce
+    ret = umr_sum(arr, axis, dtype, out, keepdims, where=where)
+
+tests/test_recording.py::test_basic_recording
+  /tmp/chronicle-uiux-BU244/tests/test_recording.py:56: RuntimeWarning: overflow encountered in multiply
+    recording_int16 = (recording * 32767).astype(np.int16)
+
+tests/test_recording.py::test_basic_recording
+  /tmp/chronicle-uiux-BU244/tests/test_recording.py:56: RuntimeWarning: invalid value encountered in multiply
+    recording_int16 = (recording * 32767).astype(np.int16)
+
+tests/test_recording.py::test_basic_recording
+  /tmp/chronicle-uiux-BU244/tests/test_recording.py:56: RuntimeWarning: invalid value encountered in cast
+    recording_int16 = (recording * 32767).astype(np.int16)
+
+tests/test_recording.py::test_basic_recording
+  /home/moncho/work/app-projects/chronicle/.venv312/lib/python3.12/site-packages/_pytest/python.py:171: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_recording.py::test_basic_recording returned <class 'bool'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/test_recording.py::test_device_robustness
+  /home/moncho/work/app-projects/chronicle/.venv312/lib/python3.12/site-packages/_pytest/python.py:171: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_recording.py::test_device_robustness returned <class 'bool'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_bu125.py::SingleInstanceTest::test_second_instance_signals_the_first
+FAILED tests/test_bu128.py::SettingsPopupTests::test_opens_on_general_with_all_pages
+FAILED tests/test_bu130.py::FlowTests::test_access_denied_through_browser_stores_nothing
+FAILED tests/test_bu130.py::FlowTests::test_cancel_stops_waiting - Permission...
+FAILED tests/test_bu130.py::FlowTests::test_full_sign_in_stores_refresh_token_and_email
+FAILED tests/test_bu130.py::FlowTests::test_missing_calendar_scope_fails_and_stores_nothing
+FAILED tests/test_bu130.py::FlowTests::test_timeout - PermissionError: [Errno...
+FAILED tests/test_bu153.py::test_boring_corporate_is_a_listed_theme - Asserti...
+FAILED tests/test_bu153.py::test_activate_installs_the_font_class_only_for_corporate
+FAILED tests/test_bu156.py::test_corporate_widgets - AssertionError: assert [...
+FAILED tests/test_bu156.py::test_classic_widgets_unchanged - AssertionError: ...
+FAILED tests/test_bu158.py::test_corporate_secondary_widgets - assert (False)
+FAILED tests/test_bu158.py::test_classic_secondary_widgets_unchanged - Assert...
+FAILED tests/test_bu159.py::test_corporate_dialog_styles - assert (True and F...
+FAILED tests/test_bu159.py::test_classic_dialog_styles_unchanged - assert [40...
+FAILED tests/test_bu167.py::test_corporate_strip_sentence_case_rounded_track
+FAILED tests/test_bu167.py::test_classic_strip_pixel_track - AssertionError: ...
+FAILED tests/test_bu168.py::test_corporate_speaker_tags_use_its_tokens - Asse...
+ERROR tests/test_summary.py - sqlite3.OperationalError: no such table: sessions
+ERROR tests/test_system_audio.py - AssertionError
+18 failed, 1728 passed, 8 skipped, 7 warnings, 2 errors, 43 subtests passed in 67.91s (0:01:07)

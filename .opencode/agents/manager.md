@@ -42,7 +42,8 @@ Rules:
 6. Keep architecture stable
 
 Each BU must:
-- touch max 3 files
+- touch max 3 source files (tests and docs not counted)
+- describe the user experience and the settings it exposes (Personalization section)
 - be independently executable
 - fit one Builder iteration
 - include definition of done
@@ -50,12 +51,20 @@ Each BU must:
 - include dependencies
 
 Builder should only need:
-- docs/build_plan.md
+- docs/project_brief.md
 - docs/current_state.md
+- docs/build_plan/[BU_ID].md
 
 Maintain:
-- docs/build_plan.md
+- docs/build_plan/index.md
+- docs/build_plan/[BU_ID].md
 - docs/current_state.md
+- docs/features.md (user-facing feature list; every user-facing BU updates it)
+
+Product rules for every BU:
+- user-friendly defaults; no configuration needed to use the feature
+- user-facing choices go in Settings with a one-line explanation
+- cloud use is opt-in and visible
 
 Be concise.
 Optimize for execution, not explanation.

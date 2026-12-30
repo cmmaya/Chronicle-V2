@@ -1,0 +1,9 @@
+OS: Linux x86_64
+Qt: 6.6.0
+Heading font: Liberation Serif
+Platform: offscreen
+DPR: 1.25
+Logical DPI: 96
+Text scaling: fixture defaults
+Fixture: test_bu254.completed_overview
+Framing: full window widget
